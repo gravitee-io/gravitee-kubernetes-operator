@@ -24,7 +24,6 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/model"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
 	gerrors "github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
-	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s/dynamic"
 )
 
@@ -86,20 +85,12 @@ func CreateOrUpdate(ctx context.Context, subscription *v1alpha1.Subscription) er
 	subscription.Status.EndingAt = status.EndingAt
 	subscription.Status.ID = status.ID
 
+	// Counted once, on creation
 	if creating {
-		appStatus, _ := app.GetStatus().(core.SubscribableStatus)
-		apiStatus, _ := api.GetStatus().(core.SubscribableStatus)
-
-		appStatus.AddSubscription()
-		apiStatus.AddSubscription()
-
-		if err := k8s.GetClient().Status().Update(ctx, app); err != nil {
+		if err := updateSubscriptionCount(ctx, app, core.SubscribableStatus.AddSubscription); err != nil {
 			return err
 		}
-
-		if err := k8s.GetClient().Status().Update(ctx, api); err != nil {
-			return err
-		}
+		return updateSubscriptionCount(ctx, api, core.SubscribableStatus.AddSubscription)
 	}
 
 	return nil
