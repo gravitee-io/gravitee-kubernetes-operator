@@ -60,7 +60,7 @@ Type definitions live in `api/v1alpha1/`, data models in `api/model/`. Core inte
 ### Controllers (controllers/)
 
 Three controller families, each under `controllers/`:
-- **`apim/`** — controllers for apidefinition v2/v4, apiresource, application, dictionary, group, ingress, managementcontext, notification, sharedpolicygroups, subscription, and the portal navigation kinds (portaltheme, portal, portallink, portallisting, docs). `dictionary`, `group`, `sharedpolicygroups`, apidefinition v4, `catalogmcpserver` and the five portal navigation controllers run on `internal/lifecycle`, like the AM controllers; the others (apidefinition v2 included) still have a hand-written loop
+- **`apim/`** — controllers for apidefinition v2/v4, apiresource, application, dictionary, group, ingress, managementcontext, notification, sharedpolicygroups, subscription, and the portal navigation kinds (portaltheme, portal, portallink, portallisting, docs). `dictionary`, `group`, `sharedpolicygroups`, apidefinition v4, `catalogmcpserver`, `mcpproxy` and the five portal navigation controllers run on `internal/lifecycle`, like the AM controllers; the others (apidefinition v2 included) still have a hand-written loop
 - **`am/`** — `amcontext`, `securitydomain` (more AM kinds follow)
 - **`gateway-api/`** — 5 controllers (gateway, gatewayclass, gatewayclassparameters, httproute, kafkaroute)
 
