@@ -115,6 +115,8 @@ type ResourceLifecycle[T core.ContextAwareObject, D store.Identifiable, C core.A
 	ResolveRefs RefResolverFunc[T]
 
 	// ClientFactory runs after refs, before ToDTO. Required.
+	// An error is a ResolveRefError. On delete, a NotFound, a context Secret deleted first for instance,
+	// releases the finalizer without calling Delete, as from ResolveRefs.
 	ClientFactory ClientFactoryFunc[T, C]
 
 	// Owner runs on create/update before mutate, saved with the finalizer. Nil skips.
@@ -131,8 +133,8 @@ type ResourceLifecycle[T core.ContextAwareObject, D store.Identifiable, C core.A
 	// Delete runs on delete, after DeleteGuard. Required.
 	Delete DeleteFunc[C, D]
 
-	// PostDelete runs on delete after a successful Delete, and when ResolveRefs reported a missing reference.
-	// Nil skips. An error keeps the finalizer: the delete is retried, so it must be idempotent.
+	// PostDelete runs on delete after a successful Delete, and when ResolveRefs or ClientFactory reported a missing
+	// reference. Nil skips. An error keeps the finalizer: the delete is retried, so it must be idempotent.
 	PostDelete PostDeleteFunc[T]
 
 	// Upsert runs on create/update, after ToDTO. Required.
