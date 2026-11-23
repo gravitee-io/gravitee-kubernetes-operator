@@ -34,7 +34,6 @@ const (
 // APIM wraps services needed to sync resources with a given environment on a Gravitee.io APIM instance.
 type APIM struct {
 	APIs              *service.APIs
-	Subscription      *service.Subscriptions
 	Portals           *service.Portals
 	Listings          *service.Listings
 	Links             *service.Links
@@ -89,7 +88,6 @@ func FromContext(ctx context.Context, context core.ContextObject, parentNs strin
 
 	return &APIM{
 		APIs:              service.NewAPIs(c),
-		Subscription:      service.NewSubscriptions(c),
 		Portals:           service.NewPortals(c),
 		Listings:          service.NewListings(c),
 		Links:             service.NewLinks(c),
