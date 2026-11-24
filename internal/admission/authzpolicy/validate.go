@@ -23,7 +23,6 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/refs"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim"
-	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/hrid"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s/dynamic"
@@ -44,7 +43,7 @@ func preCheck(_ context.Context, policy *v1alpha1.AuthzPolicy) *errors.Admission
 // checks with a warning naming every pending one. The controller waits for them before applying. Any other
 // error, an AuthzPdp of another context for instance, refuses the policy.
 func resolveRefs(ctx context.Context, policy *v1alpha1.AuthzPolicy, ns string) error {
-	if err := validateTargetKinds(policy); err != nil {
+	if err := dynamic.ValidateAuthzTargetKinds(policy, policy.Spec.Targets); err != nil {
 		return err
 	}
 	if err := apim.ResolveContextRef(ctx, policy, ns); err != nil {
@@ -52,25 +51,6 @@ func resolveRefs(ctx context.Context, policy *v1alpha1.AuthzPolicy, ns string) e
 	}
 	if err := dynamic.ResolveAuthzPolicyRefs(ctx, policy); err != nil && !dynamic.IsAuthzPdpPending(err) {
 		return err
-	}
-	return nil
-}
-
-// validateTargetKinds refuses the first pdpRef that names a kind other than AuthzPdp, naming its index: the webhook
-// reported one finding per wrong kind before the lifecycle, and the API server shows the first. It runs before the
-// targets resolve, which replaces the pdpRefs with scopes.
-func validateTargetKinds(policy *v1alpha1.AuthzPolicy) error {
-	for i, target := range policy.Spec.Targets {
-		if target.PdpRef == nil {
-			continue
-		}
-		ref := *target.PdpRef
-		if ref.Namespace == "" {
-			ref.Namespace = policy.GetNamespace()
-		}
-		if ref.Kind != "" && dynamic.ResourceFromKind(ref.Kind) != core.CRDAuthzPdpResource {
-			return fmt.Errorf("targets[%d].pdpRef [%s]: kind must be AuthzPdp, got [%s]", i, ref.String(), ref.Kind)
-		}
 	}
 	return nil
 }
