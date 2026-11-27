@@ -89,6 +89,7 @@ func SDKFromContextRef(ctx context.Context, ref core.ObjectRef, parentNs string)
 }
 
 // errNoContextRef is a NotFound, as a deleted context is: nothing reached APIM without a context either.
+// ResolveContextRef returns it as an IllegalStateError.
 var errNoContextRef = &apierrors.StatusError{ErrStatus: metav1.Status{
 	Status:  metav1.StatusFailure,
 	Code:    http.StatusNotFound,
@@ -97,12 +98,14 @@ var errNoContextRef = &apierrors.StatusError{ErrStatus: metav1.Status{
 }}
 
 // ResolveContextRef is the lifecycle ResolveRefs of a resource that requires a management context.
-// An unset or deleted context, or a deleted Secret the context takes its credentials from, is NotFound, so
-// deleting the resource releases its finalizer instead of retrying a call APIM can no longer receive. A
-// deleted context is worded as the webhooks reported it before the lifecycle.
+// An unset contextRef is an IllegalStateError: only a spec change sets it, so it is reported on Accepted and not
+// requeued. A deleted context, or a deleted Secret the context takes its credentials from, is a ResolveRefError,
+// retried until it exists again. All are NotFound, so deleting the resource releases its finalizer instead of
+// retrying a call APIM can no longer receive. A deleted context is worded as the webhooks reported it before the
+// lifecycle.
 func ResolveContextRef[T core.ContextAwareObject](ctx context.Context, obj T, ns string) error {
 	if !obj.HasContext() {
-		return errNoContextRef
+		return errors.NewIllegalStateError(errNoContextRef)
 	}
 	mctx, err := dynamic.ResolveContext(ctx, obj.ContextRef(), ns)
 	if err != nil {
