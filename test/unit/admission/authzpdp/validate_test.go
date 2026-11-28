@@ -47,6 +47,17 @@ var _ = Describe("Validating an AuthzPdp", func() {
 		platformCalls.Store(0)
 	})
 
+	It("refuses a PDP without a context with the message it had before the lifecycle", func() {
+		pdp := dotted()
+		pdp.Name = "orders-eu"
+		pdp.Spec.Context = nil
+
+		_, err := ctrl.ValidateCreate(ctx, pdp)
+
+		Expect(err).To(MatchError("a management context reference (spec.contextRef) is required"))
+		Expect(platformCalls.Load()).To(BeZero())
+	})
+
 	It("refuses a create whose namespace and name give an invalid hrid, before the dry run", func() {
 		_, err := ctrl.ValidateCreate(ctx, dotted())
 
