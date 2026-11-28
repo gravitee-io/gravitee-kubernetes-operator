@@ -69,19 +69,19 @@ func validateDrift(
 		drift.MapDTO(toDTO))
 }
 
-// resolveRefs has nothing to resolve: the shared drift path compiles templates on both sides.
+// resolveRefs has no reference to resolve: the shared drift path compiles templates on both sides.
 // Credential values are ignored by the payload's drift tags, whatever form the spec supplied them in.
-func resolveRefs(context.Context, *v1alpha1.CatalogMcpServer) error {
-	return nil
+// It maps the server instead, on both copies before the comparison, so that a copy that does not map,
+// such as a stored server whose auth type has no block, is refused with the mapping error and not
+// reported as drift.
+func resolveRefs(_ context.Context, srv *v1alpha1.CatalogMcpServer) error {
+	_, err := apimcatalog.ToDTO(srv)
+	return err
 }
 
-// toDTO maps the CRD to the payload compared with the remote. CEL pairs every auth type with its block,
-// so a mapping error is not expected here; should one occur, the empty payload is reported as drift
-// rather than silently admitted.
+// toDTO maps the CRD to the payload compared with the remote. resolveRefs has already mapped both
+// copies, so the error cannot occur here.
 func toDTO(srv *v1alpha1.CatalogMcpServer) sdk.AimCatalogMcpServer {
-	dto, err := apimcatalog.ToDTO(srv)
-	if err != nil {
-		return sdk.AimCatalogMcpServer{}
-	}
+	dto, _ := apimcatalog.ToDTO(srv)
 	return dto
 }
