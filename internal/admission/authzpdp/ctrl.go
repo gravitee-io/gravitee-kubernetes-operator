@@ -22,6 +22,7 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim"
 	apimauthzpdp "github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/authzpdp"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/navigation"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/hrid"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/lifecycle"
@@ -49,9 +50,11 @@ func NewAdmissionCtrl() AdmissionCtrl {
 			ClientFactory: apimauthzpdp.CreateAPIMClient,
 			PreCheck:      preCheck,
 			ToDTO:         apimauthzpdp.ToDTO,
-			DryRun:        apimauthzpdp.DryRun,
+			DryRun:        navigation.FindingsOnError(apimauthzpdp.DryRun),
 			GetRemote:     apimauthzpdp.GetRemote,
 			DeleteCheck:   validateDelete,
+			// The admission messages predate the lifecycle and stay as they were.
+			UnprefixedResolveErrors: true,
 		}),
 	}
 }
