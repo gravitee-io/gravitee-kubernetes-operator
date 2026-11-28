@@ -180,6 +180,17 @@ var _ = Describe("Validating an AuthzSchema target", func() {
 		Expect(platformCalls.Load()).To(BeEquivalentTo(1), "the new spec is dry-run, the remote is not read")
 	})
 
+	It("refuses a schema without a context with the message it had before the lifecycle", func() {
+		cluster()
+		noContext := schema(nil)
+		noContext.Spec.Context = nil
+
+		_, err := ctrl.ValidateCreate(ctx, noContext)
+
+		Expect(err).To(MatchError("a management context reference (spec.contextRef) is required"))
+		Expect(platformCalls.Load()).To(BeZero())
+	})
+
 	It("refuses a pdpRef naming another kind", func() {
 		cluster()
 
