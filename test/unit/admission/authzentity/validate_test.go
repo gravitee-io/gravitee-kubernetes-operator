@@ -195,7 +195,18 @@ var _ = Describe("Validating an AuthzEntity", func() {
 		Expect(platform.requests()).To(BeEmpty())
 	})
 
-	It("refuses every pdpRef naming another kind in one message", func() {
+	It("refuses an entity without a context with the message it had before the lifecycle", func() {
+		cluster()
+		entity := newEntity("agents-group", "agents", authzpdp.Target{Scope: "default"})
+		entity.Spec.Context = nil
+
+		_, err := ctrl.ValidateCreate(ctx, entity)
+
+		Expect(err).To(MatchError("a management context reference (spec.contextRef) is required"))
+		Expect(platform.requests()).To(BeEmpty())
+	})
+
+	It("refuses the first pdpRef naming another kind, as before the lifecycle", func() {
 		cluster()
 		mcp := authzpdp.Target{PdpRef: &refs.NamespacedName{Name: "orders-eu", Kind: "McpProxy"}}
 		schema := authzpdp.Target{PdpRef: &refs.NamespacedName{Name: "travel", Namespace: "shared", Kind: "AuthzSchema"}}
@@ -203,9 +214,7 @@ var _ = Describe("Validating an AuthzEntity", func() {
 		_, err := ctrl.ValidateCreate(ctx,
 			newEntity("agents-group", "agents", mcp, authzpdp.Target{Scope: "default"}, schema))
 
-		Expect(err).To(MatchError(ContainSubstring(
-			"targets[0].pdpRef [travel/orders-eu]: kind must be AuthzPdp, got [McpProxy]; " +
-				"targets[2].pdpRef [shared/travel]: kind must be AuthzPdp, got [AuthzSchema]")))
+		Expect(err).To(MatchError("targets[0].pdpRef [travel/orders-eu]: kind must be AuthzPdp, got [McpProxy]"))
 		Expect(platform.requests()).To(BeEmpty())
 	})
 

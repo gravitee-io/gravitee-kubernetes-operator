@@ -21,6 +21,7 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim"
 	apimauthzentity "github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/authzentity"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/navigation"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/lifecycle"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
@@ -48,11 +49,13 @@ func NewAdmissionCtrl() AdmissionCtrl {
 			ClientFactory: apimauthzentity.CreateAPIMClient,
 			PreCheck:      preCheck,
 			ToDTO:         apimauthzentity.ToDTO,
-			DryRun:        apimauthzentity.DryRun,
+			DryRun:        navigation.FindingsOnError(apimauthzentity.DryRun),
 			DeferDryRun:   deferDryRun,
 			GetRemote:     apimauthzentity.GetRemote,
 			DeferDrift:    deferDrift,
 			DeleteCheck:   validateDelete,
+			// The admission messages predate the lifecycle and stay as they were.
+			UnprefixedResolveErrors: true,
 		}),
 	}
 }

@@ -18,7 +18,6 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/authzpdp"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/refs"
@@ -57,10 +56,10 @@ func resolveRefs(ctx context.Context, entity *v1alpha1.AuthzEntity, ns string) e
 	return nil
 }
 
-// validateTargetKinds refuses each pdpRef that names a kind other than AuthzPdp, naming its index. It runs before
-// the targets resolve, which replaces the pdpRefs with scopes.
+// validateTargetKinds refuses the first pdpRef that names a kind other than AuthzPdp, naming its index: the webhook
+// reported one finding per wrong kind before the lifecycle, and the API server shows the first. It runs before the
+// targets resolve, which replaces the pdpRefs with scopes.
 func validateTargetKinds(entity *v1alpha1.AuthzEntity) error {
-	var wrong []string
 	for i, target := range entity.Spec.Targets {
 		if target.PdpRef == nil {
 			continue
@@ -70,12 +69,8 @@ func validateTargetKinds(entity *v1alpha1.AuthzEntity) error {
 			ref.Namespace = entity.GetNamespace()
 		}
 		if ref.Kind != "" && dynamic.ResourceFromKind(ref.Kind) != core.CRDAuthzPdpResource {
-			wrong = append(wrong, fmt.Sprintf("targets[%d].pdpRef [%s]: kind must be AuthzPdp, got [%s]",
-				i, ref.String(), ref.Kind))
+			return fmt.Errorf("targets[%d].pdpRef [%s]: kind must be AuthzPdp, got [%s]", i, ref.String(), ref.Kind)
 		}
-	}
-	if len(wrong) > 0 {
-		return fmt.Errorf("%s", strings.Join(wrong, "; "))
 	}
 	return nil
 }
