@@ -80,19 +80,19 @@ func validateDrift(ctx context.Context, oldObj, newObj *v1alpha1.McpProxy) *erro
 		drift.MapDTO(toDTO))
 }
 
-// resolveRefs has nothing to resolve: the shared drift path compiles templates on both sides.
+// resolveRefs has no reference to resolve: the shared drift path compiles templates on both sides.
 // Credential values are ignored by the payload's drift tags, whatever form the spec supplied them in.
-func resolveRefs(context.Context, *v1alpha1.McpProxy) error {
-	return nil
+// It maps the proxy instead, on both copies before the comparison, so that a copy that does not map,
+// such as a stored proxy whose union type has no block, is refused with the mapping error and not
+// reported as drift.
+func resolveRefs(_ context.Context, proxy *v1alpha1.McpProxy) error {
+	_, err := apimmcpproxy.ToDTO(proxy)
+	return err
 }
 
-// toDTO maps the CRD to the payload compared with the remote. CEL pairs every union type with its block,
-// so a mapping error is not expected. getRemote maps the new object first and hands its error to the fetch
-// failure policy: only the old object can reach here unmapped, and it is compared as an empty payload.
+// toDTO maps the CRD to the payload compared with the remote. resolveRefs has already mapped both
+// copies, so the error cannot occur here.
 func toDTO(proxy *v1alpha1.McpProxy) sdk.AimMcpProxy {
-	dto, err := apimmcpproxy.ToDTO(proxy)
-	if err != nil {
-		return sdk.AimMcpProxy{}
-	}
+	dto, _ := apimmcpproxy.ToDTO(proxy)
 	return dto
 }
