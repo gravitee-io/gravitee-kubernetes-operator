@@ -81,9 +81,12 @@ func detectStruct(crd any, remote any, this *Result, ordered bool) {
 	if bothNil {
 		return
 	}
-	t, crd, remote = asWireShape(t, crd, remote)
+	t, crd, remote, compared := asWireShape(t, crd, remote)
 
 	for i := 0; i < t.NumField(); i++ {
+		if !compared(i) {
+			continue
+		}
 		// get info to find an Equivalence func
 		field := t.Field(i)
 		if !field.IsExported() {

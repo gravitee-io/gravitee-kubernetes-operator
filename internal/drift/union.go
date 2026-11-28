@@ -25,8 +25,9 @@ const typeIndex = 0
 // unionShape is the struct a generated SDK union (OneOf*) is compared as. The SDK holds one pointer per variant,
 // tagged `oneof:"<TYPE>"`, while the wire carries the variant that is set as one object, its type beside its fields.
 // The flat struct holds the type, then every property of every variant once, so a type change reads as one type line
-// and a field shared by two variants is compared once. Old and new comparisons then have the same properties
-// whichever variants they set, which Merge pairs on.
+// and a field shared by two variants is compared once. Only the type and the properties of the variants either side
+// sets are compared: the other variants' properties are on neither wire. Merge pairs a property one comparison has and
+// the other lacks with nothing, which reports no drift.
 type unionShape struct {
 	flat reflect.Type
 	// tags[v] is the oneof tag of variant v, the type the wire carries when it is set.
@@ -35,13 +36,15 @@ type unionShape struct {
 	indexes [][]int
 }
 
-// asWireShape returns a generated SDK union flattened as the wire carries it, any other struct as it is.
-func asWireShape(t reflect.Type, crd, remote any) (reflect.Type, any, any) {
+// asWireShape returns a generated SDK union flattened as the wire carries it, any other struct as it is, and whether
+// each field of the returned type is compared.
+func asWireShape(t reflect.Type, crd, remote any) (reflect.Type, any, any, func(field int) bool) {
 	if !isUnion(t) {
-		return t, crd, remote
+		return t, crd, remote, func(int) bool { return true }
 	}
 	shape := newUnionShape(t)
-	return shape.flat, shape.flatten(crd), shape.flatten(remote)
+	carried := shape.carried(crd, remote)
+	return shape.flat, shape.flatten(crd), shape.flatten(remote), func(field int) bool { return carried[field] }
 }
 
 func isUnion(t reflect.Type) bool {
@@ -104,6 +107,28 @@ func optional(t reflect.Type) reflect.Type {
 		return t
 	}
 	return reflect.PointerTo(t)
+}
+
+// carried marks the fields of the flat struct that the wire of crd or remote carries: the type, and the properties of
+// the variants they set.
+func (s unionShape) carried(crd, remote any) []bool {
+	carried := make([]bool, s.flat.NumField())
+	carried[typeIndex] = true
+	for _, union := range []any{crd, remote} {
+		if union == nil {
+			continue
+		}
+		value := reflect.ValueOf(union)
+		for v := range value.NumField() {
+			if value.Field(v).IsNil() {
+				continue
+			}
+			for _, index := range s.indexes[v] {
+				carried[index] = true
+			}
+		}
+	}
+	return carried
 }
 
 // flatten copies a value of the union into the flat struct. The type comes from the oneof tag, as the SDK writes it

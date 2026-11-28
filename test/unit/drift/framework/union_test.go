@@ -16,6 +16,7 @@ package framework
 
 import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/test/internal/driftassert"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )
@@ -87,6 +88,13 @@ var _ = Describe("SDK unions", func() {
 		expectDrift(drift.DetectWithNamespace(crd, remote, ""), `auth:
   type: "NAMED" != "ALIASED"
   alias: <nil> != "bar"`)
+	})
+
+	It("leaves out the properties of the variants neither side sets", func() {
+		crd := withUnion{Auth: new(named("foo")), Items: []union{endpoint(new("/me"))}}
+		remote := withUnion{Auth: new(named("foo")), Items: []union{endpoint(new("/me"))}}
+
+		driftassert.EquivalentNotHavingAnyZeroValue(crd, remote)
 	})
 
 	Describe("at admission", func() {
