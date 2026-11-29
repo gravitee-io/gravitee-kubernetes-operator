@@ -38,8 +38,8 @@ func ResolveRefs(ctx context.Context, obj *v1alpha1.ApiV4Definition, _ string) e
 	return adoptLegacyID(ctx, obj)
 }
 
-// ResolveRefsForAdmission is ResolveRefs for the admission webhook: it records no template references and logs
-// nothing.
+// ResolveRefsForAdmission is ResolveRefs for the admission webhook: it records no template references and logs no
+// unsynced group references. It still looks the 4.11 id up, and logs when it re-attaches the API.
 func ResolveRefsForAdmission(ctx context.Context, obj *v1alpha1.ApiV4Definition, _ string) error {
 	if err := apidefinition.PrepareV4SpecForAutomation(ctx, obj, false); err != nil {
 		return err
