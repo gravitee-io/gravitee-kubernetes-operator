@@ -66,6 +66,7 @@ var _ = Describe("AdoptLegacyID", func() {
 	var (
 		ctx        context.Context
 		fake       *fakeAPIM
+		server     *httptest.Server
 		apimClient *apim.APIM
 		api        *v1alpha1.ApiV4Definition
 	)
@@ -73,7 +74,7 @@ var _ = Describe("AdoptLegacyID", func() {
 	BeforeEach(func() {
 		ctx = context.Background()
 		fake = &fakeAPIM{}
-		server := httptest.NewServer(fake)
+		server = httptest.NewServer(fake)
 		DeferCleanup(server.Close)
 
 		mCtx := &v1alpha1.ManagementContext{
@@ -163,6 +164,15 @@ var _ = Describe("AdoptLegacyID", func() {
 		Entry("500", http.StatusInternalServerError),
 		Entry("503", http.StatusServiceUnavailable),
 	)
+
+	It("fails the lookup when APIM cannot be reached, so that the reconcile is retried", func() {
+		server.Close()
+
+		err := apidefinition.AdoptLegacyID(ctx, apimClient, api)
+
+		Expect(err).To(MatchError(ContainSubstring(legacyID)))
+		Expect(api.GetID()).To(BeEmpty())
+	})
 
 	DescribeTable("does not call APIM",
 		func(prepare func(*v1alpha1.ApiV4Definition)) {
