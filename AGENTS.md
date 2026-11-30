@@ -112,7 +112,7 @@ Resources are migrating one by one from the hand-written HTTP client to the gene
 - Application adds a query parameter the SDK does not declare yet with a request editor (`sdk.RequestEditorFn`) instead: `hridContainsUUID` (`internal/apim/application/legacy.go`). Its `ToDTO` also sets an empty metadata `format` to `STRING`, which the SDK would send as `""`. Both go once the SDK declares the flag and omits an empty format.
 - A resource whose context is optional (ApiV4Definition without `contextRef`) returns a nil client and a nil error from its client factory: `Upsert`, `DryRun`, `GetRemote` and `Delete` then do nothing remote (`internal/apim/apiv4/`).
 - Drift-only normalisation (rules for the comparison, never for the payload) goes in `AdmissionLifecycle.DriftDTO`, applied to the old, new and remote DTOs: see `apiv4.DriftDTO`, which compares v4 listeners as a free-form map and reads a boolean the GET leaves out as false, so the report reads as it did on GKO's former model.
-- A migration keeps every existing test as on master: only the edits the compiler forces (a removed function replaced by its successor, `NewAdmissionCtrl()`, the test manager wiring). A test that fails after the move is fixed in production code. To keep what users see:
+- A migration keeps every existing test as on master: only the edits the compiler forces (a removed function replaced by its successor, `NewAdmissionCtrl()`, the test manager wiring), plus what the epic's migration rules allow (APIM-14551, "GKO migration: what may change"): the wording of an expected admission message, listed in the release note, as Application and Subscription did when they took the lifecycle's `could not resolve …:` prefix. A test that fails after the move is fixed in production code. To keep what users see:
   - `AdmissionLifecycle.UnprefixedResolveErrors` reports reference and context errors without the lifecycle's `could not resolve …:` prefix (ApiV4Definition);
   - `ResourceLifecycle.Status` sets the status fields the lifecycle does not manage, such as the deprecated `processingStatus` (`apiv4.SetProcessingStatus`, `group.SetProcessingStatus`);
   - checks a resource ran before its references on master run in its own webhook before the lifecycle (the v4 API type and subscribed plans in `internal/admission/api/v4/ctrl.go`; the portal navigation kinds' parent changes and Portal's deprecated navigation);
@@ -151,11 +151,7 @@ Resources created before APIM 4.12 are still UUID-addressed. The service branche
 
 `internal/apim/model/` types are the **Automation API request and response bodies**, not comparison helpers. `AuthzSchemas.CreateOrUpdate` `PUT`s the `model.ToAuthzSchemaDTO(...)` payload and `GetByHRID` reads the state back. Drift detection is a *second consumer* of these types — that is the only reason `drift:` struct tags live on them.
 
-Mappers are plain functions in `internal/apim/model/` (`ToAPIV4DTO`, `ToAuthzSchemaDTO`, `ToPortalDTO`, …), not methods on `api/model/` types. Most delegate to the shared `mapViaJSON[T]` JSON round-trip; write explicit mapping only where the wire shape genuinely differs from the CRD (`ToAPIV4DTO` turns the spec's plan and page maps into sorted slices; `SubscriptionDTO.ToAutomation()` / `AutomationSubscriptionDTO.ToLegacy()` bridge two field namings).
-
-One deviation worth knowing before copying a pattern:
-
-- **Subscription** `PUT`s `AutomationSubscriptionDTO` (`apiHrid`/`applicationHrid`/`planHrid`) but compares on `SubscriptionDTO` (`apiId`/`applicationId`/`planId`).
+Mappers are plain functions in `internal/apim/model/` (`ToAPIV4DTO`, `ToAuthzSchemaDTO`, `ToPortalDTO`, …), not methods on `api/model/` types. Most delegate to the shared `mapViaJSON[T]` JSON round-trip; write explicit mapping only where the wire shape genuinely differs from the CRD (`ToAPIV4DTO` turns the spec's plan and page maps into sorted slices).
 
 ### Drift detection
 
@@ -176,7 +172,7 @@ Hook into `validateUpdate` in `internal/admission/<resource>/validate.go`, after
 
 ```go
 errs.MergeWith(drift.ValidateDrift(ctx, oldObj, newObj, resolveRefs, getRemote, drift.MapDTO(toDTO)))
-// or, when the APIM client comes from a related resource (e.g. subscription uses the application's context):
+// or, when the APIM client comes from a related resource:
 errs.MergeWith(drift.ValidateDriftWithContext(ctx, oldObj, newObj, resolveContext, resolveRefs, getRemote, dtoMapper))
 ```
 
@@ -185,7 +181,7 @@ Provide four callbacks:
 1. **`RefResolver`** (`func(ctx context.Context, obj *v1alpha1.MyResource) error`) — resolve inlined references (Secrets, ConfigMaps) on **both** old and new deep copies before comparison. Templates are not its job: validation compiles the new object in place before drift runs, and `ValidateDriftWithContext` (and the AM lifecycle) compiles the old copy read-only, skips drift with a warning when something the old copy references (a Secret, a ConfigMap, or an object this resolver inlines) no longer exists, refuses the update on any other failure to resolve it, and redacts from the report every value a `secret` template resolved to, templates of the objects this resolver inlines included. Return a non-nil error to abort with a severe admission error (e.g. application client-certificate resolution in `resolveAppRefs`).
 2. **`RemoteObjectGetter`** (`func(*apim.APIM, *v1alpha1.MyResource) (any, error)`) — fetch the live APIM object. Branch on `k8s.IsAutomationAPIManaged` (HRID + Automation API) vs legacy (UUID + Management API). Return the APIM client error as-is (including HTTP 404). `ValidateDriftWithContext` uses `errors.IsNotFound` to apply `OnRemoteMissing` vs `OnFetchFailure`.
 3. **`DTOMapper`** — map each CRD copy to the **same struct type** returned by the remote getter. Use `drift.MapDTO(func(cr *v1alpha1.MyResource) model.MyDTO { ... })` for type safety. The DTO must represent what is (or would be) sent to APIM, not the raw CRD spec.
-4. **`ContextResolver`** (only for `ValidateDriftWithContext`) — when the CRD has no `ManagementContext` ref of its own but depends on a related resource's context (subscription → application).
+4. **`ContextResolver`** (only for `ValidateDriftWithContext`) — when the CRD has no `ManagementContext` ref of its own but depends on a related resource's context. On `internal/lifecycle`, the resource's client factory does this instead: Subscription builds the client of its API's context (`subscription.CreateAPIMClient`).
 
 Reuse dependencies already resolved in `validateUpdate` (API, application, plan, etc.) inside closures passed to `getRemote` / `dtoMapper` — do not resolve them again (nil-deref risk).
 
@@ -260,7 +256,7 @@ version that ships it** (PR body `## Release note` section and the Jira ticket).
 
 Unit only, in `test/unit/drift/apim/` (`test/unit/drift/am/` for AM): table-driven `drift.Detect` tests over your DTO, covering each tag you added and `To*DTO` parity. Do not re-test the framework. Call `drift.Init()` in the suite `BeforeSuite`. Behaviour against a live APIM belongs in the e2e repo (see [Testing](#testing)).
 
-Reference implementations: `internal/admission/application/drift.go`, `internal/admission/subscription/drift.go`, `internal/apim/apiv4/admission.go` and `drift.go` (on `internal/lifecycle`), `test/unit/drift/apim/`, `test/unit/drift/am/`.
+Reference implementations: `internal/admission/dictionary/drift.go`, `internal/apim/apiv4/admission.go` and `drift.go` (on `internal/lifecycle`), `test/unit/drift/apim/`, `test/unit/drift/am/`.
 
 ### Internal Packages (internal/)
 
