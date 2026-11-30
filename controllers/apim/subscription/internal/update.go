@@ -52,7 +52,7 @@ func CreateOrUpdate(ctx context.Context, subscription *v1alpha1.Subscription) er
 		return fmt.Errorf("plan %s not found", subscription.Spec.Plan)
 	}
 
-	api.PopulateIDs(apimClient.Context, k8s.IsAutomationAPIManaged(subscription))
+	api.PopulateIDs(apimClient.Context, k8s.IsAutomationAPIManaged(api))
 
 	dto := model.ToSubscriptionDTO(subscription, api, app)
 	status, err := apimClient.Subscription.Import(

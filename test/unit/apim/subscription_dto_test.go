@@ -18,6 +18,7 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/api/base"
 	v2 "github.com/gravitee-io/gravitee-kubernetes-operator/api/model/api/v2"
 	v4 "github.com/gravitee-io/gravitee-kubernetes-operator/api/model/api/v4"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/management"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/subscription"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/model"
@@ -203,6 +204,20 @@ var _ = Describe("ToSubscriptionDTO", func() {
 		dto := model.ToSubscriptionDTO(newSub("e2e-sub-jwt-v4", "", false), newAPI(false), newApp(true))
 
 		Expect(dto.PlanID).To(Equal("jwt"))
+	})
+
+	It("keeps the stored plan UUID when updating an HRID subscription on an API addressed by UUID", func() {
+		api := newAPIWithPlan(false, "")
+		api.Spec.ID = api.Status.ID
+		api.Status.Plans = map[string]string{"jwt": "stored-plan-uuid"}
+		sub := newSub("e2e-sub-jwt-v4", "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", true)
+
+		api.PopulateIDs(&management.Context{}, k8s.IsAutomationAPIManaged(api))
+		dto := model.ToSubscriptionDTO(sub, api, newApp(false))
+
+		Expect(dto.ID).To(Equal("default-e2e-sub-jwt-v4"))
+		Expect(dto.ApiID).To(Equal(api.Status.ID))
+		Expect(dto.PlanID).To(Equal("stored-plan-uuid"))
 	})
 })
 
