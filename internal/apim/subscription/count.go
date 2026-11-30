@@ -62,15 +62,16 @@ func apiSubscriptionsField(api core.ApiDefinitionObject) search.IndexField {
 }
 
 // recount updates the status inside a retry on conflict: the API and application controllers write the same
-// status. Each attempt lists the Subscriptions again, so it never writes a count older than the object it read.
+// status, and so do concurrent subscription reconciles. Each attempt reads the parent before counting, so a count
+// written in between fails the update with a conflict and the retry counts again.
 func recount(ctx context.Context, parent core.Object, field search.IndexField) error {
 	return retry.RetryOnConflict(retry.DefaultBackoff, func() error {
+		if err := k8s.GetClient().Get(ctx, client.ObjectKeyFromObject(parent), parent); err != nil {
+			return client.IgnoreNotFound(err)
+		}
 		count, err := countActiveSubscriptions(ctx, parent, field)
 		if err != nil {
 			return err
-		}
-		if err := k8s.GetClient().Get(ctx, client.ObjectKeyFromObject(parent), parent); err != nil {
-			return client.IgnoreNotFound(err)
 		}
 		status, ok := parent.GetStatus().(core.SubscribableStatus)
 		if !ok || status.GetSubscriptionCount() == count {
