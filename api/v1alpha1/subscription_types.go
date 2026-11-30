@@ -117,6 +117,8 @@ type SubscriptionResolved struct {
 	ApplicationHrid     string
 	ApiUsesUUID         bool
 	ApplicationUsesUUID bool
+	// LegacyPlanHrid is the hrid of a v4 plan that PlanHrid addresses by its UUID: the Automation API GET answers it.
+	LegacyPlanHrid string
 }
 
 func (s *Subscription) GetApiRef() core.ObjectRef {

@@ -36,6 +36,8 @@ type DTO struct {
 	ApiHrid string `json:"-" drift:"ignore"`
 	// Legacy flags the identities that are UUIDs.
 	Legacy Legacy `json:"-" drift:"ignore"`
+	// LegacyPlanHrid is the plan hrid the Automation API answers when PlanHrid is a v4 plan's UUID.
+	LegacyPlanHrid string `json:"-" drift:"ignore"`
 }
 
 // ToDTO maps a Subscription CRD to the Automation API payload, addressing its API, plan and application as
