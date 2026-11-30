@@ -189,6 +189,12 @@ func validateUpdate(
 
 	base.DeleteDefinitionConfigMapIfNeeded(ctx, oldApi, newApi)
 
+	// The controller's own writes around a sync send nothing to APIM. They are admitted even when a check added in a
+	// newer GKO refuses the spec, so that the API keeps its finalizer and its sync status.
+	if k8s.MetadataOnlyUpdate(oldApi, newApi, oldApi.Spec, newApi.Spec) {
+		return errs
+	}
+
 	errs.Add(validateApiType(oldApi, newApi))
 	if errs.IsSevere() {
 		return errs
