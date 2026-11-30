@@ -278,6 +278,19 @@ var _ = Describe("RemotePlanForDrift", func() {
 
 		Expect(got.PlanID).To(Equal("v2-plan-uuid"))
 	})
+
+	It("compares a plan key that is not an HRID by its HRID, with status keyed by the key as GKO 4.11 wrote it", func() {
+		api := newAPIWithPlan(false, "")
+		api.Status.Plans = map[string]string{"API KEY": "plan-uuid"}
+		sub := newSub("e2e-sub-jwt-v4", "", true)
+		sub.Spec.Plan = "API KEY"
+
+		local := model.ToSubscriptionDTOForDrift(sub, api, newApp(false))
+		remote := model.RemotePlanForDrift(model.SubscriptionDTO{PlanID: "plan-uuid"}, sub, api)
+
+		Expect(local.PlanID).To(Equal("API-KEY"))
+		Expect(remote.PlanID).To(Equal("API-KEY"))
+	})
 })
 
 func emptyV4API() *v1alpha1.ApiV4Definition {
