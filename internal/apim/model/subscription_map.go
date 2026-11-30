@@ -43,7 +43,8 @@ func ToSubscriptionDTO(
 // ToSubscriptionDTOForDrift maps identities to match the remote GET.
 // A legacy subscription is compared with UUIDs, any other with the same mixed
 // HRID/UUID shape as ToSubscriptionDTO. On a v4 API the plan is always its HRID:
-// the Automation GET returns the plan HRID, never the plan UUID.
+// the Automation GET returns the plan's HRID, which is its UUID only for a plan not
+// reconciled since the APIM upgrade (RemotePlanForDrift maps that one).
 func ToSubscriptionDTOForDrift(
 	sub *v1alpha1.Subscription,
 	api core.ApiDefinitionObject,
