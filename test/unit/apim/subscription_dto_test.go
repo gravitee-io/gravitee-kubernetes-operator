@@ -222,7 +222,7 @@ var _ = Describe("ToSubscriptionDTO", func() {
 })
 
 var _ = Describe("ToSubscriptionDTOForDrift", func() {
-	It("uses all UUIDs when the remote GET is Management v2", func() {
+	It("uses UUIDs for ids and the plan HRID on a v4 API", func() {
 		dto := model.ToSubscriptionDTOForDrift(
 			newSub("e2e-sub-jwt-v4", "sub-uuid-1", false),
 			newAPIWithPlan(true, "plan-uuid"),
@@ -232,7 +232,17 @@ var _ = Describe("ToSubscriptionDTOForDrift", func() {
 		Expect(dto.ID).To(Equal("sub-uuid-1"))
 		Expect(dto.ApiID).To(Equal("d1912aa8-3051-3e80-bbd4-c0097781bb97"))
 		Expect(dto.AppID).To(Equal("f0848adf-3c29-300f-93bf-b8906295b0d2"))
-		Expect(dto.PlanID).To(Equal("plan-uuid"))
+		Expect(dto.PlanID).To(Equal("jwt"))
+	})
+
+	It("uses the plan HRID for an HRID subscription on a v4 API addressed by UUID", func() {
+		api := newAPIWithPlan(false, "")
+		api.Spec.ID = api.Status.ID
+
+		dto := model.ToSubscriptionDTOForDrift(newSub("e2e-sub-jwt-v4", "", true), api, newApp(false))
+
+		Expect(dto.ApiID).To(Equal(api.Status.ID))
+		Expect(dto.PlanID).To(Equal("jwt"))
 	})
 
 	It("keeps the mixed Import shape when the remote GET is Automation", func() {
@@ -242,6 +252,31 @@ var _ = Describe("ToSubscriptionDTOForDrift", func() {
 		Expect(drift).To(Equal(write))
 		Expect(drift.ApiID).To(Equal("v2-api-uuid"))
 		Expect(drift.ID).To(Equal("default-e2e-sub-jwt-v2"))
+	})
+})
+
+var _ = Describe("RemotePlanForDrift", func() {
+	DescribeTable("maps the remote plan UUID of a v4 API to the plan HRID",
+		func(remotePlan, want string) {
+			api := newAPIWithPlan(false, "")
+			api.Status.Plans = map[string]string{"jwt": "plan-uuid"}
+			remote := model.SubscriptionDTO{PlanID: remotePlan}
+
+			got := model.RemotePlanForDrift(remote, newSub("e2e-sub-jwt-v4", "", true), api)
+
+			Expect(got.PlanID).To(Equal(want))
+		},
+		Entry("plan UUID → plan HRID", "plan-uuid", "jwt"),
+		Entry("plan HRID → kept", "jwt", "jwt"),
+		Entry("another plan → kept, a real drift", "other", "other"),
+	)
+
+	It("leaves a v2 API's remote plan unchanged", func() {
+		remote := model.SubscriptionDTO{PlanID: "v2-plan-uuid"}
+
+		got := model.RemotePlanForDrift(remote, newSub("e2e-sub-jwt-v2", "", true), newV2API())
+
+		Expect(got.PlanID).To(Equal("v2-plan-uuid"))
 	})
 })
 
