@@ -210,6 +210,20 @@ var _ = Describe("ToSubscriptionDTO", func() {
 
 		Expect(dto.PlanHrid).To(Equal("jwt"))
 	})
+
+	It("keeps the stored plan UUID when updating an HRID subscription on an API addressed by UUID", func() {
+		api := newAPIWithPlan(false, "")
+		api.Spec.ID = api.Status.ID
+		api.Status.Plans = map[string]string{"jwt": "stored-plan-uuid"}
+		sub := newSub("e2e-sub-jwt-v4", "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", true)
+
+		api.PopulateIDs(nil, k8s.IsAutomationAPIManaged(api))
+		dto := toSubscriptionDTO(sub, api, newApp(false))
+
+		Expect(dto.Hrid).To(Equal("default-e2e-sub-jwt-v4"))
+		Expect(dto.ApiHrid).To(Equal(api.Status.ID))
+		Expect(dto.PlanHrid).To(Equal("stored-plan-uuid"))
+	})
 })
 
 func emptyV4API() *v1alpha1.ApiV4Definition {

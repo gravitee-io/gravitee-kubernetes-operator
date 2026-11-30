@@ -16,13 +16,15 @@ package subscription
 
 // This file holds the addressing of resources created before APIM 4.12, by their UUID. Removing it leaves
 // these to fix: the applyLegacy call in ToDTO, the applyLegacyParents call in RecordRefs, the populateLegacyIDs
-// call in ResolveRefs, the params of the SDK calls (nil) and UpdateStatus (always Automation API managed).
+// call in ResolveRefs, the applyLegacyPlan call in FromState, the params of the SDK calls (nil) and UpdateStatus
+// (always Automation API managed).
 
 import (
 	sdk "github.com/gravitee-io/gravitee-automation-sdk/apim-sdk/pkg/sdk"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/model"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/hrid"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
 )
 
@@ -69,10 +71,20 @@ func applyLegacy(dto *DTO, sub *v1alpha1.Subscription) {
 	}
 	dto.Legacy.HridContainsApiUUID = sub.Resolved.ApiUsesUUID
 	dto.Legacy.HridContainsAppUUID = sub.Resolved.ApplicationUsesUUID
+	dto.LegacyPlanHrid = sub.Resolved.LegacyPlanHrid
+}
+
+// applyLegacyPlan reads the plan hrid the Automation API answers for a v4 plan addressed by its UUID as that UUID,
+// so drift compares it with the plan the PUT sends. Any other remote plan stays a drift.
+func applyLegacyPlan(remote *DTO, dto DTO) {
+	if dto.LegacyPlanHrid != "" && remote.PlanHrid == dto.LegacyPlanHrid {
+		remote.PlanHrid = dto.PlanHrid
+	}
 }
 
 // applyLegacyParents swaps in the UUID of the API and of the application created before the Automation API.
-// The plan of a UUID-addressed API is its UUID too, or its hrid when the API has no such plan.
+// The plan of a UUID-addressed API is its UUID too, or its hrid when the API has no such plan. A v4 plan also keeps
+// its hrid, which the Automation API GET answers.
 func applyLegacyParents(
 	parents *v1alpha1.SubscriptionResolved,
 	sub *v1alpha1.Subscription,
@@ -84,6 +96,9 @@ func applyLegacyParents(
 		parents.ApiUsesUUID = true
 		if plan := api.GetPlan(sub.Spec.Plan); plan != nil {
 			parents.PlanHrid = plan.GetID()
+			if _, isV4 := api.(*v1alpha1.ApiV4Definition); isV4 {
+				parents.LegacyPlanHrid = hrid.NameToValidHRID(sub.Spec.Plan)
+			}
 		}
 	}
 	if app != nil && ApplicationUsesUUID(app) {

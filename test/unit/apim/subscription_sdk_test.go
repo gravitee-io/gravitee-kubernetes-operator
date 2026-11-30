@@ -23,6 +23,8 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
+	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/api/base"
+	v4 "github.com/gravitee-io/gravitee-kubernetes-operator/api/model/api/v4"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim"
 	apimsubscription "github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/subscription"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
@@ -222,6 +224,48 @@ var _ = Describe("Subscription FromState", func() {
 
 	It("leaves the hrid empty when APIM answers neither hrid nor id", func() {
 		Expect(apimsubscription.FromState(sdk.SubscriptionState{}, addressed(true)).Hrid).To(BeEmpty())
+	})
+	DescribeTable("reads the plan of a v4 API addressed by UUID as the plan UUID the PUT sends",
+		func(remotePlan, want string) {
+			sub := newSub("sub", "", true)
+			apimsubscription.RecordRefs(sub, newAPIWithPlan(false, "plan-uuid"), newApp(false))
+			dto, err := apimsubscription.ToDTO(sub)
+			Expect(err).ToNot(HaveOccurred())
+
+			remote := apimsubscription.FromState(sdk.SubscriptionState{PlanHrid: remotePlan}, dto)
+
+			Expect(remote.PlanHrid).To(Equal(want))
+		},
+		Entry("the plan hrid the Automation API answers → the plan UUID", "jwt", "plan-uuid"),
+		Entry("the plan UUID (plan hrid = id before the API is reconciled again) → kept", "plan-uuid", "plan-uuid"),
+		Entry("another plan → kept, a real drift", "other", "other"),
+	)
+
+	It("leaves the plan of a v2 API as APIM answers it", func() {
+		sub := newSub("sub", "", true)
+		apimsubscription.RecordRefs(sub, newV2API(), newApp(false))
+		dto, err := apimsubscription.ToDTO(sub)
+		Expect(err).ToNot(HaveOccurred())
+
+		remote := apimsubscription.FromState(sdk.SubscriptionState{PlanHrid: "jwt"}, dto)
+
+		Expect(remote.PlanHrid).To(Equal("jwt"))
+	})
+
+	It("reads the hrid of a plan key that is not an hrid as the plan UUID", func() {
+		api := newAPI(false)
+		plan := &v4.Plan{Plan: &base.Plan{ID: "plan-uuid"}}
+		api.Spec.Plans = &map[string]*v4.Plan{"API KEY": plan}
+		sub := newSub("sub", "", true)
+		sub.Spec.Plan = "API KEY"
+		apimsubscription.RecordRefs(sub, api, newApp(false))
+		dto, err := apimsubscription.ToDTO(sub)
+		Expect(err).ToNot(HaveOccurred())
+
+		remote := apimsubscription.FromState(sdk.SubscriptionState{PlanHrid: "API-KEY"}, dto)
+
+		Expect(dto.PlanHrid).To(Equal("plan-uuid"))
+		Expect(remote.PlanHrid).To(Equal("plan-uuid"))
 	})
 })
 
