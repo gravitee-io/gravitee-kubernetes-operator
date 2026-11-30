@@ -29,6 +29,15 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/template"
 )
 
+const (
+	// SharedPolicyGroupPolicy is the policy of a flow step that runs a Shared Policy Group.
+	SharedPolicyGroupPolicy = "shared-policy-group-policy"
+	// SharedPolicyGroupHRIDKey is the step configuration key naming the group by hrid.
+	SharedPolicyGroupHRIDKey = "hrid"
+	// SharedPolicyGroupIDKey is the step configuration key naming the group by crossId, as APIM stores it.
+	SharedPolicyGroupIDKey = "sharedPolicyGroupId"
+)
+
 // ResolveSharedPolicyGroups inlines SharedPolicyGroup references into flow steps.
 func ResolveSharedPolicyGroups(ctx context.Context, spec *v1alpha1.ApiV4DefinitionSpec, updateMetadata bool) error {
 	err := resolveFLowSharedPolicyGroupsReferences(ctx, spec.Flows, updateMetadata)
@@ -92,17 +101,21 @@ func resolveIfSharedPolicyGroupRef(ctx context.Context, flowStep *v4.FlowStep, u
 	}
 
 	flowStep.Name = &spg.Name
-	flowStep.Policy = new("shared-policy-group-policy")
-
-	if k8s.IsAutomationAPIManaged(spg) || spg.GetID() == "" {
-		flowStep.Configuration = utils.ToGenericStringMap(map[string]interface{}{
-			"hrid": refs.NewNamespacedNameFromObject(spg).HRID(),
-		})
-	} else {
-		flowStep.Configuration = utils.ToGenericStringMap(map[string]interface{}{
-			"sharedPolicyGroupId": spg.Status.CrossID,
-		})
-	}
+	flowStep.Policy = new(SharedPolicyGroupPolicy)
+	flowStep.Configuration = utils.ToGenericStringMap(SharedPolicyGroupStepConfiguration(spg))
 
 	return nil
+}
+
+// SharedPolicyGroupStepConfiguration is the step configuration GKO sends for spg: its hrid, or the crossId of a
+// group created before the Automation API.
+func SharedPolicyGroupStepConfiguration(spg *v1alpha1.SharedPolicyGroup) map[string]any {
+	if k8s.IsAutomationAPIManaged(spg) || spg.GetID() == "" {
+		return map[string]any{
+			SharedPolicyGroupHRIDKey: refs.NewNamespacedNameFromObject(spg).HRID(),
+		}
+	}
+	return map[string]any{
+		SharedPolicyGroupIDKey: spg.Status.CrossID,
+	}
 }

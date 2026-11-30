@@ -1,0 +1,28 @@
+{
+  "id": "4b1c6a2e-4f7e-4a3b-9c55-0a3f1c2d9e10",
+  "name": "spgdrift-spg-reuse-api",
+  "definitionVersion": "V4",
+  "type": "PROXY",
+  "flows": [
+    {
+      "id": "0d6f6d1a-8e8b-4a59-8b0e-5a1f7d2c3b4a",
+      "name": "Flow with SPG",
+      "enabled": true,
+      "selectors": [{ "type": "HTTP", "path": "/", "pathOperator": "STARTS_WITH" }],
+      "request": [
+        {
+          "name": "transform-headers-spg",
+          "enabled": true,
+          "policy": "shared-policy-group-policy",
+          "configuration": { "hrid": "", "sharedPolicyGroupId": "cross-spg" }
+        }
+      ],
+      "response": [],
+      "subscribe": [],
+      "publish": [],
+      "entrypointConnect": [],
+      "interact": [],
+      "tags": []
+    }
+  ]
+}

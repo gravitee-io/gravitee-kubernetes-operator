@@ -97,6 +97,44 @@ func (svc *APIs) getV4(url *httputil.URL) (*model.APIV4DTO, error) {
 	return resp, nil
 }
 
+// storedPlansPageSize is the page size of GetV4StoredPlanFlows.
+const storedPlansPageSize = 100
+
+// storedPlanStatuses are the plan statuses GetV4StoredPlanFlows lists: all of them.
+var storedPlanStatuses = []string{"STAGING", "PUBLISHED", "DEPRECATED", "CLOSED"}
+
+// GetV4StoredFlows reads the API's flows as APIM stores them (Management API v2), for drift: the Automation API
+// GET rewrites shared policy group step configurations.
+func (svc *APIs) GetV4StoredFlows(apiID string) (*model.ManagementAPIV4Flows, error) {
+	resp := new(model.ManagementAPIV4Flows)
+	if err := svc.HTTP.Get(svc.EnvV2Target("apis").WithPath(apiID).String(), resp); err != nil {
+		return nil, err
+	}
+	return resp, nil
+}
+
+// GetV4StoredPlanFlows reads the flows of every plan of the API, whatever its status, as APIM stores them
+// (Management API v2).
+func (svc *APIs) GetV4StoredPlanFlows(apiID string) ([]model.ManagementPlanV4Flows, error) {
+	var plans []model.ManagementPlanV4Flows
+	for page := 1; ; page++ {
+		url := svc.EnvV2Target("apis").WithPath(apiID, "plans").
+			WithQueryParam("page", strconv.Itoa(page)).
+			WithQueryParam("perPage", strconv.Itoa(storedPlansPageSize))
+		for _, status := range storedPlanStatuses {
+			url = url.WithQueryParam("statuses", status)
+		}
+		resp := new(model.ManagementPlansV4Page)
+		if err := svc.HTTP.Get(url.String(), resp); err != nil {
+			return nil, err
+		}
+		plans = append(plans, resp.Data...)
+		if len(resp.Data) < storedPlansPageSize {
+			return plans, nil
+		}
+	}
+}
+
 func (svc *APIs) ImportV2(spec *v2.Api) (*base.Status, error) {
 	return svc.importV2(spec, false)
 }

@@ -1,0 +1,35 @@
+{
+  "data": [
+    {
+      "id": "plan-b-id",
+      "name": "b plan",
+      "definitionVersion": "V4",
+      "status": "PUBLISHED",
+      "security": { "type": "KEY_LESS" },
+      "flows": [
+        {
+          "name": "Plan flow with SPG",
+          "enabled": true,
+          "request": [
+            {
+              "name": "transform-headers-spg",
+              "enabled": true,
+              "policy": "shared-policy-group-policy",
+              "configuration": { "hrid": "", "sharedPolicyGroupId": "cross-spg" }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "plan-a-id",
+      "name": "a plan",
+      "definitionVersion": "V4",
+      "status": "PUBLISHED",
+      "security": { "type": "KEY_LESS" },
+      "flows": []
+    }
+  ],
+  "pagination": { "page": 1, "perPage": 100, "pageCount": 1, "pageItemsCount": 2, "totalCount": 2 },
+  "links": {}
+}

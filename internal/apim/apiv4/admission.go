@@ -50,7 +50,9 @@ func DryRun(ctx context.Context, client *Client, dto DTO) (*errors.AdmissionErro
 }
 
 // GetRemote fetches the API from APIM as a DTO to compare with the CR's. Before the first sync (no status.id),
-// or without a management context, there is nothing to fetch and the CR's DTO is returned.
+// or without a management context, there is nothing to fetch and the CR's DTO is returned. A shared policy group
+// step the Automation API reads with a blank hrid (GKO 4.12 wrote it) is resolved from the crossId APIM stores,
+// read through the Management API v2 (resolveStoredSharedPolicyGroups).
 func GetRemote(ctx context.Context, client *Client, dto DTO) (DTO, error) {
 	if client == nil || !dto.Synced {
 		return dto, nil
@@ -59,7 +61,7 @@ func GetRemote(ctx context.Context, client *Client, dto DTO) (DTO, error) {
 	if err != nil {
 		return DTO{}, err
 	}
-	return RemoteDTO(dto, state), nil
+	return resolveStoredSharedPolicyGroups(ctx, client, RemoteDTO(dto, state))
 }
 
 // RemoteDTO is the DTO of the fetched state, carrying the flags of the CR's dto. Under ignore-groups it carries
@@ -73,6 +75,7 @@ func RemoteDTO(dto DTO, state sdk.ApiV4State) DTO {
 		DeleteHridContainsUUID: dto.DeleteHridContainsUUID,
 		IgnoreGroups:           dto.IgnoreGroups,
 		Synced:                 dto.Synced,
+		ID:                     dto.ID,
 		Gateway:                dto.Gateway,
 	}
 	if dto.PlanOrder != nil {

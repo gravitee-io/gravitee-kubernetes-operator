@@ -48,6 +48,8 @@ type DTO struct {
 	IgnoreGroups bool `json:"-" drift:"ignore"`
 	// Synced is set once APIM gave the API an ID (status.id): drift has nothing to compare before that.
 	Synced bool `json:"-" drift:"ignore"`
+	// ID is the API's APIM ID (status.id), for the Management API reads of GetRemote.
+	ID string `json:"-" drift:"ignore"`
 	// PlanOrder is the rank of each plan (hrid to its order, from 1) in the list APIM stores, drift only: APIM
 	// orders plans by position and the SDK plan has no order. It is only set, and compared, when every plan has
 	// an order and is published (APIM renumbers published plans only).
@@ -77,6 +79,7 @@ func ToDTO(obj *v1alpha1.ApiV4Definition) (DTO, error) {
 		ApiV4:        api,
 		IgnoreGroups: k8s.HasTrueAnnotation(obj, core.IgnoreGroupsAnnotation),
 		Synced:       obj.Status.ID != "",
+		ID:           obj.Status.ID,
 	}
 	if len(payload.Plans) > 0 && !slices.ContainsFunc(payload.Plans, orderNotComparable) {
 		dto.PlanOrder = planRanks(dto.Plans)
