@@ -33,7 +33,6 @@ type Status struct {
 	//
 	// Known condition types are:
 	// * "Accepted"
-	// * "ResolvedRefs"
 	//
 	// +optional
 	// +listType=map

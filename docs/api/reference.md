@@ -1889,7 +1889,7 @@ _Appears in:_
 | `environmentId` _string_ | The environment ID, if a management context has been defined to sync with an APIM instance |  |  |
 | `crossId` _string_ | The Cross ID is used to identify an SharedPolicyGroup that has been promoted from one environment to another. |  |  |
 | `id` _string_ | The ID is used to identify an SharedPolicyGroup which is unique in any environment. |  |  |
-| `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.32/#condition-v1-meta) array_ | Conditions describe the current conditions of the SharedPolicyGroup.<br />Known condition types are:<br />* "Accepted"<br />* "ResolvedRefs" | \{  \} | MaxItems: 8 <br />Optional: \{\} <br /> |
+| `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.32/#condition-v1-meta) array_ | Conditions describe the current conditions of the SharedPolicyGroup.<br />Known condition types are:<br />* "Accepted" | \{  \} | MaxItems: 8 <br />Optional: \{\} <br /> |
 | `processingStatus` _[ProcessingStatus](#processingstatus)_ | The processing status of the SharedPolicyGroup. *** DEPRECATED ***<br />The value is `Completed` if the sync with APIM succeeded, Failed otherwise. |  |  |
 | `errors` _[Errors](#errors)_ | When SharedPolicyGroup has been created regardless of errors, this field is<br />used to persist the error message encountered during admission |  |  |
 
@@ -7457,7 +7457,7 @@ _Appears in:_
 | `environmentId` _string_ | The environment ID, if a management context has been defined to sync with an APIM instance |  |  |
 | `crossId` _string_ | The Cross ID is used to identify an SharedPolicyGroup that has been promoted from one environment to another. |  |  |
 | `id` _string_ | The ID is used to identify an SharedPolicyGroup which is unique in any environment. |  |  |
-| `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.32/#condition-v1-meta) array_ | Conditions describe the current conditions of the SharedPolicyGroup.<br />Known condition types are:<br />* "Accepted"<br />* "ResolvedRefs" | \{  \} | MaxItems: 8 <br />Optional: \{\} <br /> |
+| `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.32/#condition-v1-meta) array_ | Conditions describe the current conditions of the SharedPolicyGroup.<br />Known condition types are:<br />* "Accepted" | \{  \} | MaxItems: 8 <br />Optional: \{\} <br /> |
 | `processingStatus` _[ProcessingStatus](#processingstatus)_ | The processing status of the SharedPolicyGroup. *** DEPRECATED ***<br />The value is `Completed` if the sync with APIM succeeded, Failed otherwise. |  |  |
 | `errors` _[Errors](#errors)_ | When SharedPolicyGroup has been created regardless of errors, this field is<br />used to persist the error message encountered during admission |  |  |
 
