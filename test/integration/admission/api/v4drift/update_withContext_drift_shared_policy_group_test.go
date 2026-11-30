@@ -89,15 +89,21 @@ var _ = Describe("GKO-3493: Validate drift on a shared policy group step GKO 4.1
 		}, constants.EventualTimeout, constants.Interval).Should(Succeed())
 
 		By("writing the step the way GKO 4.12 did, with the other group")
-		writeStepAsGKO412(ctx, fixtures, other, refs.NewNamespacedNameFromObject(other).HRID())
+		otherHRID := refs.NewNamespacedNameFromObject(other).HRID()
+		writeStepAsGKO412(ctx, fixtures, other, otherHRID)
 
 		By("changing the API description")
 		newAPI := fixtures.APIv4.DeepCopy()
 		setDescription(newAPI, updatedDescription)
 
+		// The drift names the group APIM holds, read from its crossId, and the step name 4.12 wrote for it.
+		expected := fmt.Sprintf("flows[%d]:\n  request[0]:\n    configuration:\n      hrid: %q != %q\n    name: %q != %q",
+			len(fixtures.APIv4.Spec.Flows)-1,
+			refs.NewNamespacedNameFromObject(fixtures.SharedPolicyGroup).HRID(), otherHRID,
+			fixtures.SharedPolicyGroup.Name, other.Name)
 		Eventually(func() error {
 			_, err := admissionCtrl.ValidateUpdate(ctx, fixtures.APIv4, newAPI)
-			return assert.DriftDetected("hrid:", err)
+			return assert.DriftDetected(expected, err)
 		}, constants.EventualTimeout, constants.Interval).Should(Succeed())
 	})
 })
