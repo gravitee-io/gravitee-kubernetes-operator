@@ -41,24 +41,47 @@ func ToSubscriptionDTO(
 }
 
 // ToSubscriptionDTOForDrift maps identities to match the remote GET.
-// Management API (legacy subscription) returns UUIDs only. Automation returns
-// the same mixed HRID/UUID shape as ToSubscriptionDTO.
+// A legacy subscription is compared with UUIDs, any other with the same mixed
+// HRID/UUID shape as ToSubscriptionDTO. On a v4 API the plan is always its HRID:
+// the Automation GET returns the plan HRID, never the plan UUID.
 func ToSubscriptionDTOForDrift(
 	sub *v1alpha1.Subscription,
 	api core.ApiDefinitionObject,
 	app core.ApplicationObject,
 ) SubscriptionDTO {
-	if !SubscriptionUsesUUID(sub) {
-		return ToSubscriptionDTO(sub, api, app)
+	dto := ToSubscriptionDTO(sub, api, app)
+	if SubscriptionUsesUUID(sub) {
+		dto.ApiID = api.GetID()
+		dto.AppID = app.GetID()
+		if plan := api.GetPlan(sub.Spec.Plan); plan != nil {
+			dto.PlanID = plan.GetID()
+		}
 	}
-	dto := subscriptionSpecDTO(sub)
-	dto.ID = sub.Status.ID
-	dto.ApiID = api.GetID()
-	dto.AppID = app.GetID()
-	if plan := api.GetPlan(sub.Spec.Plan); plan != nil {
-		dto.PlanID = plan.GetID()
+	if _, isV4 := api.(*v1alpha1.ApiV4Definition); isV4 {
+		dto.PlanID = hrid.NameToValidHRID(sub.Spec.Plan)
 	}
 	return dto
+}
+
+// RemotePlanForDrift maps a remote plan given as the plan UUID (plans of an API not
+// reconciled since the APIM upgrade keep hrid = id) to the plan HRID, so it compares
+// with ToSubscriptionDTOForDrift. Any other remote plan is kept: it is a real drift.
+func RemotePlanForDrift(
+	remote SubscriptionDTO,
+	sub *v1alpha1.Subscription,
+	api core.ApiDefinitionObject,
+) SubscriptionDTO {
+	v4, isV4 := api.(*v1alpha1.ApiV4Definition)
+	if !isV4 {
+		return remote
+	}
+	planHRID := hrid.NameToValidHRID(sub.Spec.Plan)
+	for _, key := range []string{planHRID, sub.Spec.Plan} { // status keyed by HRID (4.12+) or by key (<= 4.11)
+		if id := v4.Status.Plans[key]; id != "" && remote.PlanID == id {
+			remote.PlanID = planHRID
+		}
+	}
+	return remote
 }
 
 func subscriptionSpecDTO(sub *v1alpha1.Subscription) SubscriptionDTO {
