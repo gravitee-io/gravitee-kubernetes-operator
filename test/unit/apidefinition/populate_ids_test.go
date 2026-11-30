@@ -19,6 +19,7 @@ import (
 	v4 "github.com/gravitee-io/gravitee-kubernetes-operator/api/model/api/v4"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/management"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/model"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/hrid"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/uuid"
@@ -95,6 +96,34 @@ var _ = Describe("PopulateIDs", func() {
 		Entry("simple key", "getting-started", "getting-started"),
 		Entry("key with spaces and dots", "My Page.v1", "My-Page-v1"),
 	)
+
+	It("sends the page parent and the plan general conditions by page HRID in legacy path", func() {
+		folder, terms := "Docs Folder.v1", "Terms.v1"
+		pages := map[string]*v4.Page{
+			folder:  {Page: &base.Page{Name: "docs", Type: "FOLDER"}},
+			"guide": {Page: &base.Page{Name: "guide", Type: "MARKDOWN", Parent: &folder}},
+			terms:   {Page: &base.Page{Name: "terms", Type: "MARKDOWN"}},
+		}
+		plans := map[string]*v4.Plan{
+			"api-key": {Plan: &base.Plan{}, Name: "API key plan", GeneralConditions: &terms},
+		}
+		api := legacyAPI(&plans, &pages)
+
+		api.PopulateIDs(&management.Context{}, false)
+
+		folderHRID, termsHRID := (*api.Spec.Pages)[folder].HRID, (*api.Spec.Pages)[terms].HRID
+		Expect(folderHRID).To(Equal("Docs-Folder-v1"))
+		Expect((*api.Spec.Pages)["guide"].ParentHRID).To(HaveValue(Equal(folderHRID)))
+		Expect((*api.Spec.Pages)["guide"].ParentID).ToNot(BeNil(), "the parent id 4.11 sent is kept")
+		Expect((*api.Spec.Plans)["api-key"].GeneralConditionsHRID).To(HaveValue(Equal(termsHRID)))
+
+		dto := model.ToAutomation(api.Spec)
+		Expect(dto.Pages).To(ContainElement(And(
+			HaveField("HRID", "guide"),
+			HaveField("ParentHRID", HaveValue(Equal(folderHRID))),
+		)))
+		Expect(dto.Plans).To(ContainElement(HaveField("GeneralConditionsHRID", HaveValue(Equal(termsHRID)))))
+	})
 
 	// Without spec.id, a plan id comes from status.plans, never from the spec.
 	DescribeTable("sends the status plan id in HRID mode with a management context",
