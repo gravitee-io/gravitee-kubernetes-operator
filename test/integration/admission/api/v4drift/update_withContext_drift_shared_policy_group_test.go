@@ -131,8 +131,8 @@ func applyAPIWithSharedPolicyGroup() *fixture.Objects {
 }
 
 // writeStepAsGKO412 writes the API's shared policy group step to APIM as GKO 4.12 did: the crossId of group and a
-// blank hrid. It then checks the Automation API reads the step as {"hrid": ""} (APIM without the GKO-3493 fix) or
-// with the hrid of group (APIM with it).
+// blank hrid. It then checks the Automation API reads the step as {"hrid": ""}, and skips the spec when it reads the
+// hrid of group (APIM with the GKO-3493 fix), where drift never reaches the stored flows this file is about.
 func writeStepAsGKO412(ctx context.Context, fixtures *fixture.Objects, group *v1alpha1.SharedPolicyGroup, groupHRID string) {
 	GinkgoHelper()
 	Expect(group.Status.CrossID).ToNot(BeEmpty())
@@ -151,7 +151,11 @@ func writeStepAsGKO412(ctx context.Context, fixtures *fixture.Objects, group *v1
 
 	hrid, err := remoteStepHRID(ctx, fixtures)
 	Expect(err).ToNot(HaveOccurred())
-	Expect(hrid).To(BeElementOf("", groupHRID))
+	if hrid == groupHRID {
+		Skip("APIM resolves the shared policy group hrid from the stored crossId (GKO-3493 APIM fix): " +
+			"drift does not read the stored flows")
+	}
+	Expect(hrid).To(BeEmpty())
 }
 
 func sharedPolicyGroupStep(api *v1alpha1.ApiV4Definition) *v4.FlowStep {

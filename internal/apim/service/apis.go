@@ -15,6 +15,7 @@
 package service
 
 import (
+	"fmt"
 	"strconv"
 
 	sdk "github.com/gravitee-io/gravitee-automation-sdk/apim-sdk/pkg/sdk"
@@ -100,8 +101,12 @@ func (svc *APIs) getV4(url *httputil.URL) (*model.APIV4DTO, error) {
 // storedPlansPageSize is the page size of GetV4StoredPlanFlows.
 const storedPlansPageSize = 100
 
-// storedPlanStatuses are the plan statuses GetV4StoredPlanFlows lists: all of them.
-var storedPlanStatuses = []string{"STAGING", "PUBLISHED", "DEPRECATED", "CLOSED"}
+// storedPlansMaxPages bounds GetV4StoredPlanFlows, for an APIM that keeps returning full pages.
+const storedPlansMaxPages = 50
+
+// storedPlanStatuses are the plan statuses GetV4StoredPlanFlows lists: all of them. The Management API v2 binds a
+// multi-value query parameter from one comma-separated value: repeated parameters keep the first one only.
+const storedPlanStatuses = "STAGING,PUBLISHED,DEPRECATED,CLOSED"
 
 // GetV4StoredFlows reads the API's flows as APIM stores them (Management API v2), for drift: the Automation API
 // GET rewrites shared policy group step configurations.
@@ -114,16 +119,14 @@ func (svc *APIs) GetV4StoredFlows(apiID string) (*model.ManagementAPIV4Flows, er
 }
 
 // GetV4StoredPlanFlows reads the flows of every plan of the API, whatever its status, as APIM stores them
-// (Management API v2).
+// (Management API v2). It reads at most storedPlansMaxPages pages and returns an error past them.
 func (svc *APIs) GetV4StoredPlanFlows(apiID string) ([]model.ManagementPlanV4Flows, error) {
 	var plans []model.ManagementPlanV4Flows
-	for page := 1; ; page++ {
+	for page := 1; page <= storedPlansMaxPages; page++ {
 		url := svc.EnvV2Target("apis").WithPath(apiID, "plans").
+			WithQueryParam("statuses", storedPlanStatuses).
 			WithQueryParam("page", strconv.Itoa(page)).
 			WithQueryParam("perPage", strconv.Itoa(storedPlansPageSize))
-		for _, status := range storedPlanStatuses {
-			url = url.WithQueryParam("statuses", status)
-		}
 		resp := new(model.ManagementPlansV4Page)
 		if err := svc.HTTP.Get(url.String(), resp); err != nil {
 			return nil, err
@@ -133,6 +136,7 @@ func (svc *APIs) GetV4StoredPlanFlows(apiID string) ([]model.ManagementPlanV4Flo
 			return plans, nil
 		}
 	}
+	return nil, fmt.Errorf("API %s has more than %d plans", apiID, storedPlansMaxPages*storedPlansPageSize)
 }
 
 func (svc *APIs) ImportV2(spec *v2.Api) (*base.Status, error) {

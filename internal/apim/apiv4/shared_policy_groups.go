@@ -16,6 +16,7 @@ package apiv4
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"slices"
 
@@ -34,8 +35,9 @@ type CrossIDResolver func(crossID string) (map[string]any, bool)
 
 // resolveStoredSharedPolicyGroups resolves, in the API and plan flows of remote, each shared policy group step
 // the Automation API reads with a blank hrid (GKO-3493). It reads the stored flows through the Management API v2
-// only when such a step exists, the API flows and the plan flows separately. A read error is returned as it is,
-// for the caller's fetch failure policy.
+// only when such a step exists, the API flows and the plan flows separately. A read error drops its status code
+// (errors.IsNotFound is false): the API exists, so the caller applies its fetch failure policy, never the remote
+// missing one.
 func resolveStoredSharedPolicyGroups(ctx context.Context, client *Client, remote DTO) (DTO, error) {
 	flowsNeedIt := HasBlankSharedPolicyGroupHRID(remote.Flows)
 	plansNeedIt := slices.ContainsFunc(remote.Plans, func(plan sdk.PlanV4) bool {
@@ -52,18 +54,24 @@ func resolveStoredSharedPolicyGroups(ctx context.Context, client *Client, remote
 	if flowsNeedIt {
 		stored, err := client.APIM.APIs.GetV4StoredFlows(remote.ID)
 		if err != nil {
-			return DTO{}, err
+			return DTO{}, storedReadError("flows", remote.ID, err)
 		}
 		remote.Flows = ResolveStoredSharedPolicyGroups(remote.Flows, stored.Flows, crossID)
 	}
 	if plansNeedIt {
 		stored, err := client.APIM.APIs.GetV4StoredPlanFlows(remote.ID)
 		if err != nil {
-			return DTO{}, err
+			return DTO{}, storedReadError("plans", remote.ID, err)
 		}
 		remote.Plans = ResolveStoredPlanSharedPolicyGroups(remote.Plans, stored, crossID)
 	}
 	return remote, nil
+}
+
+// storedReadError words a failed Management API v2 read without wrapping err, so that a 404 is not read as a
+// missing remote API.
+func storedReadError(what, apiID string, err error) error {
+	return fmt.Errorf("could not read the stored %s of API %s: %s", what, apiID, err.Error())
 }
 
 // sharedPolicyGroupsByCrossID lists the SharedPolicyGroups once and resolves a crossId to the step configuration
