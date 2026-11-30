@@ -911,7 +911,7 @@ jobs:
               fi
             done
             if [ ! -s /tmp/aikido-images.txt ]; then
-              echo "ERROR: none of the images could be pulled"
+              echo "ERROR: none of the images could be pulled and tagged"
               exit 1
             fi
       - aikido/scan_docker_image:
