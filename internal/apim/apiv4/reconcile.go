@@ -18,6 +18,7 @@ import (
 	"context"
 	goerrors "errors"
 	"net/http"
+	"strings"
 
 	sdk "github.com/gravitee-io/gravitee-automation-sdk/apim-sdk/pkg/sdk"
 
@@ -25,6 +26,7 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/status"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/apidefinition"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/model"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
@@ -35,6 +37,10 @@ import (
 func Upsert(ctx context.Context, client *Client, dto DTO) (Response, error) {
 	resp := Response{HridContainsUUID: dto.HridContainsUUID}
 	if client != nil {
+		// APIM refuses these on every line, with a 500 on some versions: stopped here, with the webhook's message.
+		if msgs := model.MissingSharedConfiguration(dto.Name, dto.EndpointGroups); len(msgs) > 0 {
+			return Response{}, errors.NewIllegalStateError(errors.NewUnrecoverableError(strings.Join(msgs, "; ")))
+		}
 		state, err := put(ctx, client, dto, false)
 		if err != nil {
 			return Response{}, err
