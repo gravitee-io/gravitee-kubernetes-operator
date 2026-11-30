@@ -66,7 +66,7 @@ func remoteSubscriptionGetter(api core.ApiDefinitionObject) drift.RemoteObjectGe
 		if err != nil {
 			return nil, err
 		}
-		return *remoteSub, nil
+		return model.RemotePlanForDrift(*remoteSub, sub, api), nil
 	}
 }
 
