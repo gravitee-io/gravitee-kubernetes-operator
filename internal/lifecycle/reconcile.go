@@ -55,6 +55,11 @@ func (l ResourceLifecycle[T, D, C, R]) Reconcile(
 	// Secrets and ConfigMaps, and only a deletion reconcile releases them. Without a saved finalizer, there is no
 	// deletion reconcile; without a saved owner reference, a resource whose upsert fails outlives its parent.
 	if err := l.saveMetadata(ctx, cli, obj); err != nil {
+		// Retried: another webhook, a policy engine or RBAC may refuse it, and the refusal may not last.
+		// Written so that the status does not keep the outcome of an older reconcile.
+		if stErr := l.updateStatusFailure(ctx, cli, obj, err); stErr != nil {
+			return ctrl.Result{}, stErr
+		}
 		return ctrl.Result{}, err
 	}
 
