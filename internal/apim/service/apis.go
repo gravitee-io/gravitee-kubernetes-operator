@@ -16,6 +16,7 @@ package service
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/refs"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
@@ -151,6 +152,11 @@ func (svc *APIs) applyV4(api *v1alpha1.ApiV4Definition, dryRun bool) (*base.Stat
 
 	if k8s.HasTrueAnnotation(api, core.IgnoreGroupsAnnotation) {
 		url = url.WithQueryParam("ignoreGroups", env.TrueString)
+	}
+
+	// APIM refuses these on every line, with a 500 on some versions: stopped here, with the webhook's message.
+	if msgs := model.MissingSharedConfiguration(dto.Name, dto.EndpointGroups); len(msgs) > 0 {
+		return nil, errors.NewIllegalStateError(errors.NewUnrecoverableError(strings.Join(msgs, "; ")))
 	}
 
 	status := new(v4.AutomationStatus)
