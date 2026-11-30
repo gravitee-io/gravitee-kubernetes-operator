@@ -16,6 +16,7 @@ package internal
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/api/base"
@@ -136,6 +137,11 @@ func createOrUpdateV4(ctx context.Context, apiDefinition *v1alpha1.ApiV4Definiti
 		status, err := apimClient.APIs.ImportV4(apiDefinition)
 
 		if err != nil {
+			// An error ImportV4 classified itself (an IllegalStateError is not retried) keeps its type.
+			var classified gerrors.ReconcileError
+			if errors.As(err, &classified) {
+				return err
+			}
 			return gerrors.NewControlPlaneError(err)
 		}
 
