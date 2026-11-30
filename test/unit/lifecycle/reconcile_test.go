@@ -26,6 +26,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/client-go/tools/record"
@@ -575,6 +576,28 @@ var _ = Describe("ResourceLifecycle.Reconcile", func() {
 
 			Expect(err).ToNot(HaveOccurred())
 			Expect(updatesBeforeUpsert).To(Equal(0))
+		})
+
+		It("writes the failure status and retries, without upserting, when the metadata save is refused", func() {
+			fakeCli, ok := newCluster(newGroup("g1", testNs)).(client.WithWatch)
+			Expect(ok).To(BeTrue())
+			refused := apierrors.NewForbidden(schema.GroupResource{Group: "gravitee.io", Resource: "groups"}, "g1",
+				errors.New("admission webhook denied the request"))
+			cli := interceptor.NewClient(fakeCli, interceptor.Funcs{
+				Update: func(context.Context, client.WithWatch, client.Object, ...client.UpdateOption) error {
+					return refused
+				},
+			})
+
+			_, err := reconcile(newGroupLifecycle(r), cli, "g1")
+
+			Expect(err).To(MatchError(refused))
+			Expect(r.upserted).To(BeEmpty())
+			saved := fetch(cli, "g1")
+			Expect(saved.Finalizers).To(BeEmpty())
+			accepted := condition(saved, k8s.ConditionAccepted)
+			Expect(accepted.Status).To(Equal(metav1.ConditionFalse))
+			Expect(accepted.Message).To(ContainSubstring("admission webhook denied the request"))
 		})
 
 		It("sets no ownerReference when Owner returns nil", func() {

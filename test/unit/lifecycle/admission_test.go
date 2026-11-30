@@ -30,6 +30,7 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/group"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/refs"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/env"
 	gerrors "github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/lifecycle"
@@ -497,8 +498,16 @@ var _ = Describe("AdmissionLifecycle drift", func() {
 			Not(ContainSubstring("s3cr3t"))))))
 	})
 
-	// calls records the DryRun and GetRemote calls of a.
-	type calls struct{ dryRun, getRemote bool }
+	// calls records the PreCheck, DryRun and GetRemote calls of a. Only the tests that set PreCheck record it.
+	type calls struct{ preCheck, dryRun, getRemote bool }
+	refusingPreCheck := func(a *groupAdmission, c *calls) {
+		a.PreCheck = func(context.Context, *v1alpha1.Group) *gerrors.AdmissionErrors {
+			c.preCheck = true
+			e := gerrors.NewAdmissionErrors()
+			e.AddSevere("a check added in a newer GKO refuses this spec")
+			return e
+		}
+	}
 	recording := func(a *groupAdmission, c *calls, dryRunErr string) {
 		a.DryRun = func(context.Context, *testClient, testDTO) (*gerrors.AdmissionErrors, error) {
 			c.dryRun = true
@@ -527,6 +536,53 @@ var _ = Describe("AdmissionLifecycle drift", func() {
 
 		Expect(errs.IsSevere()).To(BeFalse())
 		Expect(c).To(Equal(calls{}))
+	})
+
+	It("admits a finalizer-only update without PreCheck, DryRun or GetRemote, even when PreCheck refuses the spec", func() {
+		a := withRemote(testDTO{Key: "g1", Name: "changed remotely"}, nil)
+		var c calls
+		recording(&a, &c, "APIM would refuse")
+		refusingPreCheck(&a, &c)
+		g := synced(newGroup("g1", "ns"))
+		withFinalizer := g.DeepCopy()
+		withFinalizer.Finalizers = []string{"finalizers.gravitee.io/test"}
+
+		errs := a.ValidateUpdate(ctx, g, withFinalizer)
+
+		Expect(errs.IsSevere()).To(BeFalse())
+		Expect(c).To(Equal(calls{}))
+	})
+
+	It("admits an update that only changes the spec hash without PreCheck, DryRun or GetRemote", func() {
+		a := withRemote(testDTO{Key: "g1", Name: "changed remotely"}, nil)
+		var c calls
+		recording(&a, &c, "APIM would refuse")
+		refusingPreCheck(&a, &c)
+		g := synced(newGroup("g1", "ns"))
+		hashed := g.DeepCopy()
+		hashed.Annotations = map[string]string{core.LastSpecHashAnnotation: "new-hash"}
+
+		errs := a.ValidateUpdate(ctx, g, hashed)
+
+		Expect(errs.IsSevere()).To(BeFalse())
+		Expect(c).To(Equal(calls{}))
+	})
+
+	It("still runs PreCheck on a label change, and refuses it", func() {
+		a := withRemote(testDTO{Key: "g1"}, nil)
+		var c calls
+		recording(&a, &c, "")
+		refusingPreCheck(&a, &c)
+		g := synced(newGroup("g1", "ns"))
+		labelled := g.DeepCopy()
+		labelled.Finalizers = []string{"finalizers.gravitee.io/test"}
+		labelled.Labels = map[string]string{"team": "a"}
+
+		errs := a.ValidateUpdate(ctx, g, labelled)
+
+		Expect(errs.IsSevere()).To(BeTrue())
+		Expect(errs.Severe[0].Error()).To(ContainSubstring("a check added in a newer GKO refuses this spec"))
+		Expect(c).To(Equal(calls{preCheck: true}))
 	})
 
 	It("dry-runs, without drift, a spec fix of a resource never synced", func() {

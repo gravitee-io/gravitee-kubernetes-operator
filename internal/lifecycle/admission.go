@@ -21,6 +21,7 @@ import (
 	admissiondrift "github.com/gravitee-io/gravitee-kubernetes-operator/internal/admission/drift"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/template"
 )
 
@@ -56,6 +57,11 @@ func (a AdmissionLifecycle[T, D, C]) ValidateUpdate(
 ) *errors.AdmissionErrors {
 	errs := errors.NewAdmissionErrors()
 	if newObj.IsBeingDeleted() {
+		return errs
+	}
+	// The controller's own writes around a sync send nothing to the remote. They are admitted even when a check added
+	// in a newer GKO refuses the spec, so that the resource keeps its finalizer and its sync status.
+	if k8s.MetadataOnlyUpdate(oldObj, newObj, oldObj.GetSpec(), newObj.GetSpec()) {
 		return errs
 	}
 	// Hashed before templateAndRefs, which compiles templates into newObj.
