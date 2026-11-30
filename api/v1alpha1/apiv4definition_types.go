@@ -236,6 +236,10 @@ func (api *ApiV4Definition) pickPlanIDs() *map[string]*v4.Plan {
 		} else if p.ID == "" {
 			p.ID = uuid.FromStrings(api.pickID(), key)
 		}
+		// The Automation API reads general conditions by page HRID only, as pickPlanHRIDs sends them.
+		if p.GeneralConditions != nil {
+			p.GeneralConditionsHRID = hrid.NameToValidHRIDPointer(p.GeneralConditions)
+		}
 
 		plans[key] = p
 	}
@@ -264,6 +268,8 @@ func (api *ApiV4Definition) pickPageIDs() *map[string]*v4.Page {
 		if page.Parent != nil {
 			pID := uuid.FromStrings(api.Spec.ID, separator, *page.Parent)
 			p.ParentID = &pID
+			// The Automation API reads the parent by page HRID only, as pickPageHRIDs sends it.
+			p.ParentHRID = hrid.NameToValidHRIDPointer(page.Parent)
 		}
 
 		pages[name] = p
