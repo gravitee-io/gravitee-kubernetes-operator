@@ -887,14 +887,27 @@ jobs:
             fi
             : > /tmp/aikido-images.txt
             for image in $IMAGES; do
-              if docker pull "$image"; then
-                # 4.14.2 and 4.15.0-rc become 4.14 and 4.15
-                MINOR_VERSION="$(echo "${image##*:}" | cut -d. -f1,2)"
-                MINOR_IMAGE="${image%:*}:${MINOR_VERSION}"
-                docker tag "$image" "$MINOR_IMAGE"
+              if ! docker pull "$image"; then
+                echo "WARN: could not pull $image, it will not be scanned"
+                continue
+              fi
+              # The tag is read from the last path segment: a registry port is not a tag
+              case "${image##*/}" in
+                *@*)
+                  # A digest has no version to shorten: scan the image as given
+                  echo "$image" >> /tmp/aikido-images.txt
+                  continue
+                  ;;
+                *:*) ;;
+                *) image="${image}:latest" ;;
+              esac
+              # 4.14.2 and 4.15.0-rc become 4.14 and 4.15
+              MINOR_VERSION="$(echo "${image##*:}" | cut -d. -f1,2)"
+              MINOR_IMAGE="${image%:*}:${MINOR_VERSION}"
+              if docker tag "$image" "$MINOR_IMAGE"; then
                 echo "$MINOR_IMAGE" >> /tmp/aikido-images.txt
               else
-                echo "WARN: could not pull $image, it will not be scanned"
+                echo "WARN: could not tag $image as $MINOR_IMAGE, it will not be scanned"
               fi
             done
             if [ ! -s /tmp/aikido-images.txt ]; then
