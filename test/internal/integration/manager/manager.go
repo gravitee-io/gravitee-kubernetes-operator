@@ -264,10 +264,11 @@ func start() {
 	}).SetupWithManager(mgr))
 
 	runtimeUtil.Must((&dictionary.Reconciler{
-		Scheme:   mgr.GetScheme(),
-		Client:   mgr.GetClient(),
-		Recorder: mgr.GetEventRecorderFor("dictionary-controller"),
-		Watcher:  watch.New(context.Background(), mgr.GetClient(), &v1alpha1.DictionaryList{}),
+		Scheme:    mgr.GetScheme(),
+		Client:    mgr.GetClient(),
+		Recorder:  mgr.GetEventRecorderFor("dictionary-controller"),
+		Watcher:   watch.New(context.Background(), mgr.GetClient(), &v1alpha1.DictionaryList{}),
+		Lifecycle: dictionary.NewLifecycle(),
 	}).SetupWithManager(mgr))
 
 	runtimeUtil.Must((&portal.Reconciler{

@@ -18,100 +18,54 @@ import (
 	"context"
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
-	"github.com/gravitee-io/gravitee-kubernetes-operator/controllers/apim/dictionary/internal"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim"
+	apimdictionary "github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/dictionary"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/env"
-	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
-	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/event"
-	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/hash"
-	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
-	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/log"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/lifecycle"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/predicate"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/search"
-	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/template"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/watch"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/tools/record"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-	util "sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 )
 
+type Lifecycle = lifecycle.ResourceLifecycle[
+	*v1alpha1.Dictionary, apimdictionary.DTO, *apim.SDKClient, apimdictionary.Response,
+]
+
 type Reconciler struct {
-	Scheme   *runtime.Scheme
-	Recorder record.EventRecorder
-	Watcher  watch.Interface
-	Client   client.Client
+	Scheme    *runtime.Scheme
+	Recorder  record.EventRecorder
+	Watcher   watch.Interface
+	Client    client.Client
+	Lifecycle Lifecycle
+}
+
+// NewLifecycle wires the Dictionary reconcile steps. Dictionary has no references to resolve, so its status
+// reports Accepted only, without a ResolvedRefs condition.
+func NewLifecycle() Lifecycle {
+	return lifecycle.NewResourceLifecycle(Lifecycle{
+		Finalizer:     core.DictionaryFinalizer,
+		ResolveRefs:   nil,
+		ClientFactory: apimdictionary.CreateAPIMClient,
+		ToDTO:         apimdictionary.ToDTO,
+		Delete:        apimdictionary.Delete,
+		Upsert:        apimdictionary.Upsert,
+		PostUpsert:    apimdictionary.UpdateStatus,
+	})
 }
 
 // +kubebuilder:rbac:groups=gravitee.io,resources=dictionaries,verbs=get;list;watch;create;update;patch;delete;deletecollection
 // +kubebuilder:rbac:groups=gravitee.io,resources=dictionaries/status,verbs=get;update;patch
 // +kubebuilder:rbac:groups=gravitee.io,resources=dictionaries/finalizers,verbs=update
 // +kubebuilder:rbac:groups="",resources=events,verbs=create;patch
+
 func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
-	dict := &v1alpha1.Dictionary{}
-	if err := r.Client.Get(ctx, req.NamespacedName, dict); err != nil {
-		return ctrl.Result{}, client.IgnoreNotFound(err)
-	}
-
-	dict.SetNamespace(req.Namespace)
-
-	events := event.NewRecorder(r.Recorder)
-
-	k8s.ResetConditionsExceptAutomationAPI(dict)
-	dc := dict.DeepCopy()
-
-	_, err := util.CreateOrUpdate(ctx, k8s.GetClient(), dict, func() error {
-		util.AddFinalizer(dict, core.DictionaryFinalizer)
-		k8s.AddAnnotation(dict, core.LastSpecHashAnnotation, hash.Calculate(&dict.Spec))
-
-		if dict.IsBeingDeleted() {
-			if err := template.ReleaseReferences(ctx, dict); err != nil {
-				return err
-			}
-		} else if err := template.Compile(ctx, dc, true); err != nil {
-			return err
-		}
-
-		var err error
-		if dict.IsBeingDeleted() {
-			err = events.Record(event.Delete, dict, func() error {
-				if err := internal.Delete(ctx, dc); err != nil {
-					return err
-				}
-				util.RemoveFinalizer(dict, core.DictionaryFinalizer)
-				return nil
-			})
-		} else {
-			err = events.Record(event.Update, dict, func() error {
-				return internal.CreateOrUpdate(ctx, dc)
-			})
-		}
-
-		return err
-	})
-
-	if err := dc.GetStatus().DeepCopyTo(dict); err != nil {
-		return ctrl.Result{}, err
-	}
-
-	if err == nil {
-		log.InfoEndReconcile(ctx, dict)
-		return ctrl.Result{}, internal.UpdateStatusSuccess(ctx, dict)
-	}
-
-	if err := internal.UpdateStatusFailure(ctx, dict, err); err != nil {
-		return ctrl.Result{}, err
-	}
-
-	if errors.ShouldRetry(err, dict.IsBeingDeleted()) {
-		log.ErrorRequeuingReconcile(ctx, err, dict)
-		return ctrl.Result{}, err
-	}
-
-	log.ErrorAbortingReconcile(ctx, err, dict)
-	return ctrl.Result{}, nil
+	return r.Lifecycle.Reconcile(ctx, r.Client, r.Recorder, req, &v1alpha1.Dictionary{})
 }
 
 func (r *Reconciler) SetupWithManager(mgr ctrl.Manager) error {
