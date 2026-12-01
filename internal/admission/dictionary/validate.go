@@ -15,32 +15,12 @@
 package dictionary
 
 import (
-	"context"
 	"fmt"
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/dictionary"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
-	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/admission/ctxref"
-	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
 )
-
-func validateCreate(ctx context.Context, dict *v1alpha1.Dictionary) *errors.AdmissionErrors {
-	errs := errors.NewAdmissionErrors()
-
-	errs.Add(ctxref.Validate(ctx, dict))
-	if errs.IsSevere() {
-		return errs
-	}
-
-	errs.MergeWith(validateTypeConsistency(dict))
-	if errs.IsSevere() {
-		return errs
-	}
-
-	errs.MergeWith(validateDryRun(ctx, dict))
-	return errs
-}
 
 func validateTypeConsistency(dict *v1alpha1.Dictionary) *errors.AdmissionErrors {
 	errs := errors.NewAdmissionErrors()
@@ -62,36 +42,6 @@ func validateTypeConsistency(dict *v1alpha1.Dictionary) *errors.AdmissionErrors 
 		}
 	default:
 		errs.AddSevere(fmt.Sprintf("unknown dictionary type %q", dict.Spec.DictionaryType))
-	}
-
-	return errs
-}
-
-func validateDryRun(ctx context.Context, dict *v1alpha1.Dictionary) *errors.AdmissionErrors {
-	errs := errors.NewAdmissionErrors()
-
-	cp := dict.DeepCopy()
-
-	apim, err := apim.FromContextRef(ctx, cp.ContextRef(), cp.GetNamespace())
-	if err != nil {
-		errs.AddSevere(err.Error())
-		return errs
-	}
-
-	cp.PopulateIDs(apim.Context, true)
-
-	status, err := apim.Dictionaries.DryRunCreateOrUpdate(cp)
-	if err != nil {
-		errs.AddSevere(err.Error())
-		return errs
-	}
-
-	for _, severe := range status.Errors.Severe {
-		errs.AddSevere(severe)
-	}
-
-	for _, warning := range status.Errors.Warning {
-		errs.AddWarning(warning)
 	}
 
 	return errs
