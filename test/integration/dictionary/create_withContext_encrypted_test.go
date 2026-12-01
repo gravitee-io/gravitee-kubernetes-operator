@@ -17,8 +17,9 @@ package dictionary
 import (
 	"context"
 
+	sdk "github.com/gravitee-io/gravitee-automation-sdk/apim-sdk/pkg/sdk"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/refs"
-	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim"
+	apimdictionary "github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/dictionary"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/test/internal/integration/constants"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/test/internal/integration/fixture"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/test/internal/integration/labels"
@@ -38,11 +39,11 @@ var _ = Describe("Create an encrypted dictionary", labels.WithContext, func() {
 			Build().
 			Apply()
 
-		apimClient, err := apim.FromContextRef(ctx, fixtures.Dictionary.ContextRef(), fixtures.Dictionary.GetNamespace())
+		apimClient, err := apimdictionary.CreateAPIMClient(ctx, fixtures.Dictionary)
 		Expect(err).ToNot(HaveOccurred())
 
 		hrid := refs.NewNamespacedNameFromObject(fixtures.Dictionary).HRID()
-		remote, err := apimClient.Dictionaries.GetByHRID(hrid)
+		remote, err := apimdictionary.GetState(ctx, apimClient, apimdictionary.DTO{Dictionary: sdk.Dictionary{Hrid: hrid}})
 
 		Expect(err).ToNot(HaveOccurred())
 		Expect(remote.Manual).ToNot(BeNil())

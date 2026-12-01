@@ -22,7 +22,6 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	admdrift "github.com/gravitee-io/gravitee-kubernetes-operator/internal/admission/drift"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim"
-	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/model"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/env"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
@@ -242,7 +241,7 @@ func validate(
 	remote := templatedDictionary(remoteValue)
 
 	toDTO := func(crd *v1alpha1.Dictionary) any {
-		return model.ToDictionaryDTO(crd.Spec.Type, "default-templated")
+		return toDTO(crd, "default-templated")
 	}
 	return admdrift.ValidateDriftWithContext(
 		ctx,

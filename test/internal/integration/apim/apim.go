@@ -36,6 +36,7 @@ type APIM struct {
 	SDK           *apim.SDKClient
 
 	SharedPolicyGroup *SharedPolicyGroups
+	Dictionaries      *Dictionaries
 }
 
 func NewClient(ctx context.Context) *APIM {
@@ -66,5 +67,6 @@ func NewClient(ctx context.Context) *APIM {
 		SDK:           sdkClient,
 
 		SharedPolicyGroup: &SharedPolicyGroups{sdk: sdkClient},
+		Dictionaries:      &Dictionaries{sdk: sdkClient},
 	}
 }

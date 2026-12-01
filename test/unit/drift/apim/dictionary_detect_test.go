@@ -17,8 +17,10 @@ package apim
 import (
 	"encoding/json"
 
+	sdk "github.com/gravitee-io/gravitee-automation-sdk/apim-sdk/pkg/sdk"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/dictionary"
-	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/model"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
+	apimdictionary "github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/dictionary"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -35,8 +37,8 @@ var _ = Describe("Dictionary Drift detection", func() {
 			expectNoDrift(drift.DetectWithNamespace(crd, remote, ""))
 		},
 		Entry("empty struct",
-			model.DictionaryDTO{},
-			model.DictionaryDTO{},
+			apimdictionary.DTO{},
+			apimdictionary.DTO{},
 		),
 		Entry("equal manual struct",
 			completeManualDictionaryDTO(),
@@ -44,29 +46,32 @@ var _ = Describe("Dictionary Drift detection", func() {
 		),
 		Entry("equal dynamic struct from CRD mapping",
 			completeDynamicDictionaryDTO(),
-			model.ToDictionaryDTO(completeDynamicDictionarySpec(), dynamicDictHRID),
+			toDictionaryDTO(completeDynamicDictionarySpec(), dynamicDictHRID),
 		),
 		Entry("equal manual struct from CRD mapping, encrypted properties carried through",
 			completeManualDictionaryDTO(),
-			model.ToDictionaryDTO(completeManualDictionarySpec(), manualDictHRID),
+			toDictionaryDTO(completeManualDictionarySpec(), manualDictHRID),
 		),
 		Entry("a masked remote secret matches the value in the manifest",
 			manualDictionaryWithSecret("my secret API key"),
 			manualDictionaryWithSecret(apimMask),
 		),
 		Entry("provider headers empty equivalent to nil",
-			model.DictionaryDTO{
-				Dynamic: &model.DynamicSpec{
-					Provider: &model.Provider{},
+			apimdictionary.DTO{Dictionary: sdk.Dictionary{
+				Dynamic: &sdk.DynamicDictionary{
+					Provider: sdk.HttpDictionaryProvider{},
 				},
-			},
-			model.DictionaryDTO{
-				Dynamic: &model.DynamicSpec{
-					Provider: &model.Provider{
-						Headers: []model.ProviderHeader{},
+			}},
+			apimdictionary.DTO{Dictionary: sdk.Dictionary{
+				Dynamic: &sdk.DynamicDictionary{
+					Provider: sdk.HttpDictionaryProvider{
+						Headers: []struct {
+							Name  string `json:"name"`
+							Value string `json:"value"`
+						}{},
 					},
 				},
-			},
+			}},
 		),
 	)
 
@@ -77,27 +82,27 @@ var _ = Describe("Dictionary Drift detection", func() {
 			Expect(result.DriftDetected()).To(BeTrue())
 		},
 		Entry("the key is encrypted in APIM but plain in the manifest",
-			model.DictionaryDTO{
-				Manual: &model.ManualSpec{Properties: map[string]string{"apiKey": "my secret API key"}},
-			},
+			apimdictionary.DTO{Dictionary: sdk.Dictionary{
+				Manual: &sdk.ManualDictionary{Properties: map[string]string{"apiKey": "my secret API key"}},
+			}},
 			manualDictionaryWithSecret(apimMask),
 		),
 		Entry("the key is plain in APIM but encrypted in the manifest",
 			manualDictionaryWithSecret("my secret API key"),
-			model.DictionaryDTO{
-				Manual: &model.ManualSpec{Properties: map[string]string{"apiKey": "my secret API key"}},
-			},
+			apimdictionary.DTO{Dictionary: sdk.Dictionary{
+				Manual: &sdk.ManualDictionary{Properties: map[string]string{"apiKey": "my secret API key"}},
+			}},
 		),
 		Entry("encrypt on fetch turned on outside Git",
-			model.DictionaryDTO{
-				Dynamic: &model.DynamicSpec{Provider: &model.Provider{}},
-			},
-			model.DictionaryDTO{
-				Dynamic: &model.DynamicSpec{
-					Provider:   &model.Provider{},
-					Encryption: &dictionary.EncryptionPolicy{EncryptOnFetch: true},
+			apimdictionary.DTO{Dictionary: sdk.Dictionary{
+				Dynamic: &sdk.DynamicDictionary{Provider: sdk.HttpDictionaryProvider{}},
+			}},
+			apimdictionary.DTO{Dictionary: sdk.Dictionary{
+				Dynamic: &sdk.DynamicDictionary{
+					Provider:   sdk.HttpDictionaryProvider{},
+					Encryption: &sdk.DictionaryEncryptionPolicy{EncryptOnFetch: new(true)},
 				},
-			},
+			}},
 		),
 	)
 
@@ -105,9 +110,9 @@ var _ = Describe("Dictionary Drift detection", func() {
 		It("names the key and hides the manifest's secret", func() {
 			result := drift.DetectWithNamespace(
 				manualDictionaryWithSecret("my secret API key"),
-				model.DictionaryDTO{
-					Manual: &model.ManualSpec{Properties: map[string]string{"apiKey": "now-plain-in-apim"}},
-				},
+				apimdictionary.DTO{Dictionary: sdk.Dictionary{
+					Manual: &sdk.ManualDictionary{Properties: map[string]string{"apiKey": "now-plain-in-apim"}},
+				}},
 				"",
 			)
 			report := result.String()
@@ -121,9 +126,9 @@ var _ = Describe("Dictionary Drift detection", func() {
 	Describe("Redaction survives a merge", func() {
 		It("names the key and prints neither value on the admission path", func() {
 			crd := manualDictionaryWithSecret("my secret API key")
-			remote := model.DictionaryDTO{
-				Manual: &model.ManualSpec{Properties: map[string]string{"apiKey": "now-plain-in-apim"}},
-			}
+			remote := apimdictionary.DTO{Dictionary: sdk.Dictionary{
+				Manual: &sdk.ManualDictionary{Properties: map[string]string{"apiKey": "now-plain-in-apim"}},
+			}}
 
 			// Admission compares the old and the new CRD against the remote, then merges.
 			merged := drift.Merge(
@@ -142,10 +147,10 @@ var _ = Describe("Dictionary Drift detection", func() {
 	Describe("A key the manifest never declared", func() {
 		It("is tolerated under properties", func() {
 			merged := admissionDrift(
-				model.DictionaryDTO{Manual: &model.ManualSpec{Properties: map[string]string{"env": "test"}}},
-				model.DictionaryDTO{Manual: &model.ManualSpec{
+				apimdictionary.DTO{Dictionary: sdk.Dictionary{Manual: &sdk.ManualDictionary{Properties: map[string]string{"env": "test"}}}},
+				apimdictionary.DTO{Dictionary: sdk.Dictionary{Manual: &sdk.ManualDictionary{
 					Properties: map[string]string{"env": "test", "addedInConsole": "hello"},
-				}},
+				}}},
 			)
 
 			Expect(merged.DriftDetected()).To(BeFalse())
@@ -153,11 +158,11 @@ var _ = Describe("Dictionary Drift detection", func() {
 
 		It("is tolerated under encryptedProperties", func() {
 			merged := admissionDrift(
-				model.DictionaryDTO{Manual: &model.ManualSpec{Properties: map[string]string{"env": "test"}}},
-				model.DictionaryDTO{Manual: &model.ManualSpec{
+				apimdictionary.DTO{Dictionary: sdk.Dictionary{Manual: &sdk.ManualDictionary{Properties: map[string]string{"env": "test"}}}},
+				apimdictionary.DTO{Dictionary: sdk.Dictionary{Manual: &sdk.ManualDictionary{
 					Properties:          map[string]string{"env": "test"},
-					EncryptedProperties: map[string]dictionary.EncryptableValue{"addedInConsole": {Value: apimMask}},
-				}},
+					EncryptedProperties: map[string]sdk.EncryptableValue{"addedInConsole": {Value: apimMask}},
+				}}},
 			)
 
 			Expect(merged.DriftDetected()).To(BeFalse())
@@ -166,7 +171,7 @@ var _ = Describe("Dictionary Drift detection", func() {
 
 	Describe("CRD mapping", func() {
 		It("sends an empty properties map so a dictionary can still be cleared", func() {
-			dto := model.ToDictionaryDTO(
+			dto := toDictionaryDTO(
 				dictionary.Type{
 					Name:           "manual-dict",
 					DictionaryType: dictionary.ManualType,
@@ -185,22 +190,22 @@ var _ = Describe("Dictionary Drift detection", func() {
 			spec := completeDynamicDictionarySpec()
 			spec.Dynamic.Encryption = nil
 
-			dto := model.ToDictionaryDTO(spec, dynamicDictHRID)
+			dto := toDictionaryDTO(spec, dynamicDictHRID)
 
-			Expect(dto.Dynamic.Encryption).To(Equal(&dictionary.EncryptionPolicy{EncryptOnFetch: false}))
+			Expect(dto.Dynamic.Encryption).To(Equal(&sdk.DictionaryEncryptionPolicy{}))
 		})
 
 		It("carries encrypt-on-fetch into the DTO", func() {
-			dto := model.ToDictionaryDTO(completeDynamicDictionarySpec(), dynamicDictHRID)
+			dto := toDictionaryDTO(completeDynamicDictionarySpec(), dynamicDictHRID)
 
-			Expect(dto.Dynamic.Encryption).To(Equal(&dictionary.EncryptionPolicy{EncryptOnFetch: true}))
+			Expect(dto.Dynamic.Encryption).To(Equal(&sdk.DictionaryEncryptionPolicy{EncryptOnFetch: new(true)}))
 		})
 
 		It("carries encrypted properties into the DTO", func() {
-			dto := model.ToDictionaryDTO(completeManualDictionarySpec(), manualDictHRID)
+			dto := toDictionaryDTO(completeManualDictionarySpec(), manualDictHRID)
 
 			Expect(dto.Manual.EncryptedProperties).To(
-				HaveKeyWithValue("apiKey", dictionary.EncryptableValue{Value: "my secret API key"}),
+				HaveKeyWithValue("apiKey", sdk.EncryptableValue{Value: "my secret API key"}),
 			)
 		})
 	})
@@ -212,19 +217,19 @@ var _ = Describe("Dictionary Drift detection", func() {
 	})
 })
 
-func completeManualDictionaryDTO() model.DictionaryDTO {
+func completeManualDictionaryDTO() apimdictionary.DTO {
 	GinkgoHelper()
-	return loadFixture[model.DictionaryDTO]("dictionary_manual_dto.json")
+	return loadFixture[apimdictionary.DTO]("dictionary_manual_dto.json")
 }
 
 const apimMask = "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022"
 
-func manualDictionaryWithSecret(value string) model.DictionaryDTO {
-	return model.DictionaryDTO{
-		Manual: &model.ManualSpec{
-			EncryptedProperties: map[string]dictionary.EncryptableValue{"apiKey": {Value: value}},
+func manualDictionaryWithSecret(value string) apimdictionary.DTO {
+	return apimdictionary.DTO{Dictionary: sdk.Dictionary{
+		Manual: &sdk.ManualDictionary{
+			EncryptedProperties: map[string]sdk.EncryptableValue{"apiKey": {Value: value}},
 		},
-	}
+	}}
 }
 
 func completeManualDictionarySpec() dictionary.Type {
@@ -237,7 +242,16 @@ func completeDynamicDictionarySpec() dictionary.Type {
 	return loadFixture[dictionary.Type]("dictionary_dynamic_spec.json")
 }
 
-func completeDynamicDictionaryDTO() model.DictionaryDTO {
+func completeDynamicDictionaryDTO() apimdictionary.DTO {
 	GinkgoHelper()
-	return loadFixture[model.DictionaryDTO]("dictionary_dynamic_dto.json")
+	return loadFixture[apimdictionary.DTO]("dictionary_dynamic_dto.json")
+}
+
+// toDictionaryDTO maps a dictionary spec to the payload the operator sends, addressed by hrid.
+func toDictionaryDTO(spec dictionary.Type, hrid string) apimdictionary.DTO {
+	GinkgoHelper()
+	dto, err := apimdictionary.ToDTO(&v1alpha1.Dictionary{Spec: v1alpha1.DictionarySpec{Type: spec}})
+	Expect(err).ToNot(HaveOccurred())
+	dto.Hrid = hrid
+	return dto
 }
