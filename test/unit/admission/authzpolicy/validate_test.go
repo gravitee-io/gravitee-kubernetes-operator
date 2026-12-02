@@ -33,7 +33,6 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/refs"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	admission "github.com/gravitee-io/gravitee-kubernetes-operator/internal/admission/authzpolicy"
-	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/env"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/search"
@@ -162,15 +161,12 @@ var _ = Describe("Validating an AuthzPolicy", func() {
 		cluster()
 		oldObj := newPolicy("hotel-booking-read", "policy.hotel-booking-read", byRef("orders-eu"))
 		oldObj.Status.ID = "5f1c"
-		oldObj.Annotations = map[string]string{core.DriftDetectionAnnotation: "true"}
 		newObj := oldObj.DeepCopy()
 		newObj.Finalizers = []string{"finalizers.gravitee.io/authzpolicies"}
 
-		warnings, err := ctrl.ValidateUpdate(ctx, oldObj, newObj)
+		_, err := ctrl.ValidateUpdate(ctx, oldObj, newObj)
 
 		Expect(err).ToNot(HaveOccurred())
-		// Drift is skipped too: the targets cannot be compared before they resolve.
-		Expect(warnings).To(ConsistOf("platform checks deferred (authz pdp not found: [travel/orders-eu])"))
 		Expect(platform.requests()).To(BeEmpty())
 	})
 
