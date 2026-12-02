@@ -12,74 +12,29 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-secrets:
-  kubernetes:
-    enabled: true
-
-es:
-  enabled: false
-
-api:
-  enabled: false
-
-ui:
-  enabled: false
-
-portal:
-  enabled: false
-  
-ratelimit:
-  type: 
-    none
+# APIM Helm values of the integration cluster that the gck registry contexts do not set.
+# gck applies value files under the contexts' inline values; Helm deep-merges maps across both.
 
 gateway:
   managedServiceAccount: false
+  deployment:
+    serviceAccount: gravitee-gateway
   resources:
     requests:
       memory: 512Mi
     limits:
       memory: 1Gi
-  image:
-    repository: gravitee-apim-gateway
-    tag: dev
-    pullPolicy: IfNotPresent
-  autoscaling:
-    minReplicas: 1
-  ingress:
-    enabled: false
-  ingressController:
-    enabled: true
-  deployment:
-    serviceAccount: gravitee-gateway
-  servers:
-    - type: http
-      port: 8082
-      service:
-        type: NodePort
-        nodePort: 30082
-        externalPort: 82
-    - type: http
-      port: 8084
-      service:
-        type: NodePort
-        nodePort: 30084
-        externalPort: 84
-      ssl:
-        keystore:
-          type: pem
-          secret: secret://kubernetes/tls-server
-        clientAuth: request
-  service:
-    type: NodePort
+  # The withoutContext suite deploys APIs as ConfigMaps in the test namespace.
   services:
     sync:
       kubernetes:
-        enabled: true
         namespaces: ALL
-  reporters:
-    elasticsearch:
-      enabled: false
-  dbLess: true
+
+api:
+  automation:
+    portal:
+      allowMultiplePortalPerEnv: true
+
 extraObjects:
   - apiVersion: v1
     kind: ServiceAccount
@@ -103,7 +58,7 @@ extraObjects:
     subjects:
       - kind: ServiceAccount
         name: gravitee-gateway
-        namespace: default
+        namespace: gravitee
     roleRef:
       kind: ClusterRole
       name: gravitee-gateway-role
