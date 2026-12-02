@@ -1,0 +1,108 @@
+# Copyright (C) 2015 The Gravitee team (http://gravitee.io)
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#         http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Integration cluster of the withoutContext suite: a DB-less APIM gateway and the test backends.
+# Created by `DBLESS=true make start-cluster`. Host ports: 30082 gateway, 30084 gateway mTLS.
+#
+# gck refuses a config whose only `from` is an abstract context, so this selects the registry's DB-less
+# alternative and switches off what it adds (an operator) or removes (the mTLS server).
+
+from:
+  - gravitee-io/apim
+
+# Implies disable-ui and disable-analytics, and composes gravitee-io/gko.
+use:
+  - dbless
+
+vars:
+  licenseFile:
+    default: '{{ env "HOME" }}/opt/gravitee/license.key'
+    description: "Gravitee licence file, mounted into the gateway when it exists"
+
+images:
+  preload:
+    refs:
+      - mccutchen/go-httpbin:2.25.0
+      - redis:7.4.4-alpine
+    skip:
+      # The gko component is off below.
+      - graviteeio/kubernetes-operator:latest
+
+kind:
+  name: gravitee
+  nodes:
+    - role: control-plane
+      extraPortMappings:
+        # gko-controller debug port (Dockerfile.debug)
+        - containerPort: 32767
+          hostPort: 32767
+
+components:
+  # The suite runs its own manager: an in-cluster GKO and its webhooks would act on the test resources.
+  - name: gko
+    enabled: false
+
+  # The DB-less alternative removes it; the 30084 server reads its keystore from it.
+  - name: tls-server
+    enabled: true
+
+  # The gateway reads the key license.key, whatever the file is named. No file: no secret, unlicensed.
+  - name: license
+    k8s:
+      secrets:
+        - name: gravitee-license
+          onMissing: ignore
+          entries:
+            - key: license.key
+              fromFile: '{{ .licenseFile }}'
+
+  - name: apim
+    helm:
+      valueFiles:
+        - apim-values.yaml
+      values:
+        gateway:
+          # Restated whole: the DB-less alternative drops the 8084 server, and gck replaces a list whose
+          # items have no `name` key.
+          servers:
+            - type: http
+              port: 8082
+              service:
+                type: NodePort
+                nodePort: 30082
+                externalPort: 82
+              ingress:
+                enabled: false
+            - type: http
+              port: 8084
+              service:
+                type: NodePort
+                nodePort: 30084
+                externalPort: 84
+              ingress:
+                enabled: false
+              ssl:
+                keystore:
+                  type: pem
+                  secret: secret://kubernetes/tls-server
+                clientAuth: request
+
+  # Services the fixtures name: httpbin-{1,2,3}.default.svc.cluster.local:8080, redis.default.svc.cluster.local.
+  - name: test-backends
+    type: k8s
+    namespace: default
+    k8s:
+      manifestFiles:
+        - manifests/httpbin.yaml
+        - manifests/redis.yaml

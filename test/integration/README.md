@@ -46,36 +46,39 @@ Running the cluster with one mode or the other and applying filters is described
 
 ## Running the integration cluster
 
-The `start-cluster` make target allows you to start a local kind cluster in order to run the tests. Configuring the way APIM is deployed can be achieved using the following environment variables.
+The `start-cluster` make target creates the integration kind cluster with [gck](https://github.com/gravitee-io-labs/gck): APIM, an AM that serves as the Dynamic Client Registration provider of APIM, MongoDB, and the httpbin and redis backends the fixtures call. `make delete-cluster` deletes it. The APIM and AM builds come from `hack/apim.yaml` and `hack/am.yaml`, the gck version from `hack/make/versions.mk`. The following environment variables change them.
 
 | Name | Description | Default value |
 |---|---|---|
-| APIM_VALUES | The value file to use when deploying APIM to the cluster using Helm. (defaults to deploying all components) | `values.yaml` |
-| APIM_IMAGE_REGISTRY | The docker registry to pull APIM images from. Useful if you want to work against images under development, which  are published in a private registry (defaults to docker hub public image registry) | `graviteeio` |
-| APIM_IMAGE_TAG | The docker tag used to pull APIM images. Useful if you want to run test against a support version (defaults to the latest published APIM release) | `latest` |
+| DBLESS | `true` creates a DB-less gateway and the backends only, for the `withoutContext` filter | `false` |
+| APIM_UI | `true` keeps the APIM and AM consoles (`make start-cluster-ui` sets it) | `false` |
+| APIM_IMAGE_REGISTRY | Registry of the APIM images | `image.registry` of `hack/apim.yaml` |
+| APIM_IMAGE_TAG | Tag of the APIM images | `image.version` of `hack/apim.yaml` |
+| AM_IMAGE_REGISTRY | Registry of the AM images | `image.registry` of `hack/am.yaml` |
+| AM_IMAGE_TAG | Tag of the AM images | `image.version` of `hack/am.yaml` |
+| LICENSE_FILE | Gravitee licence file. Without it APIM has no DCR provider and the OAuth application tests fail | `~/opt/gravitee/license.key` |
+| GCK_VERSION | gck module version, which also pins its registry of APIM and AM definitions | `GCK_VERSION` of `hack/make/versions.mk` |
+
+The default images are nightlies from `graviteeio.azurecr.io`: log in with `az acr login -n graviteeio` first.
 
 ### Examples
 
-Running the command without any argument will pull the latest APIM image tag from docker hub and launch all components
+Running the command without any argument creates the cluster for the `withContext` filter with the builds of `hack/apim.yaml` and `hack/am.yaml`
 
 ```sh
 make start-cluster
 ```
 
-Running with the latest image under development (requires access to our private registry)
+Running with other nightlies than those of `hack/apim.yaml` and `hack/am.yaml`, here the 4.14.x line
 
 ```sh
-# Gain access to the registry
-az acr login -n graviteeio
-
-# Start using latest development images
-APIM_IMAGE_REGISTRY=graviteeio.azurecr.io APIM_IMAGE_TAG=master-latest make start-cluster 
+APIM_IMAGE_TAG=4.14.x-latest AM_IMAGE_TAG=4.14.x-latest make start-cluster
 ```
 
-Running with the latest image under development and dbless mode
+Running in dbless mode, for the `withoutContext` filter
 
 ```sh
-APIM_VALUES="values-dbless.yaml" APIM_IMAGE_REGISTRY=graviteeio.azurecr.io APIM_IMAGE_TAG=master-latest make start-cluster
+DBLESS=true make start-cluster
 ```
 
 ## Deploying Custom Resource Definitions to the cluster

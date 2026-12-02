@@ -1,12 +1,16 @@
 ##@ 💻 Development
 
+# gck runs from its module at GCK_VERSION unless GCK names another binary (e.g. GCK=gck).
+GCK ?= go run github.com/gravitee-io-labs/gck@$(GCK_VERSION)
+LICENSE_FILE ?= $(HOME)/opt/gravitee/license.key
+
 .PHONY: start-cluster
-start-cluster: ## Init and start a local cluster
-	@K8S_VERSION=$(K8S_VERSION) npx zx ./hack/scripts/run-kind.mjs
+start-cluster: ## Create the integration kind cluster with gck: APIM, AM as DCR provider, test backends (DBLESS=true: DB-less gateway only)
+	@GCK="$(GCK)" GCK_VERSION=$(GCK_VERSION) LICENSE_FILE=$(LICENSE_FILE) npx zx ./hack/scripts/start-cluster.mjs
 
 .PHONY: start-cluster-ui
-start-cluster-ui: ## Init and start a local cluster
-	@APIM_UI=true K8S_VERSION=$(K8S_VERSION) npx zx ./hack/scripts/run-kind.mjs
+start-cluster-ui: ## Same as start-cluster, with the APIM and AM consoles
+	@APIM_UI=true GCK="$(GCK)" GCK_VERSION=$(GCK_VERSION) LICENSE_FILE=$(LICENSE_FILE) npx zx ./hack/scripts/start-cluster.mjs
 
 .PHONY: start-bare-cluster
 start-bare-cluster: ## Start a plain kind cluster (no Gravitee pods)
@@ -17,8 +21,8 @@ start-conformance-cluster: ## Init and start a local cluster for gateway-api con
 	kind create cluster --config hack/kind/kind.conformance.yaml
 
 .PHONY: delete-cluster
-delete-cluster: ## Delete local cluster
-	@kind delete cluster --name gravitee
+delete-cluster: ## Delete the local gravitee cluster, with the gck mirrors and preload registry
+	@$(GCK) delete gravitee
 
 .PHONY: use-cluster
 use-cluster: ## Switch current kubectl context to local cluster
