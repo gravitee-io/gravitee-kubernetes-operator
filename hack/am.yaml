@@ -17,7 +17,7 @@
 am:
   image:
     registry: graviteeio.azurecr.io
-    version: master-latest
+    version: 4.14.x-latest
   chart:
     registry: graviteeio/am
-    version: 4.*
+    version: 4.14.*
