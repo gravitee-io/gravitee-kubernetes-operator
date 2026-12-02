@@ -380,10 +380,11 @@ func registerAPIMAutomationAPIControllers(mgr manager.Manager) {
 	}
 
 	if err := (&dictionary.Reconciler{
-		Scheme:   mgr.GetScheme(),
-		Client:   mgr.GetClient(),
-		Recorder: mgr.GetEventRecorderFor("dictionary-controller"),
-		Watcher:  watch.New(context.Background(), k8s.GetClient(), &v1alpha1.DictionaryList{}),
+		Scheme:    mgr.GetScheme(),
+		Client:    mgr.GetClient(),
+		Recorder:  mgr.GetEventRecorderFor("dictionary-controller"),
+		Watcher:   watch.New(context.Background(), k8s.GetClient(), &v1alpha1.DictionaryList{}),
+		Lifecycle: dictionary.NewLifecycle(),
 	}).SetupWithManager(mgr); err != nil {
 		log.Global.Error(err, "Unable to create controller for dictionaries")
 		os.Exit(1)

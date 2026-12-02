@@ -18,22 +18,49 @@ import (
 	"context"
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
-	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
-
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/admission/ctxref"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim"
+	apimdictionary "github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/dictionary"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/lifecycle"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 )
 
 var _ admission.Validator[*v1alpha1.Dictionary] = AdmissionCtrl{}
 var _ admission.Defaulter[*v1alpha1.Dictionary] = AdmissionCtrl{}
 
+type Lifecycle = lifecycle.AdmissionLifecycle[*v1alpha1.Dictionary, apimdictionary.DTO, *apim.SDKClient]
+
+type AdmissionCtrl struct {
+	Lifecycle Lifecycle
+}
+
+func NewAdmissionCtrl() AdmissionCtrl {
+	return AdmissionCtrl{
+		Lifecycle: lifecycle.NewAdmissionLifecycle(Lifecycle{
+			ClientFactory: admissionClient,
+			PreCheck:      checkTypeConsistency,
+			ToDTO:         apimdictionary.ToDTO,
+			DryRun:        apimdictionary.DryRun,
+			// The webhook dry-ran every update before the lifecycle: an update APIM would refuse is refused,
+			// whatever changed.
+			PayloadChanged: everyUpdate,
+			GetRemote:      apimdictionary.GetRemote,
+			// The dictionary admission messages are the ones the webhook reported before the lifecycle.
+			UnprefixedResolveErrors: true,
+		}),
+	}
+}
+
+// SetupWithManager keeps the no-op defaulter: Helm registers a mutating webhook for dictionaries.
 func (a AdmissionCtrl) SetupWithManager(mgr ctrl.Manager) error {
+	a = NewAdmissionCtrl()
 	return ctrl.NewWebhookManagedBy(mgr, &v1alpha1.Dictionary{}).
 		WithValidator(a).
 		WithDefaulter(a).
 		Complete()
 }
-
-type AdmissionCtrl struct{}
 
 func (a AdmissionCtrl) Default(_ context.Context, _ *v1alpha1.Dictionary) error {
 	return nil
@@ -42,13 +69,7 @@ func (a AdmissionCtrl) Default(_ context.Context, _ *v1alpha1.Dictionary) error 
 func (a AdmissionCtrl) ValidateCreate(
 	ctx context.Context, obj *v1alpha1.Dictionary,
 ) (admission.Warnings, error) {
-	return validateCreate(ctx, obj).Map()
-}
-
-func (a AdmissionCtrl) ValidateDelete(
-	_ context.Context, _ *v1alpha1.Dictionary,
-) (admission.Warnings, error) {
-	return admission.Warnings{}, nil
+	return a.Lifecycle.ValidateCreate(ctx, obj).Map()
 }
 
 func (a AdmissionCtrl) ValidateUpdate(
@@ -57,6 +78,29 @@ func (a AdmissionCtrl) ValidateUpdate(
 	if newObj.IsBeingDeleted() {
 		return admission.Warnings{}, nil
 	}
+	return a.Lifecycle.ValidateUpdate(ctx, oldObj, newObj).Map()
+}
 
-	return validateUpdate(ctx, oldObj, newObj).Map()
+func (a AdmissionCtrl) ValidateDelete(
+	ctx context.Context, obj *v1alpha1.Dictionary,
+) (admission.Warnings, error) {
+	return a.Lifecycle.ValidateDelete(ctx, obj).Map()
+}
+
+// admissionClient refuses a context reference that does not exist with the message the webhook reported before
+// the lifecycle, then builds the SDK client.
+func admissionClient(ctx context.Context, obj *v1alpha1.Dictionary) (*apim.SDKClient, error) {
+	if err := ctxref.Validate(ctx, obj); err != nil {
+		return nil, err
+	}
+	return apimdictionary.CreateAPIMClient(ctx, obj)
+}
+
+// checkTypeConsistency runs after the context check and before the dry run, as before the lifecycle.
+func checkTypeConsistency(_ context.Context, obj *v1alpha1.Dictionary) *errors.AdmissionErrors {
+	return validateTypeConsistency(obj)
+}
+
+func everyUpdate(_, _ *v1alpha1.Dictionary) bool {
+	return true
 }

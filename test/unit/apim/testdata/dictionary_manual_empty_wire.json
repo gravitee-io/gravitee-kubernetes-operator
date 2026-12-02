@@ -1,0 +1,10 @@
+{
+  "hrid": "default-manual",
+  "name": "Manual Dictionary",
+  "description": "manual description",
+  "deployed": true,
+  "type": "MANUAL",
+  "manual": {
+    "properties": {}
+  }
+}

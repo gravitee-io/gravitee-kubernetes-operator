@@ -22,7 +22,7 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	admdrift "github.com/gravitee-io/gravitee-kubernetes-operator/internal/admission/drift"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim"
-	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/model"
+	apimdictionary "github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/dictionary"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/env"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
 	. "github.com/onsi/ginkgo/v2"
@@ -191,10 +191,19 @@ func validateWithRemoteName(remoteName string) *errors.AdmissionErrors {
 			return nil
 		},
 		func(*apim.APIM, *v1alpha1.Dictionary) (any, error) {
-			return model.ToDictionaryDTO(remote.Spec.Type, "default-test"), nil
+			return toDTO(remote, "default-test"), nil
 		},
 		func(crd *v1alpha1.Dictionary) any {
-			return model.ToDictionaryDTO(crd.Spec.Type, "default-test")
+			return toDTO(crd, "default-test")
 		},
 	)
+}
+
+// toDTO maps a dictionary to the payload the webhook compares, addressed by hrid.
+func toDTO(obj *v1alpha1.Dictionary, hrid string) apimdictionary.DTO {
+	GinkgoHelper()
+	dto, err := apimdictionary.ToDTO(obj)
+	Expect(err).ToNot(HaveOccurred())
+	dto.Hrid = hrid
+	return dto
 }
