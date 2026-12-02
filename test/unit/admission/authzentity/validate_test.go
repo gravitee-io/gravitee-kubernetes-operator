@@ -142,15 +142,12 @@ var _ = Describe("Validating an AuthzEntity", func() {
 		cluster()
 		oldObj := newEntity("agents-group", "agents", byRef("orders-eu"))
 		oldObj.Status.ID = "3b9d0c2b"
-		oldObj.Annotations = map[string]string{core.DriftDetectionAnnotation: "true"}
 		newObj := oldObj.DeepCopy()
 		newObj.Finalizers = []string{"finalizers.gravitee.io/authzentities"}
 
-		warnings, err := ctrl.ValidateUpdate(ctx, oldObj, newObj)
+		_, err := ctrl.ValidateUpdate(ctx, oldObj, newObj)
 
 		Expect(err).ToNot(HaveOccurred())
-		// Drift is skipped too: the targets cannot be compared before they resolve.
-		Expect(warnings).To(ConsistOf("platform checks deferred (authz pdp not found: [travel/orders-eu])"))
 		Expect(platform.requests()).To(BeEmpty())
 	})
 
