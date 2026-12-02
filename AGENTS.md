@@ -39,7 +39,7 @@ go tool ginkgo test/unit/predicate/...
 go tool ginkgo --focus "should ..." test/integration/apidefinition/v2/...
 
 # Local development
-make start-cluster             # Create local KinD cluster with APIM (Kubernetes/kind versions: hack/make/versions.mk)
+make start-cluster             # Create the integration kind cluster with gck (APIM, AM as DCR provider; versions: hack/apim.yaml, hack/am.yaml, gck: hack/make/versions.mk)
 make delete-cluster            # Delete local KinD cluster
 make install                   # Install CRDs into current cluster
 make run                       # Run operator locally (APPLY_CRDS=true ENABLE_GATEWAY_API=false)
@@ -221,7 +221,7 @@ Initializes controller-runtime manager, registers all controllers and webhooks b
 |-------|-------|--------------------|
 | Unit | `test/unit/<area>/` in this repo | Pure logic: DTO mapping, drift tags, validation predicates, templating, helpers. Ginkgo v2; dot-imports for `ginkgo/v2` and `gomega` are allowed |
 | Envtest (AM only) | `test/envtest/<area>/` in this repo | AM controllers and admission against a real kube-apiserver + etcd with the in-process AM mock. No cluster needed; run with `make envtest`. There is no APIM mock: APIM suites do not go here |
-| Integration (APIM) | `test/integration/<area>/` in this repo | APIM controllers and admission against a kind cluster running APIM (`make start-cluster`), run with `make it`. Reconciliation, admission checks that need the manager cache or APIM, finalizer-driven deletion |
+| Integration (APIM) | `test/integration/<area>/` in this repo | APIM controllers and admission against the integration kind cluster created with gck by `make start-cluster` (APIM, AM as DCR provider; versions: hack/apim.yaml, hack/am.yaml, gck: hack/make/versions.mk), run with `make it`. Reconciliation, admission checks that need the manager cache or APIM, finalizer-driven deletion |
 | Critical user journey | [`gravitee-io/gravitee-platform-e2e`](https://github.com/gravitee-io/gravitee-platform-e2e) | Platform behaviour end to end (reconciliation, `.status`, admission rejection, drift, deletion). One journey per **epic**, one body run through every provisioner (UI, GKO, TF), written from the PRD by a separate agent with no knowledge of this code |
 | Helm | `helm/gko/tests/` | helm-unittest YAML tests |
 
