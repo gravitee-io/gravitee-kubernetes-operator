@@ -84,12 +84,16 @@ await updateApimYaml({
   chartVersion: `${frozenVersion.minor()}.*`,
 });
 
+// graviteeio/am holds released charts only, and AM tags 4.N.0 after the freeze: 4.N.* would resolve to nothing
+// until then. The upper bound takes the newest released chart, then 4.N.x once AM ships it, never the next line's.
+const amChartVersion = `<${nextMinorVersion}`;
+
 LOG.blue(`
-    📝 Updating hack/am.yaml → image: ${releaseBranch}-latest, chart: ${frozenVersion.minor()}.*`);
+    📝 Updating hack/am.yaml → image: ${releaseBranch}-latest, chart: ${amChartVersion}`);
 
 await updateAmYaml({
   imageVersion: `${releaseBranch}-latest`,
-  chartVersion: `${frozenVersion.minor()}.*`,
+  chartVersion: amChartVersion,
 });
 
 await $`make generate manifests reference helm-reference`;
