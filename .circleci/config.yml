@@ -427,9 +427,12 @@ jobs:
             dump=/tmp/junit/cluster
             mkdir -p "$dump"
             kubectl get pods -A -o wide > "$dump/pods.txt" 2>&1 || true
-            kubectl describe pods -n gravitee > "$dump/describe-gravitee.txt" 2>&1 || true
-            for pod in $(kubectl get pods -n gravitee -o name 2>/dev/null); do
-              kubectl logs -n gravitee "$pod" --all-containers --prefix > "$dump/$(basename "$pod").log" 2>&1 || true
+            # gravitee: APIM, AM, MongoDB. default: the httpbin and redis backends the fixtures call.
+            for ns in gravitee default; do
+              kubectl describe pods -n "$ns" > "$dump/describe-$ns.txt" 2>&1 || true
+              for pod in $(kubectl get pods -n "$ns" -o name 2>/dev/null); do
+                kubectl logs -n "$ns" "$pod" --all-containers --prefix > "$dump/$ns-$(basename "$pod").log" 2>&1 || true
+              done
             done
             cp -r "$HOME/.gck/logs" "$dump/gck-logs" 2>/dev/null || true
       - store_artifacts:

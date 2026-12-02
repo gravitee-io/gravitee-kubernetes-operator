@@ -59,6 +59,9 @@ components:
             - key: license.key
               fromFile: '{{ .licenseFile }}'
 
+  # apim-values.yaml adds only what the gravitee-io/apim context leaves out. The context already sets the 8084
+  # mTLS server and its tls-server secret, secrets.kubernetes.enabled, gateway.ingressController.enabled and
+  # installation.api.url; its mongodb alternative sets MANAGEMENT_MONGODB_TRANSACTIONAL=false.
   - name: apim
     helm:
       valueFiles:
