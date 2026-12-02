@@ -35,7 +35,6 @@ const (
 type APIM struct {
 	APIs              *service.APIs
 	Applications      *service.Applications
-	SharedPolicyGroup *service.SharedPolicyGroup
 	Dictionaries      *service.Dictionaries
 	Portals           *service.Portals
 	Listings          *service.Listings
@@ -92,7 +91,6 @@ func FromContext(ctx context.Context, context core.ContextObject, parentNs strin
 	return &APIM{
 		APIs:              service.NewAPIs(c),
 		Applications:      service.NewApplications(c),
-		SharedPolicyGroup: service.NewSharedPolicyGroup(c),
 		Dictionaries:      service.NewDictionaries(c),
 		Portals:           service.NewPortals(c),
 		Listings:          service.NewListings(c),

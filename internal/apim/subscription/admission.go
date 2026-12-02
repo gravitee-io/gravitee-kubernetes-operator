@@ -39,6 +39,7 @@ func FromState(state sdk.SubscriptionState, dto DTO) DTO {
 	if dto.Legacy.HridContainsUUID && state.Id != nil {
 		remote.Hrid = *state.Id
 	}
+	applyLegacyPlan(&remote, dto)
 	return remote
 }
 

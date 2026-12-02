@@ -15,14 +15,15 @@
 package subscription
 
 // This file holds the addressing of resources created before APIM 4.12, by their UUID. Removing it leaves
-// these to fix: the applyLegacy call in ToDTO, the params of the SDK calls (nil), UpdateStatus (always
-// Automation API managed), and the drift mapper (ToDTO in place of ToDriftDTO).
+// these to fix: the applyLegacy call in ToDTO, the applyLegacyPlan call in FromState, the params of the SDK calls
+// (nil), UpdateStatus (always Automation API managed), and the drift mapper (ToDTO in place of ToDriftDTO).
 
 import (
 	sdk "github.com/gravitee-io/gravitee-automation-sdk/apim-sdk/pkg/sdk"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/model"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/hrid"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
 )
 
@@ -61,7 +62,8 @@ func (l Legacy) deleteParams() *sdk.DeleteApiSubscriptionParams {
 }
 
 // applyLegacy swaps in the UUID of each identity created before the Automation API, and flags it.
-// The plan of a UUID-addressed API is its UUID too, or its hrid when the API has no such plan.
+// The plan of a UUID-addressed API is its UUID too, or its hrid when the API has no such plan. A v4 plan also keeps
+// its hrid, which the Automation API GET answers.
 func applyLegacy(dto *DTO, sub *v1alpha1.Subscription, api core.ApiDefinitionObject, app core.ApplicationObject) {
 	if SubscriptionUsesUUID(sub) {
 		dto.Hrid = sub.Status.ID
@@ -72,11 +74,22 @@ func applyLegacy(dto *DTO, sub *v1alpha1.Subscription, api core.ApiDefinitionObj
 		dto.Legacy.HridContainsApiUUID = true
 		if plan := api.GetPlan(sub.Spec.Plan); plan != nil {
 			dto.PlanHrid = plan.GetID()
+			if _, isV4 := api.(*v1alpha1.ApiV4Definition); isV4 {
+				dto.LegacyPlanHrid = hrid.NameToValidHRID(sub.Spec.Plan)
+			}
 		}
 	}
 	if app != nil && ApplicationUsesUUID(app) {
 		dto.ApplicationHrid = app.GetID()
 		dto.Legacy.HridContainsAppUUID = true
+	}
+}
+
+// applyLegacyPlan reads the plan hrid the Automation API answers for a v4 plan addressed by its UUID as that UUID,
+// so drift compares it with the plan the PUT sends. Any other remote plan stays a drift.
+func applyLegacyPlan(remote *DTO, dto DTO) {
+	if dto.LegacyPlanHrid != "" && remote.PlanHrid == dto.LegacyPlanHrid {
+		remote.PlanHrid = dto.PlanHrid
 	}
 }
 
