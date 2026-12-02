@@ -31,7 +31,7 @@ spec:
       automountServiceAccountToken: false
       containers:
       - name: httpbin-1
-        image: go-httpbin:dev
+        image: mccutchen/go-httpbin:2.25.0
         imagePullPolicy: IfNotPresent
         ports:
         - containerPort: 8080
@@ -79,7 +79,7 @@ spec:
       automountServiceAccountToken: false
       containers:
       - name: httpbin-2
-        image: go-httpbin:dev
+        image: mccutchen/go-httpbin:2.25.0
         imagePullPolicy: IfNotPresent
         ports:
         - containerPort: 8080
@@ -127,7 +127,7 @@ spec:
       automountServiceAccountToken: false
       containers:
       - name: httpbin-3
-        image: go-httpbin:dev
+        image: mccutchen/go-httpbin:2.25.0
         imagePullPolicy: IfNotPresent
         ports:
         - containerPort: 8080

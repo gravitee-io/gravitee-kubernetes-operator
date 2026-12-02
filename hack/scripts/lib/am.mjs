@@ -19,21 +19,30 @@ import { PROJECT_DIR } from "./index.mjs";
 const MANIFEST = await parseManifest();
 
 async function getImageTag() {
-  return MANIFEST.mongodb.image.tag;
+  return MANIFEST.am.image.version;
+}
+
+async function getImageRegistry() {
+  return MANIFEST.am.image.registry;
+}
+
+async function getChartVersion() {
+  return MANIFEST.am.chart.version;
+}
+
+async function getChartRegistry() {
+  return MANIFEST.am.chart.registry;
 }
 
 async function parseManifest() {
-  const manifestFilePath = path.join(
-    PROJECT_DIR,
-    "hack",
-    "kind",
-    "apim",
-    "values.yaml",
-  );
+  const manifestFilePath = path.join(PROJECT_DIR, "hack", "am.yaml");
   const manifestFile = await fs.readFile(manifestFilePath, "utf8");
   return await YAML.parse(manifestFile);
 }
 
-export const Mongo = {
+export const AM = {
+  getChartVersion,
+  getChartRegistry,
   getImageTag,
+  getImageRegistry,
 };

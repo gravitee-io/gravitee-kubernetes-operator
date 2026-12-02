@@ -1,15 +1,25 @@
 ##@ 📌 Versions
 
-# Kubernetes version of the APIM kind cluster (make start-cluster) and of the envtest control plane.
-# KIND_VERSION must ship a kindest/node image for it: see the kind release notes.
+# Kubernetes version of the envtest control plane and of the kubectl CI installs.
+# The integration cluster (make start-cluster) is created by gck, whose embedded kind decides its
+# node image: kindest/node:v1.35.0 for gck v1.6.0. gck has no setting to change it.
+# KIND_VERSION is the kind CLI of make start-bare-cluster: it must ship a kindest/node image for K8S_VERSION.
 # The Gateway API conformance cluster keeps its own versions (.circleci/config.yml).
 K8S_VERSION ?= 1.37.0
 KIND_VERSION ?= v0.33.0
 
+# gck creates the integration cluster. The registry contexts are read from the same module version,
+# so a bump moves the binary and the APIM, AM and backend definitions together.
+GCK_VERSION ?= v1.6.0
+
 .PHONY: print-k8s-version
-print-k8s-version: ## Print the Kubernetes version of the kind cluster and envtest
+print-k8s-version: ## Print the Kubernetes version of envtest and kubectl
 	@echo $(K8S_VERSION)
 
 .PHONY: print-kind-version
-print-kind-version: ## Print the kind version that creates the kind cluster
+print-kind-version: ## Print the kind CLI version
 	@echo $(KIND_VERSION)
+
+.PHONY: print-gck-version
+print-gck-version: ## Print the gck version that creates the integration cluster
+	@echo $(GCK_VERSION)
