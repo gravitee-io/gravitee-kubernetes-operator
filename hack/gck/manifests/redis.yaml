@@ -31,7 +31,7 @@ spec:
       automountServiceAccountToken: false
       containers:
       - name: redis
-        image: redis:dev
+        image: redis:7.4.4-alpine
         imagePullPolicy: IfNotPresent
         args: ["--requirepass", "redispassword"]
         ports:
