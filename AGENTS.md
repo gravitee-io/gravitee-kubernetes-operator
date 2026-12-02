@@ -40,7 +40,7 @@ go tool ginkgo --focus "should ..." test/integration/apidefinition/v2/...
 
 # Local development
 make start-cluster             # Create the integration kind cluster with gck (APIM, AM as DCR provider; versions: hack/apim.yaml, hack/am.yaml, gck: hack/make/versions.mk)
-make delete-cluster            # Delete local KinD cluster
+make delete-cluster            # Delete the integration cluster (gck delete gravitee, also deletes a plain kind cluster of that name)
 make install                   # Install CRDs into current cluster
 make run                       # Run operator locally (APPLY_CRDS=true ENABLE_GATEWAY_API=false)
 ```

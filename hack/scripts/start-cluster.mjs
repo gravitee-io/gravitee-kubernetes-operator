@@ -315,6 +315,15 @@ function printEndpoints() {
 LOG.blue(`
   ☸ Creating the gravitee cluster with gck ${GCK_VERSION} (${path.relative(PROJECT_DIR, GCK_CONFIG)})
 `);
+// A missing licence only fails the OAuth application tests locally; in CI it fails the job before the cluster exists.
+const licensed =
+  (await fs.pathExists(LICENSE_FILE)) && (await fs.stat(LICENSE_FILE)).size > 0;
+if (!DBLESS && !licensed && $.env.CI === "true") {
+  throw new Error(
+    `LICENSE_FILE ${LICENSE_FILE} is missing or empty: CI needs it to create the DCR provider of APIM`,
+  );
+}
+
 await time(createCluster);
 
 if (!DBLESS) {
@@ -323,9 +332,6 @@ if (!DBLESS) {
 `);
   await time(checkUsers);
 
-  const licensed =
-    (await fs.pathExists(LICENSE_FILE)) &&
-    (await fs.stat(LICENSE_FILE)).size > 0;
   if (licensed) {
     LOG.blue(`
   🔑 Making AM the DCR provider of APIM
