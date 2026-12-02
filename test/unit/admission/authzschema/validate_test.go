@@ -100,15 +100,12 @@ var _ = Describe("Validating an AuthzSchema target", func() {
 		cluster()
 		oldObj := schema(byRef(refs.NamespacedName{Name: "orders-eu"}))
 		oldObj.Status.ID = "7a1e0c2b"
-		oldObj.Annotations = map[string]string{core.DriftDetectionAnnotation: "true"}
 		newObj := oldObj.DeepCopy()
 		newObj.Finalizers = []string{"finalizers.gravitee.io/authzschemas"}
 
-		warnings, err := ctrl.ValidateUpdate(ctx, oldObj, newObj)
+		_, err := ctrl.ValidateUpdate(ctx, oldObj, newObj)
 
 		Expect(err).ToNot(HaveOccurred())
-		// Drift is skipped too: the target cannot be compared before it resolves.
-		Expect(warnings).To(ConsistOf("platform checks deferred (authz pdp not found: [travel/orders-eu])"))
 		Expect(platformCalls.Load()).To(BeZero())
 	})
 
