@@ -84,6 +84,14 @@ await updateApimYaml({
   chartVersion: `${frozenVersion.minor()}.*`,
 });
 
+LOG.blue(`
+    📝 Updating hack/am.yaml → image: ${releaseBranch}-latest, chart: ${frozenVersion.minor()}.*`);
+
+await updateAmYaml({
+  imageVersion: `${releaseBranch}-latest`,
+  chartVersion: `${frozenVersion.minor()}.*`,
+});
+
 await $`make generate manifests reference helm-reference`;
 await $`make add-license`;
 
@@ -157,6 +165,15 @@ async function updateApimYaml({ imageVersion, chartVersion }) {
     yaml.apim.chart.version = chartVersion;
   }
   await fs.writeFile(filePath, YAML.stringify(yaml));
+}
+
+// Master keeps chart 4.*, the newest released AM chart: AM stages no chart for its development line.
+async function updateAmYaml({ imageVersion, chartVersion }) {
+  const filePath = path.join(PROJECT_DIR, "hack", "am.yaml");
+  const doc = YAML.parseDocument(await fs.readFile(filePath, "utf8"));
+  doc.setIn(["am", "image", "version"], imageVersion);
+  doc.setIn(["am", "chart", "version"], chartVersion);
+  await fs.writeFile(filePath, doc.toString());
 }
 
 async function updateImplYaml(version) {

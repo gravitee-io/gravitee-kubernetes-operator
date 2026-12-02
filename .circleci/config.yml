@@ -358,7 +358,8 @@ jobs:
     machine:
       image: ubuntu-2204:2024.01.2
       docker_layer_caching: true
-    resource_class: medium
+    # The withContext cluster runs APIM, AM and MongoDB side by side.
+    resource_class: large
     parameters:
       ginkgo-filter:
         type: enum
@@ -387,11 +388,12 @@ jobs:
           secret-url: keeper://w8WBpALVCgYdxtV5pVrQsw/custom_field/base64
           var-name: APIM_GRAVITEE_LICENSE
       - run:
-          name: Install kind
+          name: Write licence file
           command: |
-            curl -Lo /tmp/kind "https://github.com/kubernetes-sigs/kind/releases/download/$(make -s print-kind-version)/kind-linux-amd64"
-            chmod +x /tmp/kind
-            sudo mv /tmp/kind /usr/local/bin/
+            mkdir -p "$HOME/.gravitee"
+            echo "$APIM_GRAVITEE_LICENSE" | base64 -d > "$HOME/.gravitee/license.key"
+            echo 'export LICENSE_FILE=$HOME/.gravitee/license.key' >> "$BASH_ENV"
+      # Before Start cluster: gck preloads the APIM and AM nightlies with the host's Docker credentials.
       - gravitee/docker-login:
           registry: graviteeio.azurecr.io
           username: keeper://Q721P2LSOPJ9qiXLuf5AHQ/field/login
@@ -406,7 +408,7 @@ jobs:
               - << parameters.ginkgo-filter >>
           steps:
             - run:
-                command: echo 'export APIM_VALUES=values-dbless.yaml' >> $BASH_ENV
+                command: echo 'export DBLESS=true' >> $BASH_ENV
       - run:
           name: Start cluster
           no_output_timeout: 30m
@@ -418,6 +420,21 @@ jobs:
             export SAFE_RANDOM=true
             export GKO_MANAGER_SILENT_LOG=true
             IT_ARGS="--label-filter=<< parameters.ginkgo-filter >> --flake-attempts=2 --cover --coverprofile=cover-<< parameters.ginkgo-filter >>.out --coverpkg=github.com/gravitee-io/gravitee-kubernetes-operator/... --output-dir=/tmp/junit/reports" make -s it
+      - run:
+          name: Dump cluster
+          when: on_fail
+          command: |
+            dump=/tmp/junit/cluster
+            mkdir -p "$dump"
+            kubectl get pods -A -o wide > "$dump/pods.txt" 2>&1 || true
+            kubectl describe pods -n gravitee > "$dump/describe-gravitee.txt" 2>&1 || true
+            for pod in $(kubectl get pods -n gravitee -o name 2>/dev/null); do
+              kubectl logs -n gravitee "$pod" --all-containers --prefix > "$dump/$(basename "$pod").log" 2>&1 || true
+            done
+            cp -r "$HOME/.gck/logs" "$dump/gck-logs" 2>/dev/null || true
+      - store_artifacts:
+          path: /tmp/junit/cluster
+          destination: cluster
       - store_test_results:
           path: /tmp/junit/reports
       - persist_to_workspace:
