@@ -58,6 +58,8 @@ The `start-cluster` make target creates the integration kind cluster with [gck](
 | AM_IMAGE_TAG | Tag of the AM images | `image.version` of `hack/am.yaml` |
 | LICENSE_FILE | Gravitee licence file. Without it APIM has no DCR provider and the OAuth application tests fail | `~/opt/gravitee/license.key` |
 | GCK_VERSION | gck module version, which also pins its registry of APIM and AM definitions | `GCK_VERSION` of `hack/make/versions.mk` |
+| APIM_CHART_REGISTRY, APIM_CHART_VERSION | Helm chart of APIM | `chart.registry`, `chart.version` of `hack/apim.yaml` |
+| AM_CHART_REGISTRY, AM_CHART_VERSION | Helm chart of AM | `chart.registry`, `chart.version` of `hack/am.yaml` |
 
 The default images are nightlies from `graviteeio.azurecr.io`: log in with `az acr login -n graviteeio` first.
 
