@@ -158,6 +158,33 @@ var _ = Describe("PopulateIDs", func() {
 		Entry("no status plans, AutomationAPIManaged", "k", nil, true, ""),
 	)
 
+	// GKO-3503. The status plan ids belong to the organization and environment of the last sync: APIM refuses
+	// them anywhere else, and generates its own when none is sent.
+	DescribeTable("sends the status plan id to the environment of the last sync only",
+		func(contextOrg, contextEnv, statusOrg, statusEnv string, expectedID string) {
+			plans := map[string]*v4.Plan{
+				"k": {Plan: &base.Plan{ID: "X"}, Name: "Test Plan"},
+			}
+			api := legacyAPI(&plans, nil)
+			api.Status = v1alpha1.ApiV4DefinitionStatus{}
+			api.Status.OrgID, api.Status.EnvID = statusOrg, statusEnv
+			api.Status.ID = "existing-uuid"
+			api.Status.Plans = map[string]string{"k": "S"}
+			k8s.AddAutomationAPIManagedCondition(api)
+
+			api.PopulateIDs(&management.Context{OrgID: contextOrg, EnvID: contextEnv}, k8s.IsAutomationAPIManaged(api))
+
+			Expect((*api.Spec.Plans)["k"].HRID).To(Equal("k"))
+			Expect((*api.Spec.Plans)["k"].ID).To(Equal(expectedID))
+		},
+		Entry("same organization and environment", "org1", "env1", "org1", "env1", "S"),
+		Entry("another environment", "org1", "env2", "org1", "env1", ""),
+		Entry("another organization", "org2", "env1", "org1", "env1", ""),
+		Entry("empty context org and env read as DEFAULT", "", "", "DEFAULT", "DEFAULT", "S"),
+		Entry("empty context env against another environment", "DEFAULT", "", "DEFAULT", "env1", ""),
+		Entry("a status without environment, never synced", "org1", "env1", "", "", "S"),
+	)
+
 	It("keeps a plan without base fields in HRID mode with a management context", func() {
 		plans := map[string]*v4.Plan{
 			"k": {Name: "Test Plan"},
