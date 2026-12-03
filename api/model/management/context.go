@@ -42,7 +42,8 @@ type Context struct {
 	// This is optional when this context targets Gravitee Cloud otherwise it is required.
 	// +kubebuilder:validation:Optional
 	OrgID string `json:"organizationId,omitempty"`
-	// An existing environment id targeted by the context within the organization.
+	// The environment id as APIM returns it (DEFAULT or a UUID), never its hrid.
+	// Otherwise an ApiV4Definition may resend its plans without their stored ids.
 	// This is optional when this context targets Gravitee Cloud
 	// and your cloud token contains only one environment ID, otherwise it is required.
 	// +kubebuilder:validation:Optional
