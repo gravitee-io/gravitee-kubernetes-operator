@@ -23,7 +23,6 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/model"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
-	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/template"
 )
 
 func validateUpdate(
@@ -62,10 +61,10 @@ func validateUpdate(
 	return errs
 }
 
-// resolveRefs compiles templates on the copy drift compares, so a templated name or path is
-// compared resolved on both the old and the new side.
-func resolveRefs(ctx context.Context, pdp *v1alpha1.AuthzPdp) error {
-	return template.Compile(ctx, pdp, false)
+// resolveRefs has nothing to resolve: an AuthzPdp holds no refs, and its templates are already compiled, the old
+// copy by drift, the new one by validation.
+func resolveRefs(context.Context, *v1alpha1.AuthzPdp) error {
+	return nil
 }
 
 // getRemoteAuthzPdp reads the platform's copy and returns the payload half only: the routing scope

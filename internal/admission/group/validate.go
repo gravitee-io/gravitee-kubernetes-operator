@@ -18,6 +18,7 @@ import (
 	"context"
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/admission"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/admission/ctxref"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
@@ -27,6 +28,11 @@ import (
 
 func validateCreate(ctx context.Context, group *v1alpha1.Group) *errors.AdmissionErrors {
 	errs := errors.NewAdmissionErrors()
+	errs.Add(admission.CompileAndValidateTemplate(ctx, group))
+	if errs.IsSevere() {
+		return errs
+	}
+
 	errs.Add(ctxref.Validate(ctx, group))
 	if errs.IsSevere() {
 		return errs

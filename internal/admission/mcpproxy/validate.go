@@ -19,6 +19,7 @@ import (
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/refs"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/admission"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/admission/ctxref"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/model"
@@ -51,13 +52,18 @@ func validateCreate(ctx context.Context, proxy *v1alpha1.McpProxy) *errors.Admis
 	return errs
 }
 
-// validateContext requires a context that resolves. Resolving also compiles templates, so a dry
-// run that follows carries resolved credentials.
+// validateContext requires a context that resolves. It compiles templates first, once, so a dry run that
+// follows carries resolved credentials.
 func validateContext(ctx context.Context, proxy *v1alpha1.McpProxy) *errors.AdmissionErrors {
 	errs := errors.NewAdmissionErrors()
 
 	if !proxy.HasContext() {
 		errs.AddSevere("a management context reference (spec.contextRef) is required")
+		return errs
+	}
+
+	errs.Add(admission.CompileAndValidateTemplate(ctx, proxy))
+	if errs.IsSevere() {
 		return errs
 	}
 
