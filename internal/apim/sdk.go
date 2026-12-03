@@ -36,14 +36,17 @@ const probeHRID = "gko-probe-not-found"
 type SDKClient struct {
 	*sdk.APIMClient
 	Context core.ContextModel
+	// Target is what the SDK resolved from the context: for a Gravitee Cloud context, the Cloud gate,
+	// organization and environment come from its token, even when the context does not hold them.
+	Target apicontext.APIContext
 }
 
 func (c *SDKClient) GetOrgID() string {
-	return c.Context.GetOrgID()
+	return c.Target.OrgID
 }
 
 func (c *SDKClient) GetEnvID() string {
-	return c.Context.GetEnvID()
+	return c.Target.EnvID
 }
 
 // Probe checks that the Automation API is reachable and accepts the context's credentials at its org/env.
@@ -67,11 +70,15 @@ func NewSDKClient(ctx context.Context, mctx core.ContextObject) (*SDKClient, err
 	if _, err := dynamic.InjectSecretIfAny(ctx, mctx); err != nil {
 		return nil, err
 	}
-	client, err := newSDKClient(mctx)
+	auth, err := sdkAuth(ctx, mctx)
 	if err != nil {
 		return nil, err
 	}
-	return &SDKClient{APIMClient: client, Context: mctx}, nil
+	client, target, err := newSDKClient(mctx, auth)
+	if err != nil {
+		return nil, err
+	}
+	return &SDKClient{APIMClient: client, Context: mctx, Target: target}, nil
 }
 
 // SDKFromContextRef resolves a management context reference and builds its SDK client.
@@ -83,12 +90,12 @@ func SDKFromContextRef(ctx context.Context, ref core.ObjectRef, parentNs string)
 	return NewSDKClient(ctx, mctx)
 }
 
-// newSDKClient builds the SDK client of a context whose secrets are already injected.
-// The SDK checks the authentication when the client is built, not on the first call.
-func newSDKClient(mctx core.ContextModel) (*sdk.APIMClient, error) {
-	baseURL, err := url.JoinPath(mctx.GetURL(), getAutomationPath(mctx))
+// newSDKClient builds the SDK client of a context whose secrets are already injected, and returns what the
+// SDK resolved. The SDK checks the authentication when the client is built, not on the first call.
+func newSDKClient(mctx core.ContextModel, auth apicontext.Auth) (*sdk.APIMClient, apicontext.APIContext, error) {
+	baseURL, err := sdkBaseURL(mctx)
 	if err != nil {
-		return nil, fmt.Errorf("invalid APIM URL [%s] with path [%s]: %w", mctx.GetURL(), getAutomationPath(mctx), err)
+		return nil, apicontext.APIContext{}, err
 	}
 
 	apiContext := sdk.APIContext{
@@ -96,26 +103,67 @@ func newSDKClient(mctx core.ContextModel) (*sdk.APIMClient, error) {
 			BaseURL: baseURL,
 			OrgID:   mctx.GetOrgID(),
 			EnvID:   mctx.GetEnvID(),
-			Auth:    toSDKAuth(mctx),
+			Auth:    auth,
 		},
 		CloudToken: hasEnabledCloud(mctx),
 	}
 
+	target, err := apiContext.Resolve()
+	if err != nil {
+		return nil, apicontext.APIContext{}, fmt.Errorf("failed to create APIM SDK client: %w", err)
+	}
+
 	client, err := sdk.NewAPIMClient(apiContext)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create APIM SDK client: %w", err)
+		return nil, apicontext.APIContext{}, fmt.Errorf("failed to create APIM SDK client: %w", err)
 	}
 
 	httpClient, err := ghttp.NewStdClient()
 	if err != nil {
-		return nil, fmt.Errorf("failed to create HTTP client: %w", err)
+		return nil, apicontext.APIContext{}, fmt.Errorf("failed to create HTTP client: %w", err)
 	}
 
 	client, err = client.WithHTTPClient(httpClient)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create APIM SDK client: %w", err)
+		return nil, apicontext.APIContext{}, fmt.Errorf("failed to create APIM SDK client: %w", err)
 	}
-	return client, nil
+	return client, target, nil
+}
+
+// sdkBaseURL is the context's automation URL. A Gravitee Cloud context with no URL and no path gets an
+// empty one: the SDK then derives the Cloud gate from the token, as the admission webhook would.
+func sdkBaseURL(mctx core.ContextModel) (string, error) {
+	if hasEnabledCloud(mctx) && mctx.GetURL() == "" && mctx.GetPath() == nil {
+		return "", nil
+	}
+	baseURL, err := url.JoinPath(mctx.GetURL(), getAutomationPath(mctx))
+	if err != nil {
+		return "", fmt.Errorf("invalid APIM URL [%s] with path [%s]: %w", mctx.GetURL(), getAutomationPath(mctx), err)
+	}
+	return baseURL, nil
+}
+
+// sdkAuth is the auth the SDK sends. A Gravitee Cloud context sends its Cloud token, read from spec.cloud,
+// so it works whether or not the admission webhook copied that token into spec.auth.
+func sdkAuth(ctx context.Context, mctx core.ContextObject) (apicontext.Auth, error) {
+	if !hasEnabledCloud(mctx) {
+		return toSDKAuth(mctx), nil
+	}
+	cloud := mctx.(core.CloudAwareContext).GetCloud()
+	token := cloud.GetToken()
+	if cloud.HasSecretRef() {
+		secret, err := dynamic.ResolveSecret(ctx, cloud.GetSecretRef(), mctx.GetNamespace())
+		if err != nil {
+			return apicontext.Auth{}, err
+		}
+		value, ok := secret.Data[core.CloudTokenSecretKey]
+		if !ok {
+			return apicontext.Auth{}, fmt.Errorf(
+				"secret [%s/%s] has no %s key", secret.Namespace, secret.Name, core.CloudTokenSecretKey)
+		}
+		token = string(value)
+	}
+	return apicontext.Auth{BearerToken: &token}, nil
 }
 
 // toSDKAuth sets exactly one of bearer or basic: the SDK rejects both. Secret injection always sets

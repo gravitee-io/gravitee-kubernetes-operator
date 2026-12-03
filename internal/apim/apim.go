@@ -62,6 +62,10 @@ func (apim *APIM) OrgID() string {
 
 // FromContext returns a new APIM instance from a given reconcile context and management context.
 func FromContext(ctx context.Context, context core.ContextObject, parentNs string) (*APIM, error) {
+	if err := ApplyCloudDefaults(ctx, context); err != nil {
+		return nil, err
+	}
+
 	managementPath := getManagementPath(context)
 	automationPath := getAutomationPath(context)
 
