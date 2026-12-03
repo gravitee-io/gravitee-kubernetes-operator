@@ -93,7 +93,7 @@ func SDKFromContextRef(ctx context.Context, ref core.ObjectRef, parentNs string)
 // newSDKClient builds the SDK client of a context whose secrets are already injected, and returns what the
 // SDK resolved. The SDK checks the authentication when the client is built, not on the first call.
 func newSDKClient(mctx core.ContextModel, auth apicontext.Auth) (*sdk.APIMClient, apicontext.APIContext, error) {
-	baseURL, err := sdkBaseURL(mctx)
+	baseURL, err := sdkBaseURL(mctx, auth)
 	if err != nil {
 		return nil, apicontext.APIContext{}, err
 	}
@@ -127,18 +127,25 @@ func newSDKClient(mctx core.ContextModel, auth apicontext.Auth) (*sdk.APIMClient
 	if err != nil {
 		return nil, apicontext.APIContext{}, fmt.Errorf("failed to create APIM SDK client: %w", err)
 	}
+	// Only the URL, organization and environment are needed: keep the credentials out of an exported field.
+	target.Auth = apicontext.Auth{}
 	return client, target, nil
 }
 
-// sdkBaseURL is the context's automation URL. A Gravitee Cloud context with no URL and no path gets an
-// empty one: the SDK then derives the Cloud gate from the token, as the admission webhook would.
-func sdkBaseURL(mctx core.ContextModel) (string, error) {
-	if hasEnabledCloud(mctx) && mctx.GetURL() == "" && mctx.GetPath() == nil {
-		return "", nil
+// sdkBaseURL is the context's automation URL. A Gravitee Cloud context with no URL gets the Cloud gate of
+// its token (sdkAuth sends that token), as the admission webhook and the legacy client do.
+func sdkBaseURL(mctx core.ContextModel, auth apicontext.Auth) (string, error) {
+	host := mctx.GetURL()
+	if host == "" && hasEnabledCloud(mctx) {
+		claims, err := extractCloudTokenData(*auth.BearerToken)
+		if err != nil {
+			return "", fmt.Errorf("cannot parse cloud token: %w", err)
+		}
+		host = claims.baseUrl()
 	}
-	baseURL, err := url.JoinPath(mctx.GetURL(), getAutomationPath(mctx))
+	baseURL, err := url.JoinPath(host, getAutomationPath(mctx))
 	if err != nil {
-		return "", fmt.Errorf("invalid APIM URL [%s] with path [%s]: %w", mctx.GetURL(), getAutomationPath(mctx), err)
+		return "", fmt.Errorf("invalid APIM URL [%s] with path [%s]: %w", host, getAutomationPath(mctx), err)
 	}
 	return baseURL, nil
 }
