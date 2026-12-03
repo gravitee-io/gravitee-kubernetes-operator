@@ -113,9 +113,14 @@ func (api *ApiV4Definition) PopulateIDs(mgmtContext core.ContextModel, automatio
 	if api.GetID() == "" || automationAPIManaged {
 		// with a management context and no spec.id, the plan ids sent are the ones APIM gave back
 		useStatusPlanIDs := mgmtContext != nil && api.Spec.ID == ""
+		statusPlanIDs := api.Status.Plans
+		if useStatusPlanIDs && api.Status.SyncedElsewhere(mgmtContext.GetOrgID(), mgmtContext.GetEnvID()) {
+			// APIM gave them in another environment: it refuses them here, and generates its own when none is sent
+			statusPlanIDs = nil
+		}
 		api.Spec.HRID = api.GetNamespacedName().HRID()
 		api.Spec.Pages = api.pickPageHRIDs()
-		api.Spec.Plans = api.pickPlanHRIDs(useStatusPlanIDs)
+		api.Spec.Plans = api.pickPlanHRIDs(useStatusPlanIDs, statusPlanIDs)
 		// without management context => we still need an ID
 		// for the API definition that is required for the sync process
 		if mgmtContext == nil {
@@ -150,7 +155,7 @@ func (api *ApiV4Definition) SetConsoleNotification(consoleNotification core.Cons
 	}
 }
 
-func (api *ApiV4Definition) pickPlanHRIDs(useStatusPlanIDs bool) *map[string]*v4.Plan {
+func (api *ApiV4Definition) pickPlanHRIDs(useStatusPlanIDs bool, statusPlanIDs map[string]string) *map[string]*v4.Plan {
 	if !api.HasPlans() {
 		return nil
 	}
@@ -160,7 +165,7 @@ func (api *ApiV4Definition) pickPlanHRIDs(useStatusPlanIDs bool) *map[string]*v4
 		p := plan.DeepCopy()
 		p.HRID = hrid.NameToValidHRID(key)
 		if useStatusPlanIDs && p.Plan != nil {
-			p.ID = api.Status.Plans[p.HRID]
+			p.ID = statusPlanIDs[p.HRID]
 		}
 		if p.GeneralConditions != nil {
 			p.GeneralConditionsHRID = hrid.NameToValidHRIDPointer(p.GeneralConditions)
