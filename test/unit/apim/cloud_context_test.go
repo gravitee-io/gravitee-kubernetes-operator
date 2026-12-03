@@ -43,6 +43,9 @@ var cloudObjects = map[string]string{
 		"cloud-ctx-two-envs", "cloud-token-two-envs"),
 }
 
+// forbiddenSecretPath is a Secret the cluster stub refuses to read (403), as RBAC would.
+const forbiddenSecretPath = "/api/v1/namespaces/gravitee/secrets/forbidden-token"
+
 func secretBody(name, token string) string {
 	return `{"apiVersion":"v1","kind":"Secret","metadata":{"name":"` + name + `","namespace":"gravitee"},` +
 		`"data":{"cloudToken":"` + base64.StdEncoding.EncodeToString([]byte(token)) + `"}}`
@@ -76,6 +79,17 @@ var _ = Describe("Gravitee Cloud context not completed by the admission webhook"
 
 	BeforeEach(func() {
 		ctx = context.Background()
+	})
+
+	It("says a missing Cloud token Secret does not exist", func() {
+		err := apim.ApplyCloudDefaults(ctx, cloudOnlyContext(cloudSecretRef("missing-token")))
+		Expect(err).To(MatchError("secret [gravitee/missing-token] doesn't exist in the cluster"))
+	})
+
+	It("gives the reason when the Cloud token Secret cannot be read", func() {
+		err := apim.ApplyCloudDefaults(ctx, cloudOnlyContext(cloudSecretRef("forbidden-token")))
+		Expect(err).To(MatchError(ContainSubstring("cannot read secret [gravitee/forbidden-token]: ")))
+		Expect(err).To(MatchError(ContainSubstring("is forbidden")))
 	})
 
 	It("injects secrets without panicking when the context has no auth", func() {

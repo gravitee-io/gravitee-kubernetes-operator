@@ -46,8 +46,11 @@ func defaultContextUsingCloudToken(
 
 	if cloud.GetCloud().HasSecretRef() {
 		secret, err := dynamic.ResolveSecret(ctx, cloud.GetCloud().GetSecretRef(), contextObject.GetNamespace())
-		if err != nil {
+		if gioerr.IsRefNotFound(err) {
 			return gioerr.NewSeveref("secret [%v] doesn't exist in the cluster", cloud.GetCloud().GetSecretRef())
+		}
+		if err != nil {
+			return gioerr.NewSeveref("cannot read secret [%v]: %s", cloud.GetCloud().GetSecretRef(), err)
 		}
 		cloudToken = string(secret.Data[core.CloudTokenSecretKey])
 	} else {
