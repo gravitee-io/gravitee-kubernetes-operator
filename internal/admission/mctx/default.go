@@ -16,113 +16,12 @@ package mctx
 
 import (
 	"context"
-	"fmt"
-	"slices"
 
-	"github.com/golang-jwt/jwt/v5"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
-	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
-	gioerr "github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
-	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s/dynamic"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim"
 )
-
-const cloudGateUrlTemplate = "https://%s.cloudgate.gravitee.io"
 
 // SetDefaults when cloud mode is enabled.
 func SetDefaults(ctx context.Context, contextObject *v1alpha1.ManagementContext) error {
-	if !contextObject.HasCloud() || !contextObject.GetCloud().IsEnabled() {
-		return nil
-	}
-	return defaultContextUsingCloudToken(ctx, contextObject, contextObject)
-}
-
-func defaultContextUsingCloudToken(
-	ctx context.Context,
-	contextObject core.ContextObject,
-	cloud core.CloudAwareContext,
-) error {
-	var cloudToken string
-
-	if cloud.GetCloud().HasSecretRef() {
-		secret, err := dynamic.ResolveSecret(ctx, cloud.GetCloud().GetSecretRef(), contextObject.GetNamespace())
-		if err != nil {
-			return gioerr.NewSeveref("secret [%v] doesn't exist in the cluster", cloud.GetCloud().GetSecretRef())
-		}
-		cloudToken = string(secret.Data[core.CloudTokenSecretKey])
-	} else {
-		cloudToken = cloud.GetCloud().GetToken()
-	}
-
-	jwtData, err := extractCloudTokenData(cloudToken)
-	if err != nil {
-		return gioerr.NewSeveref("cannot parse cloud token: %s", err)
-	}
-
-	var url string
-	var orgID string
-	var envID string
-
-	if contextObject.GetURL() == "" {
-		url = jwtData.baseUrl()
-	} else {
-		url = contextObject.GetURL()
-	}
-
-	orgID = jwtData.Org
-
-	switch {
-	case contextObject.GetEnvID() == "":
-		if len(jwtData.Envs) > 1 {
-			return gioerr.NewSeveref(
-				"cloud token contains more than one environment (%d), environmentId is then required",
-				len(jwtData.Envs))
-		}
-		envID = jwtData.Envs[0]
-	case !slices.Contains(jwtData.Envs, contextObject.GetEnvID()):
-		return gioerr.NewSeveref("cloud token does not contain environment [%s], it must be one of: %s",
-			contextObject.GetEnvID(),
-			jwtData.Envs)
-	default:
-		envID = contextObject.GetEnvID()
-	}
-
-	cloud.ConfigureCloud(url, orgID, envID)
-
-	return nil
-}
-
-func extractCloudTokenData(jwtToken string) (CloudTokenClaimsData, error) {
-	claims := &CloudTokenClaims{}
-
-	_, _, err := jwt.NewParser().ParseUnverified(jwtToken, claims)
-
-	if err != nil {
-		return CloudTokenClaimsData{}, err
-	}
-
-	if !claims.isValid() {
-		return CloudTokenClaimsData{}, gioerr.NewSeveref("cloud token does not contains all required claims, " +
-			"are you sure this is a Gravitee cloud token ?")
-	}
-
-	return claims.CloudTokenClaimsData, nil
-}
-
-type CloudTokenClaims struct {
-	jwt.RegisteredClaims
-	CloudTokenClaimsData
-}
-
-type CloudTokenClaimsData struct {
-	Org       string   `json:"org"`
-	Envs      []string `json:"envs"`
-	Geography string   `json:"cpg"`
-}
-
-func (d CloudTokenClaimsData) baseUrl() string {
-	return fmt.Sprintf(cloudGateUrlTemplate, d.Geography)
-}
-
-func (d CloudTokenClaimsData) isValid() bool {
-	return d.Org != "" && d.Envs != nil && len(d.Envs) > 0 && d.Geography != ""
+	return apim.ApplyCloudDefaults(ctx, contextObject)
 }

@@ -160,6 +160,10 @@ var _ = BeforeSuite(func() {
 			_, _ = w.Write([]byte(contextBody("cascade-ctx", cascade.URL)))
 			return
 		}
+		if body, ok := cloudObjects[r.URL.Path]; ok {
+			_, _ = w.Write([]byte(body))
+			return
+		}
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = w.Write([]byte(`{"kind":"Status","apiVersion":"v1","status":"Failure",` +
 			`"reason":"NotFound","code":404,"message":"not found"}`))
