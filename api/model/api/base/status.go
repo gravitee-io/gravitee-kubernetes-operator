@@ -67,6 +67,26 @@ type Status struct {
 	Plans map[string]string `json:"plans,omitempty"`
 }
 
+// defaultID is the organization or environment APIM uses when none is given.
+const defaultID = "DEFAULT"
+
+// SyncedElsewhere is true when the status holds another organization or environment than orgID and envID: the API
+// was last synced there, so its plan ids belong there. An empty orgID or envID reads as DEFAULT, as APIM reads it.
+// A status without an environment was never synced: nothing says the API moved.
+func (s ApiStatus) SyncedElsewhere(orgID, envID string) bool {
+	if s.EnvID == "" {
+		return false
+	}
+	return orDefault(s.OrgID) != orDefault(orgID) || s.EnvID != orDefault(envID)
+}
+
+func orDefault(id string) string {
+	if id == "" {
+		return defaultID
+	}
+	return id
+}
+
 func (s *Status) DeepCopyTo(out *Status) {
 	conditions := out.Conditions
 	s.DeepCopyInto(out)
