@@ -22,6 +22,7 @@ import (
 	"net"
 	"net/http"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	kErrors "k8s.io/apimachinery/pkg/util/errors"
 )
 
@@ -56,6 +57,12 @@ func NewControlPlaneError(err error) error {
 
 func NewResolveRefError(err error) error {
 	return ReconcileError{err, ResolveRefError}
+}
+
+// IsRefNotFound reports whether resolving a reference failed because the referenced object does not exist.
+func IsRefNotFound(err error) bool {
+	var e ReconcileError
+	return errors.As(err, &e) && e.Type == ResolveRefError && apierrors.IsNotFound(e.error)
 }
 
 func NewIllegalStateError(err error) error {
