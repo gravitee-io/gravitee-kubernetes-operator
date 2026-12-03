@@ -20,6 +20,7 @@ import (
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/dictionary"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/admission"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/admission/ctxref"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
@@ -31,6 +32,11 @@ func validateCreate(ctx context.Context, obj runtime.Object) *errors.AdmissionEr
 	dict, ok := obj.(*v1alpha1.Dictionary)
 	if !ok {
 		errs.AddSevere("can't cast to *v1alpha1.Dictionary")
+		return errs
+	}
+
+	errs.Add(admission.CompileAndValidateTemplate(ctx, dict))
+	if errs.IsSevere() {
 		return errs
 	}
 
