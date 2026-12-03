@@ -18,6 +18,7 @@ import (
 	"context"
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/admission"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/admission/ctxref"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
@@ -41,6 +42,11 @@ func validateCreate(ctx context.Context, thm *v1alpha1.PortalTheme) *errors.Admi
 
 	if !thm.HasContext() {
 		errs.AddSevere("a management context reference (spec.contextRef) is required")
+		return errs
+	}
+
+	errs.Add(admission.CompileAndValidateTemplate(ctx, thm))
+	if errs.IsSevere() {
 		return errs
 	}
 
