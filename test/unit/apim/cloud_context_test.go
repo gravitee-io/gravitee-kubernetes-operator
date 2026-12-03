@@ -116,6 +116,24 @@ var _ = Describe("Gravitee Cloud context not completed by the admission webhook"
 			Expect(req.Path).To(ContainSubstring("/organizations/cloud-org/environments/cloud-env"))
 			Expect(req.Authorization).To(Equal("Bearer " + cloudToken("cloud-org", []string{"cloud-env"}, "eu")))
 		})
+
+		It("sends the same request for a context the admission webhook already completed", func() {
+			fake := newFakeAutomationAPI()
+			DeferCleanup(fake.Close)
+			mctx := cloudOnlyContext(cloudSecretRef("cloud-token"))
+			mctx.Spec.BaseUrl = fake.URL
+			mctx.Spec.OrgID, mctx.Spec.EnvID = "cloud-org", "cloud-env"
+			mctx.Spec.Auth = &management.Auth{SecretRef: &refs.NamespacedName{Name: "cloud-token"}}
+
+			client, err := apim.FromContext(ctx, mctx, "gravitee")
+			Expect(err).ToNot(HaveOccurred())
+			_, _ = client.Env.Get()
+
+			req := fake.lastRequest()
+			Expect(req.Path).To(HavePrefix("/apim/rest/"))
+			Expect(req.Path).To(ContainSubstring("/organizations/cloud-org/environments/cloud-env"))
+			Expect(req.Authorization).To(Equal("Bearer " + cloudToken("cloud-org", []string{"cloud-env"}, "eu")))
+		})
 	})
 
 	Describe("APIM SDK client", func() {
@@ -164,6 +182,15 @@ var _ = Describe("Gravitee Cloud context not completed by the admission webhook"
 			client, err := apim.NewSDKClient(ctx, cloudOnlyContext(cloudSecretRef("cloud-token")))
 			Expect(err).ToNot(HaveOccurred())
 			Expect(client.Target.BaseURL).To(Equal("https://eu.cloudgate.gravitee.io/apim/automation"))
+			Expect(client.Target.Auth.BearerToken).To(BeNil())
+		})
+
+		It("puts the context path behind the token's Cloud gate when the context has no URL", func() {
+			mctx := cloudOnlyContext(cloudSecretRef("cloud-token"))
+			mctx.Spec.Path = new("/custom")
+			client, err := apim.NewSDKClient(ctx, mctx)
+			Expect(err).ToNot(HaveOccurred())
+			Expect(client.Target.BaseURL).To(Equal("https://eu.cloudgate.gravitee.io/custom"))
 		})
 
 		It("requires an environment when the Cloud token grants several", func() {
