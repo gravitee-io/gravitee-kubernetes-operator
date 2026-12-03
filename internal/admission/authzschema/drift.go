@@ -24,7 +24,6 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/model"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s/dynamic"
-	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/template"
 )
 
 func validateUpdate(
@@ -82,12 +81,9 @@ func validateUpdate(
 	return errs
 }
 
-// resolveRefs compiles templates on the copy drift compares, then resolves its refs as the
-// reconcile does, so both sides are compared with what the operator sends.
+// resolveRefs resolves the refs of the copy drift compares as the reconcile does, so both sides are compared with
+// what the operator sends. Templates are already compiled: the old copy by drift, the new one by validation.
 func resolveRefs(ctx context.Context, schema *v1alpha1.AuthzSchema) error {
-	if err := template.Compile(ctx, schema, false); err != nil {
-		return err
-	}
 	return dynamic.ResolveAuthzSchemaRefs(ctx, schema)
 }
 

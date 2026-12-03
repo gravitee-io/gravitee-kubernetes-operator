@@ -21,6 +21,7 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -29,8 +30,10 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/authzentity"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/authzpdp"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/refs"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/utils"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	admission "github.com/gravitee-io/gravitee-kubernetes-operator/internal/admission/authzentity"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/model"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/env"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/search"
@@ -77,6 +80,7 @@ func cluster(objects ...client.Object) {
 	Expect(search.InitCache(context.Background(), c)).To(Succeed())
 	scheme := runtime.NewScheme()
 	Expect(v1alpha1.AddToScheme(scheme)).To(Succeed())
+	Expect(corev1.AddToScheme(scheme)).To(Succeed())
 	builder := fake.NewClientBuilder().WithScheme(scheme).WithObjects(objects...)
 	for _, field := range []search.IndexField{
 		search.AuthzEntityContextField, search.AuthzEntityAuthzPdpField, search.AuthzEntityParentField,
@@ -306,5 +310,45 @@ var _ = Describe("Detecting drift on an AuthzEntity the platform does not hold",
 
 		Expect(err).ToNot(HaveOccurred())
 		Expect(platform.requests()).To(HaveLen(1), "the new spec is dry-run")
+	})
+})
+
+var _ = Describe("Detecting drift on an AuthzEntity whose Secret value holds template delimiters", func() {
+	ctx := context.Background()
+	ctrl := admission.AdmissionCtrl{}
+
+	BeforeEach(func() {
+		platform.reset()
+		platform.answer(http.StatusOK, `{"hrid":"travel-agents-group"}`)
+		saved := env.Config.DriftDetection
+		env.Config.DriftDetection.Enabled = true
+		env.Config.DriftDetection.Policy = env.DriftPolicyDeny
+		DeferCleanup(func() { env.Config.DriftDetection = saved })
+	})
+
+	// Compiled once, the attribute is ab[[cd. Compiled a second time, ab[[cd is read as a template and refused.
+	It("admits an edit, the templates being compiled once", func() {
+		secret := &corev1.Secret{
+			ObjectMeta: metav1.ObjectMeta{Name: "codes", Namespace: ns},
+			Data:       map[string][]byte{"agents": []byte("ab[[cd")},
+		}
+		applied := newEntity("agents-group", "agents", authzpdp.Target{Scope: "default"})
+		applied.Spec.Attributes = utils.NewGenericStringMap().Put("code", "[[ secret `codes/agents` ]]")
+		applied.Status.ID = "3b9d0c2b"
+		cluster(applied, secret)
+
+		remote := applied.DeepCopy()
+		remote.Spec.Attributes = utils.NewGenericStringMap().Put("code", "ab[[cd")
+		remoteJSON, err := json.Marshal(model.ToAuthzEntityDTO(remote))
+		Expect(err).ToNot(HaveOccurred())
+		platform.answerGet(http.StatusOK, string(remoteJSON))
+
+		edited := applied.DeepCopy()
+		edited.Spec.Targets = append(edited.Spec.Targets, authzpdp.Target{Scope: "eu"})
+
+		_, err = ctrl.ValidateUpdate(ctx, applied, edited)
+
+		Expect(err).ToNot(HaveOccurred())
+		Expect(platform.requests()).To(ConsistOf(ContainSubstring(`"code":"ab[[cd"`)))
 	})
 })
