@@ -117,8 +117,8 @@ spec:
                       type: string
                   type: object
                 environmentId:
-                  description: An existing environment id targeted by the context within the
-                    organization.
+                  description: The environment id as APIM returns it (DEFAULT or a UUID), never
+                    its hrid.
                   type: string
                 organizationId:
                   description: An existing organization id targeted by the context on the
