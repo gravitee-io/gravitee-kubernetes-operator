@@ -15,6 +15,10 @@ package apim_test
 // limitations under the License.
 
 import (
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -26,3 +30,30 @@ func TestAPIM(t *testing.T) {
 	RegisterFailHandler(Fail)
 	RunSpecs(t, "APIM unit tests suite")
 }
+
+// The dynamic client is built once, on first use, from the kubeconfig: point it at a cluster stub so it
+// never reaches a developer's cluster, nor exits where there is none (CI). Every lookup answers 404 here,
+// but the Cloud Secrets and contexts of cloudObjects (cloud_context_test.go).
+var _ = BeforeSuite(func() {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if body, ok := cloudObjects[r.URL.Path]; ok {
+			_, _ = w.Write([]byte(body))
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"kind":"Status","apiVersion":"v1","status":"Failure",` +
+			`"reason":"NotFound","code":404,"message":"not found"}`))
+	}))
+	DeferCleanup(server.Close)
+
+	kubeconfig := filepath.Join(GinkgoT().TempDir(), "kubeconfig")
+	Expect(os.WriteFile(kubeconfig, []byte(`apiVersion: v1
+kind: Config
+clusters: [{name: stub, cluster: {server: "`+server.URL+`"}}]
+users: [{name: stub, user: {}}]
+contexts: [{name: stub, context: {cluster: stub, user: stub}}]
+current-context: stub
+`), 0o600)).To(Succeed())
+	GinkgoT().Setenv("KUBECONFIG", kubeconfig)
+})

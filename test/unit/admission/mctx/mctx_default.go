@@ -23,6 +23,7 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/refs"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/admission/mctx"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )
@@ -65,7 +66,7 @@ var _ = Describe("cloud token defaults", func() {
 		orgID := newUUID()
 		envID := newUUID()
 
-		token := forgeToken(mctx.CloudTokenClaimsData{
+		token := forgeToken(apim.CloudTokenClaimsData{
 			Org:       orgID,
 			Envs:      []string{envID},
 			Geography: "us",
@@ -124,27 +125,27 @@ var _ = Describe("cloud token defaults", func() {
 		Expect(err).To(Not(BeNil()))
 		Expect(err.Error()).To(ContainSubstring(partialError))
 	},
-		Entry("no env", &management.Context{}, forgeToken(mctx.CloudTokenClaimsData{
+		Entry("no env", &management.Context{}, forgeToken(apim.CloudTokenClaimsData{
 			Org:       "foo",
 			Envs:      []string{},
 			Geography: "us",
 		}), "required claims"),
-		Entry("no org", &management.Context{}, forgeToken(mctx.CloudTokenClaimsData{
+		Entry("no org", &management.Context{}, forgeToken(apim.CloudTokenClaimsData{
 			Org:       "",
 			Envs:      []string{"bar"},
 			Geography: "us",
 		}), "required claims"),
-		Entry("no region", &management.Context{}, forgeToken(mctx.CloudTokenClaimsData{
+		Entry("no region", &management.Context{}, forgeToken(apim.CloudTokenClaimsData{
 			Org:       "foo",
 			Envs:      []string{"bar"},
 			Geography: "",
 		}), "required claims"),
-		Entry("three env", &management.Context{}, forgeToken(mctx.CloudTokenClaimsData{
+		Entry("three env", &management.Context{}, forgeToken(apim.CloudTokenClaimsData{
 			Org:       "foo",
 			Envs:      []string{"123", "456", "789"},
 			Geography: "us",
 		}), "more than one environment (3)"),
-		Entry("env mismatch", &management.Context{EnvID: "777"}, forgeToken(mctx.CloudTokenClaimsData{
+		Entry("env mismatch", &management.Context{EnvID: "777"}, forgeToken(apim.CloudTokenClaimsData{
 			Org:       "foo",
 			Envs:      []string{"123", "456", "789"},
 			Geography: "us",
@@ -154,8 +155,8 @@ var _ = Describe("cloud token defaults", func() {
 
 })
 
-func forgeToken(tokenData mctx.CloudTokenClaimsData) string {
-	token := jwt.NewWithClaims(jwt.SigningMethodNone, mctx.CloudTokenClaims{
+func forgeToken(tokenData apim.CloudTokenClaimsData) string {
+	token := jwt.NewWithClaims(jwt.SigningMethodNone, apim.CloudTokenClaims{
 		RegisteredClaims:     jwt.RegisteredClaims{},
 		CloudTokenClaimsData: tokenData,
 	})
