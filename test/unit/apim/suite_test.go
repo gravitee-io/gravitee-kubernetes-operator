@@ -161,6 +161,12 @@ var _ = BeforeSuite(func() {
 			_, _ = w.Write([]byte(contextBody("cascade-ctx", cascade.URL)))
 			return
 		}
+		if r.URL.Path == forbiddenSecretPath {
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`{"kind":"Status","apiVersion":"v1","status":"Failure",` +
+				`"reason":"Forbidden","code":403,"message":"secrets \"forbidden-token\" is forbidden"}`))
+			return
+		}
 		if body, ok := cloudObjects[r.URL.Path]; ok {
 			_, _ = w.Write([]byte(body))
 			return
