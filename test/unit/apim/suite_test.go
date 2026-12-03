@@ -122,7 +122,8 @@ func cascadePlatform(w http.ResponseWriter, r *http.Request) {
 
 // The dynamic client resolves ManagementContexts and falls back to the ambient kubeconfig, which
 // reaches a developer's cluster and exits where there is none (CI). Every lookup answers 404 here,
-// but gravitee/refusing-ctx, gravitee/accepting-ctx and gravitee/cascade-ctx.
+// but gravitee/refusing-ctx, gravitee/accepting-ctx, gravitee/cascade-ctx and the Cloud Secrets and
+// contexts of cloudObjects (cloud_context_test.go).
 var _ = BeforeSuite(func() {
 	// The 400 the refusing APIM answers: an entityId another source holds.
 	refusingPlatformBody := `{"errors":{"severe":[` + mustJSON(ownershipFinding) + `]}}`
@@ -158,6 +159,10 @@ var _ = BeforeSuite(func() {
 			return
 		case cascadeContextPath:
 			_, _ = w.Write([]byte(contextBody("cascade-ctx", cascade.URL)))
+			return
+		}
+		if body, ok := cloudObjects[r.URL.Path]; ok {
+			_, _ = w.Write([]byte(body))
 			return
 		}
 		w.WriteHeader(http.StatusNotFound)
