@@ -195,21 +195,34 @@ var _ = Describe("Gravitee Cloud context not completed by the admission webhook"
 		It("targets the token's Cloud gate when the context has no URL", func() {
 			client, err := apim.NewSDKClient(ctx, cloudOnlyContext(cloudSecretRef("cloud-token")))
 			Expect(err).ToNot(HaveOccurred())
-			Expect(client.Target.BaseURL).To(Equal("https://eu.cloudgate.gravitee.io/apim/automation"))
-			Expect(client.Target.Auth.BearerToken).To(BeNil())
+			Expect(client.Context.GetURL()).To(Equal("https://eu.cloudgate.gravitee.io"))
+			Expect(client.Context.GetPath()).To(BeNil())
 		})
 
-		It("puts the context path behind the token's Cloud gate when the context has no URL", func() {
+		It("keeps the context path behind the token's Cloud gate when the context has no URL", func() {
 			mctx := cloudOnlyContext(cloudSecretRef("cloud-token"))
 			mctx.Spec.Path = new("/custom")
 			client, err := apim.NewSDKClient(ctx, mctx)
 			Expect(err).ToNot(HaveOccurred())
-			Expect(client.Target.BaseURL).To(Equal("https://eu.cloudgate.gravitee.io/custom"))
+			Expect(client.Context.GetURL()).To(Equal("https://eu.cloudgate.gravitee.io"))
+			Expect(client.Context.GetPath()).To(HaveValue(Equal("/custom")))
 		})
 
 		It("requires an environment when the Cloud token grants several", func() {
 			_, err := apim.NewSDKClient(ctx, cloudOnlyContext(cloudSecretRef("cloud-token-two-envs")))
-			Expect(err).To(MatchError(ContainSubstring("several envs")))
+			Expect(err).To(MatchError(ContainSubstring("more than one environment")))
+		})
+
+		It("words a missing Cloud token Secret as the legacy client does", func() {
+			_, err := apim.NewSDKClient(ctx, cloudOnlyContext(cloudSecretRef("missing-token")))
+			Expect(err).To(MatchError("secret [gravitee/missing-token] doesn't exist in the cluster"))
+		})
+
+		It("refuses an environment the Cloud token does not grant", func() {
+			mctx := cloudOnlyContext(cloudSecretRef("cloud-token"))
+			mctx.Spec.EnvID = "other-env"
+			_, err := apim.NewSDKClient(ctx, mctx)
+			Expect(err).To(MatchError(ContainSubstring("cloud token does not contain environment [other-env]")))
 		})
 	})
 })
