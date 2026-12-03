@@ -48,6 +48,9 @@ type DTO struct {
 	IgnoreGroups bool `json:"-" drift:"ignore"`
 	// Synced is set once APIM gave the API an ID (status.id): drift has nothing to compare before that.
 	Synced bool `json:"-" drift:"ignore"`
+	// LastSync is the organization and environment the status says the API was last synced to: the plan ids
+	// taken from status.plans belong there, and put sends them only there.
+	LastSync base.ApiStatus `json:"-" drift:"ignore"`
 	// PlanOrder is the rank of each plan (hrid to its order, from 1) in the list APIM stores, drift only: APIM
 	// orders plans by position and the SDK plan has no order. It is only set, and compared, when every plan has
 	// an order and is published (APIM renumbers published plans only).
@@ -77,6 +80,7 @@ func ToDTO(obj *v1alpha1.ApiV4Definition) (DTO, error) {
 		ApiV4:        api,
 		IgnoreGroups: k8s.HasTrueAnnotation(obj, core.IgnoreGroupsAnnotation),
 		Synced:       obj.Status.ID != "",
+		LastSync:     base.ApiStatus{OrgID: obj.Status.OrgID, EnvID: obj.Status.EnvID},
 	}
 	if len(payload.Plans) > 0 && !slices.ContainsFunc(payload.Plans, orderNotComparable) {
 		dto.PlanOrder = planRanks(dto.Plans)

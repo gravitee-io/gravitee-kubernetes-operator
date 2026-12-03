@@ -18,6 +18,7 @@ import (
 	"context"
 	goerrors "errors"
 	"net/http"
+	"slices"
 	"strings"
 
 	sdk "github.com/gravitee-io/gravitee-automation-sdk/apim-sdk/pkg/sdk"
@@ -86,6 +87,11 @@ func put(ctx context.Context, client *Client, dto DTO, dryRun bool) (*sdk.ApiV4S
 	if dto.HridContainsUUID {
 		return client.APIM.APIs.UpsertV4Legacy(dto.ApiV4, dryRun, dto.IgnoreGroups)
 	}
+	// By hrid, the plan ids sent are the ones of the last sync. APIM refuses them in another environment
+	// ("does not belong to this API"), where it generates its own when none is sent.
+	if dto.LastSync.SyncedElsewhere(client.GetOrgID(), client.GetEnvID()) {
+		dto.Plans = withoutPlanIDs(dto.Plans)
+	}
 	params := &sdk.UpsertApiParams{DryRun: &dryRun}
 	if dto.IgnoreGroups {
 		params.IgnoreGroups = new(true)
@@ -100,6 +106,14 @@ func put(ctx context.Context, client *Client, dto DTO, dryRun bool) (*sdk.ApiV4S
 		return nil, errors.UnexpectedSDKResponse(resp.HTTPResponse)
 	}
 	return resp.JSON200, nil
+}
+
+func withoutPlanIDs(plans []sdk.PlanV4) []sdk.PlanV4 {
+	result := slices.Clone(plans)
+	for i := range result {
+		result[i].Id = nil
+	}
+	return result
 }
 
 // KeepAcceptedStatus is the lifecycle's OnUpsertError. When APIM accepted the API and only its gateway ConfigMap
