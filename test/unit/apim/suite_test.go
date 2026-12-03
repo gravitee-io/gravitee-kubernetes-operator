@@ -37,6 +37,12 @@ func TestAPIM(t *testing.T) {
 var _ = BeforeSuite(func() {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == forbiddenSecretPath {
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`{"kind":"Status","apiVersion":"v1","status":"Failure",` +
+				`"reason":"Forbidden","code":403,"message":"secrets \"forbidden-token\" is forbidden"}`))
+			return
+		}
 		if body, ok := cloudObjects[r.URL.Path]; ok {
 			_, _ = w.Write([]byte(body))
 			return
