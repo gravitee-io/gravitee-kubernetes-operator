@@ -67,7 +67,7 @@ func InjectSecretIfAny(ctx context.Context, mCtx core.ContextObject) (*core.Cont
 		username := string(secret.Data[core.UsernameSecretKey])
 		password := string(secret.Data[core.PasswordSecretKey])
 
-		if mCtx.GetAuth() != nil {
+		if mCtx.HasAuthentication() {
 			mCtx.GetAuth().SetToken(bearerToken)
 			if cred, ok := mCtx.GetAuth().(core.CredentialAuth); ok {
 				cred.SetCredentials(username, password)
