@@ -18,7 +18,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Which version should we release ?"
+        description: "Which version should we release ? Patch versions skipped since the last release of this minor are released first, without notification."
         required: true
         type: string
       latest:
@@ -39,6 +39,8 @@ on:
 jobs:
   trigger-release:
     runs-on: ubuntu-latest
+    # Waits for each release pipeline, skipped versions first, up to an hour each.
+    timeout-minutes: 240
     env:
       VERSION: ${{ inputs.version }}
       LATEST: ${{ inputs.latest }}
