@@ -64,9 +64,15 @@ git ls-remote --tags origin "refs/tags/<x.y>.*"
 ```
 
 Ignore pre-release tags. The run refuses a target that is not newer than the last release, a gap
-of more than 5 versions, and a gap on `4.10.x` (its release flow cannot skip notifications). On
-`4.10.x` with a gap, **stop** before the gate and tell the user to release the missing versions
-first, lowest first, one request each.
+of more than 5 versions, and a gap on a release branch whose CircleCI config cannot release
+catch-up versions (it has no `catch-up-target` parameter). With a gap, check the branch:
+
+```bash
+git fetch -q origin <x.y>.x && git show FETCH_HEAD:.circleci/config.yml | grep -q "catch-up-target:"
+```
+
+If it fails, **stop** before the gate and tell the user to release the missing versions first,
+lowest first, one request each.
 
 ## Steps
 
