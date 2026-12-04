@@ -29,6 +29,14 @@ if (isEmptyString(CIRCLECI_TOKEN)) {
 }
 
 export async function triggerPipeline(parameters, branch = "master") {
+  const { url } = await createPipeline(parameters, branch);
+  return url;
+}
+
+/**
+ * Starts a pipeline and returns its id, its number and its URL in the CircleCI app.
+ */
+export async function createPipeline(parameters, branch = "master") {
   const response = await fetch(
     `${API_BASE}/project/${SCM}/${ORG}/${PROJECT}/pipeline`,
     {
@@ -43,9 +51,107 @@ export async function triggerPipeline(parameters, branch = "master") {
   );
 
   if (response.status === 201) {
-    const json = await response.json();
-    return `${APP_BASE}/pipelines/${SCM}/${ORG}/${PROJECT}/${json.number}`;
+    const { id, number } = await response.json();
+    const url = `${APP_BASE}/pipelines/${SCM}/${ORG}/${PROJECT}/${number}`;
+    return { id, number, url };
   }
 
   throw new Error(`Unable to run pipeline (HTTP status ${response.status})`);
+}
+
+const MAX_FAILED_READS = 5;
+
+const TERMINAL_WORKFLOW_STATUSES = new Set([
+  "success",
+  "failed",
+  "error",
+  "canceled",
+  "not_run",
+  "unauthorized",
+]);
+
+/**
+ * Waits until every workflow of a pipeline has ended, and returns the workflows
+ * with their final status.
+ */
+export async function waitForPipeline(
+  id,
+  { timeoutMinutes = 60, intervalSeconds = 20 } = {},
+) {
+  const deadline = Date.now() + timeoutMinutes * 60 * 1000;
+  const lastStatuses = new Map();
+  let failedReads = 0;
+
+  while (Date.now() < deadline) {
+    let workflows = [];
+    try {
+      workflows = await getPipelineWorkflows(id);
+      failedReads = 0;
+    } catch (error) {
+      // A release chain waits for an hour or more: one failed read must not stop it.
+      failedReads++;
+      LOG.yellow(
+        `${error.message} (attempt ${failedReads} of ${MAX_FAILED_READS})`,
+      );
+      if (failedReads >= MAX_FAILED_READS) {
+        throw error;
+      }
+    }
+
+    for (const { name, status } of workflows) {
+      if (lastStatuses.get(name) !== status) {
+        LOG.log(`Workflow ${name}: ${status}`);
+        lastStatuses.set(name, status);
+      }
+    }
+
+    const ended = workflows.every(({ status }) =>
+      TERMINAL_WORKFLOW_STATUSES.has(status),
+    );
+    if (workflows.length > 0 && ended) {
+      return workflows;
+    }
+
+    if (workflows.length === 0) {
+      await failOnPipelineError(id);
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, intervalSeconds * 1000));
+  }
+
+  throw new Error(
+    `Pipeline ${id} still running after ${timeoutMinutes} minutes`,
+  );
+}
+
+// A pipeline whose config does not compile ends in the errored state with no workflow.
+async function failOnPipelineError(id) {
+  const response = await fetch(`${API_BASE}/pipeline/${id}`, {
+    headers: { "Circle-Token": CIRCLECI_TOKEN, Accept: "application/json" },
+  });
+
+  if (response.status !== 200) {
+    return;
+  }
+
+  const { state, errors = [] } = await response.json();
+  if (state === "errored") {
+    const messages = errors.map(({ message }) => message).join("; ");
+    throw new Error(`Pipeline ${id} errored: ${messages}`);
+  }
+}
+
+async function getPipelineWorkflows(id) {
+  const response = await fetch(`${API_BASE}/pipeline/${id}/workflow`, {
+    headers: { "Circle-Token": CIRCLECI_TOKEN, Accept: "application/json" },
+  });
+
+  if (response.status !== 200) {
+    throw new Error(
+      `Unable to read the workflows of pipeline ${id} (HTTP status ${response.status})`,
+    );
+  }
+
+  const { items } = await response.json();
+  return items;
 }
