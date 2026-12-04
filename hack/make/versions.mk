@@ -2,7 +2,7 @@
 
 # Kubernetes version of the envtest control plane and of the kubectl CI installs.
 # The integration cluster (make start-cluster) is created by gck, whose embedded kind decides its
-# node image: kindest/node:v1.35.0 for gck v1.6.0. gck has no setting to change it.
+# node image: kindest/node:v1.37.0 for the GCK_VERSION below. A kind.nodeImage in the gck config pins another.
 # KIND_VERSION is the kind CLI of make start-bare-cluster: it must ship a kindest/node image for K8S_VERSION.
 # The Gateway API conformance cluster keeps its own versions (.circleci/config.yml).
 K8S_VERSION ?= 1.37.0
@@ -10,7 +10,9 @@ KIND_VERSION ?= v0.33.0
 
 # gck creates the integration cluster. The registry contexts are read from the same module version,
 # so a bump moves the binary and the APIM, AM and backend definitions together.
-GCK_VERSION ?= v1.6.0
+# v1.7.0 is the first whose APIM contexts set the jwtSecret the 4.15 chart requires and restore the
+# user, api1 and application1 in-memory users it dropped.
+GCK_VERSION ?= v1.7.0
 
 .PHONY: print-k8s-version
 print-k8s-version: ## Print the Kubernetes version of envtest and kubectl
