@@ -48,6 +48,18 @@ parameters:
     type: string
     default: ""
     description: "The version being released when the release trigger is used"
+  catch-up-target:
+    type: string
+    default: ""
+    description: |
+      Set on a version released only to catch up with APIM: the version named here
+      carries its release notes and its notifications.
+  catch-up-versions:
+    type: string
+    default: ""
+    description: |
+      Comma-separated versions released as catch-up before this one.
+      Their Jira issues join this version's release notes.
   freeze-version:
     type: string
     default: ""
@@ -769,7 +781,12 @@ jobs:
                   git push -u origin $RELEASE_BRANCH
       - run:
           name: Generate Changelog
-          command: npx zx hack/scripts/generate-changelog.mjs --version << pipeline.parameters.release-version >> > /tmp/CHANGELOG.md
+          command: |
+            npx zx hack/scripts/generate-changelog.mjs \
+              --version << pipeline.parameters.release-version >> \
+              --catch-up-target "<< pipeline.parameters.catch-up-target >>" \
+              --catch-up-versions "<< pipeline.parameters.catch-up-versions >>" \
+              > /tmp/CHANGELOG.md
       - when:
           condition: << pipeline.parameters.dry-run >>
           steps:
@@ -815,7 +832,9 @@ jobs:
                     -F /tmp/CHANGELOG.md
       - when:
           condition:
-            not: << pipeline.parameters.dry-run >>
+            and:
+              - not: << pipeline.parameters.dry-run >>
+              - equal: ["", << pipeline.parameters.catch-up-target >>]
           steps:
             - gh/setup
             - run:
@@ -874,9 +893,17 @@ jobs:
       - image: cimg/base:stable
     resource_class: small
     steps:
+      # A job needs one step: the notification compiles out on a dry run or a catch-up release.
+      - run:
+          name: Notify unless dry run or catch-up release
+          command: |
+            echo "Dry run: << pipeline.parameters.dry-run >>"
+            echo "Catch-up release of: << pipeline.parameters.catch-up-target >>"
       - when:
           condition:
-            not: << pipeline.parameters.dry-run >>
+            and:
+              - not: << pipeline.parameters.dry-run >>
+              - equal: ["", << pipeline.parameters.catch-up-target >>]
           steps:
             - keeper/env-export:
                 secret-url: keeper://ZOz4db245GNaETVwmPBk8w/field/password
