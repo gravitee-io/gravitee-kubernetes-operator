@@ -25,6 +25,15 @@ import { Version } from "./lib/version.mjs";
 
 const VERSION = argv.version;
 const VERBOSE = argv.verbose;
+// Set on a catch-up release: the version that carries its release notes.
+const CATCH_UP_TARGET = optionalString(argv["catch-up-target"]);
+// Set on the version released after catch-up releases: their notes join its own.
+const CATCH_UP_VERSIONS = optionalString(argv["catch-up-versions"])
+  .split(",")
+  .map((version) => version.trim())
+  .filter(isNonEmptyString);
+const GH_RELEASES_BASE =
+  "https://github.com/gravitee-io/gravitee-kubernetes-operator/releases/tag";
 const JIRA_TOKEN = process.env.JIRA_TOKEN;
 const JIRA_BASE = "https://gravitee.atlassian.net/rest/api/3";
 const JIRA_PROJECT = "GKO";
@@ -70,16 +79,22 @@ if (isEmptyString(JIRA_TOKEN)) {
   process.exit(1);
 }
 
-async function getJiraVersion(versionName) {
+function optionalString(value) {
+  return value === undefined || value === true ? "" : String(value);
+}
+
+async function getJiraVersions(versionNames) {
   return fetch(`${JIRA_BASE}/project/GKO/versions`, {
     method: "GET",
     headers: JIRA_HEADERS,
   })
     .then((response) => response.json())
-    .then((versions) => versions.find(({ name }) => name === versionName));
+    .then((versions) =>
+      versions.filter(({ name }) => versionNames.includes(name)),
+    );
 }
 
-async function getJiraIssues(versionId) {
+async function getJiraIssues(versionIds) {
   const issues = await fetch(`${JIRA_BASE}/search/jql`, {
     method: "POST",
     headers: {
@@ -87,14 +102,20 @@ async function getJiraIssues(versionId) {
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      jql: `project = '${JIRA_PROJECT}' AND fixVersion = '${versionId}'`,
+      jql: `project = '${JIRA_PROJECT}' AND fixVersion in (${versionIds.join(", ")})`,
       fields: ["issuetype", "summary", "components", "customfield_10115"],
+      maxResults: 100,
     }),
   })
     .then((response) => response.json())
     .then((body) => body.issues);
 
-  return issues
+  // An issue can be bound to several of the versions released together.
+  const uniqueIssues = [
+    ...new Map(issues.map((issue) => [issue.key, issue])).values(),
+  ];
+
+  return uniqueIssues
     .filter((issue) => LOG_TYPES.has(issue.fields.issuetype.name))
     .map((issue) => ({
       key: issue.key,
@@ -166,23 +187,67 @@ There is nothing new in version ${VERSION}.
 
 `;
 
+const releasedVersions = [...CATCH_UP_VERSIONS, VERSION];
+
+const noChangeInCatchUpMessage = `
+${releaseChangelogHeader}
+
+There is nothing new in versions ${formatList(releasedVersions)}.
+
+> These versions were generated to keep the kubernetes operator in sync with other gravitee products.
+
+`;
+
+const catchUpReleaseMessage = `
+${releaseChangelogHeader}
+
+Version ${VERSION} ships the same changes as [${CATCH_UP_TARGET}](${GH_RELEASES_BASE}/${CATCH_UP_TARGET}).
+
+> This version was generated to keep the kubernetes operator in sync with other gravitee products.
+
+`;
+
+function catchUpNote(versions) {
+  if (versions.length === 0) {
+    return "";
+  }
+  const [subject, verb, pronoun] =
+    versions.length === 1
+      ? [`Version ${versions[0]}`, "ships", "It was"]
+      : [`Versions ${formatList(versions)}`, "ship", "They were"];
+  return `${EOL}${EOL}> ${subject} ${verb} the same changes. ${pronoun} generated to keep the kubernetes operator in sync with other gravitee products.${EOL}`;
+}
+
+function formatList(items) {
+  return items.length === 1
+    ? items[0]
+    : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+}
+
 const noChangelogMessage = `
 ${VERSION} was not created in Jira. Assuming no changelog should be generated.
 `;
 
-const jiraVersion = await getJiraVersion(VERSION);
+if (isNonEmptyString(CATCH_UP_TARGET)) {
+  echo(catchUpReleaseMessage);
+  process.exit(0);
+}
 
-if (!jiraVersion) {
+const jiraVersions = await getJiraVersions(releasedVersions);
+
+if (jiraVersions.length === 0) {
   echo(noChangelogMessage);
   process.exit(0);
 }
 
-const jiraIssues = await getJiraIssues(jiraVersion.id);
+const jiraIssues = await getJiraIssues(jiraVersions.map(({ id }) => id));
 
 if (jiraIssues.length === 0) {
-  echo(noChangeMessage);
+  echo(
+    CATCH_UP_VERSIONS.length === 0 ? noChangeMessage : noChangeInCatchUpMessage,
+  );
 } else {
-  echo(`${releaseChangelogHeader}
+  echo(`${releaseChangelogHeader}${catchUpNote(CATCH_UP_VERSIONS)}
     ${groupByTypeAndComponent(jiraIssues).map(buildLogs).join(EOL)}
 `);
 }
