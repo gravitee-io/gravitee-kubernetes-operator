@@ -32,14 +32,6 @@ Do **not** dispatch GitHub or mutate Jira until the gate in step 1 passes.
 3. `latest=false` unless the user explicitly ticks latest for this version.
 4. If the Jira gate fails, **stop**. Do not dispatch.
 5. Success is **artifacts**, not CircleCI job status:
-<<<<<<< HEAD
-   - GitHub release tag `<version>` exists
-   - docs PR `[GKO] Changelog for version <version>` exists (open or merged)
-6. CircleCI `Release` may end `canceled` after those steps (later steps such as OLM).
-   Treat `canceled` as success when both artifacts exist. Treat it as failure only when
-   they do not.
-7. Mark Jira as **released** (the Released checkbox). Do **not** generate Jira release notes.
-=======
    - GitHub release tag exists for every catch-up version and the target
    - docs PR `[GKO] Changelog for version <version>` exists (open or merged) for the target,
      for patch versions only. Catch-up versions get none. A new minor (`x.y.0`) or a
@@ -50,7 +42,6 @@ Do **not** dispatch GitHub or mutate Jira until the gate in step 1 passes.
    when they do not.
 7. Mark Jira as **released** (the Released checkbox) for every catch-up version and the target.
    Do **not** generate Jira release notes.
->>>>>>> b0706b4 (ci: release the patch versions skipped since the last release before the one triggered)
 8. Next Jira version: patch + 1, **no dates**, not released. Do this even if CircleCI
    ended `canceled`, as long as artifacts exist.
 9. User-facing status: short. On success, only "it worked" + the docs PR URL. On failure,
@@ -188,6 +179,10 @@ and check artifacts once more before failing.
 
 ### 5. Docs PR
 
+Skip this step for a new minor (`x.y.0`) or a pre-release: no docs PR is created. Confirm
+instead that the CircleCI step `Submit Release Changelog for <version>` logged
+`No changelog to generate`, then go to step 6.
+
 Expected title: `[GKO] Changelog for version <version>`.
 Expected branch: `release-gko-<version>`.
 
@@ -224,13 +219,10 @@ Released <version>
 Docs PR: <url>
 ```
 
-<<<<<<< HEAD
-=======
 With catch-up versions, the first line is `Released <version> (with <catch-up>, …)`.
 
 For a new minor or a pre-release, `Docs PR: none (new minor)` (or `(pre-release)`).
 
->>>>>>> b0706b4 (ci: release the patch versions skipped since the last release before the one triggered)
 Nothing else.
 
 **Failure**:
