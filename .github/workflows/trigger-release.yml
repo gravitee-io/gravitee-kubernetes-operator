@@ -46,8 +46,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    # Waits for each release pipeline, skipped versions first: at most 6 pipelines
-    # (5 skipped versions and the target) of 45 minutes each (trigger-release.mjs).
+    # Waits for the Release job of each release pipeline, skipped versions first: at most
+    # 6 pipelines (5 skipped versions and the target) of 45 minutes each (trigger-release.mjs).
     timeout-minutes: 300
     env:
       GH_TOKEN: ${{ github.token }}

@@ -14,11 +14,7 @@
  * limitations under the License.
  */
 
-import {
-  createPipeline,
-  findRunningWorkflow,
-  waitForPipeline,
-} from "./lib/circleci.mjs";
+import { createPipeline, findRunningJob, waitForJob } from "./lib/circleci.mjs";
 
 import { toggleVerbosity, isEmptyString, LOG } from "./lib/index.mjs";
 import { catchUpVersions } from "./lib/release.mjs";
@@ -29,12 +25,13 @@ const VERBOSE = argv.verbose;
 const DRY_RUN = argv["dry-run"] === "true" || argv["dry-run"] === true;
 const LATEST = argv["latest"] === "true" || argv["latest"] === true;
 const TRIGGER = "release";
-// The CircleCI workflow the release trigger runs.
-const RELEASE_WORKFLOW = "release";
+// The job of the release workflow that commits, tags and publishes the version. The
+// trigger waits for it alone: the jobs after it (Slack, image scan) touch no branch.
+const RELEASE_JOB = { workflow: "release", job: "Release" };
 const REPOSITORY = "gravitee-io/gravitee-kubernetes-operator";
 // Six pipelines at most (5 catch-up versions and the target) must fit in the
 // 300 minutes of the Trigger Release job.
-const PIPELINE_TIMEOUT_MINUTES = 45;
+const RELEASE_JOB_TIMEOUT_MINUTES = 45;
 let PIPELINE_BRANCH = argv["pipeline-branch"];
 
 if (isEmptyString(VERSION)) {
@@ -61,10 +58,10 @@ LOG.blue(
 
 // A GitHub job cancelled or timed out leaves its CircleCI pipeline running: a second
 // run would release the same version again.
-const running = await findRunningWorkflow(PIPELINE_BRANCH, RELEASE_WORKFLOW);
+const running = await findRunningJob(PIPELINE_BRANCH, RELEASE_JOB);
 if (running) {
   LOG.red(
-    `A release pipeline is still running on ${PIPELINE_BRANCH}: wait for it to end, then dispatch ${VERSION} again: ${running}`,
+    `A Release job is still running on ${PIPELINE_BRANCH}: wait for it to end, then dispatch ${VERSION} again: ${running}`,
   );
   process.exit(1);
 }
@@ -104,14 +101,13 @@ if (catchUps.length > 0) {
 if (DRY_RUN) {
   // A catch-up version runs the same job as the target: one dry run covers them,
   // and prints the target's release notes with theirs folded in.
-  const { url, workflows } = await release(VERSION, {
+  const { job } = await release(VERSION, {
     latest: LATEST,
     catchUpVersions: foldedVersions,
   });
-  const failed = workflows.filter(({ status }) => status !== "success");
-  if (failed.length > 0) {
-    const statuses = failed.map(({ name, status }) => `${name} ${status}`);
-    LOG.red(`Dry run of ${VERSION} ended ${statuses.join(", ")}: ${url}`);
+  // "fixed" is a success that follows a failed run of the same job.
+  if (job.status !== "success" && job.status !== "fixed") {
+    LOG.red(`Dry run of ${VERSION} ended ${job.status}: ${job.build_url}`);
     process.exit(1);
   }
   process.exit(0);
@@ -156,10 +152,10 @@ async function release(
 
   LOG.blue(`Pipeline is running at ${url}`);
 
-  const workflows = await waitForPipeline(id, {
-    timeoutMinutes: PIPELINE_TIMEOUT_MINUTES,
+  const job = await waitForJob(id, PIPELINE_BRANCH, RELEASE_JOB, {
+    timeoutMinutes: RELEASE_JOB_TIMEOUT_MINUTES,
   });
-  return { url, workflows };
+  return { url, job };
 }
 
 // Tag names of the minor of VERSION, e.g. ["4.14.0", "4.14.1"].

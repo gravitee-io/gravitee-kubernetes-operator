@@ -123,12 +123,12 @@ gh run list -R gravitee-io/gravitee-kubernetes-operator --workflow "Trigger Rele
 gh run watch <run-id> -R gravitee-io/gravitee-kubernetes-operator
 ```
 
-The GH job waits for every CircleCI pipeline it starts, one after the other: about 10 minutes
-per version. If it fails: **stop**. Dump the failing step.
+The GH job waits for the `Release` job of every CircleCI pipeline it starts, one after the other:
+about 10 minutes per version. If it fails: **stop**. Dump the failing step.
 
-The run refuses to start while a `release` workflow still runs on the pipeline branch, for example
+The run refuses to start while a `Release` job still runs on the pipeline branch, for example
 one left by a cancelled run. A run stopped after some catch-up versions is resumed by dispatching
-the same target again, once that workflow has ended: released versions are tags by then, and the
+the same target again, once that job has ended: released versions are tags by then, and the
 target's notes still list them. If a version's `ci: release version <v>` commit is on the branch
 but its tag is missing, its release stopped halfway: **stop** and report it, do not dispatch again.
 
