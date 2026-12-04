@@ -73,11 +73,12 @@ git ls-remote --tags origin "refs/tags/<x.y>.*"
 ```
 
 Ignore pre-release tags. The run refuses a target that is not newer than the last release, a gap
-of more than 5 versions, and a gap on a release branch whose CircleCI config cannot release
-catch-up versions (it has no `catch-up-target` parameter). With a gap, check the branch:
+of more than 5 versions, and a gap on a pipeline branch whose CircleCI config cannot release
+catch-up versions (it has no `catch-up-target` parameter). The pipeline branch is `<x.y>.x`, or
+`master` when `<x.y>.x` does not exist. With a gap, check it:
 
 ```bash
-git fetch -q origin <x.y>.x && git show FETCH_HEAD:.circleci/config.yml | grep -q "catch-up-target:"
+git fetch -q origin <pipeline-branch> && git show FETCH_HEAD:.circleci/config.yml | grep -q "catch-up-target:"
 ```
 
 If it fails, **stop** before the gate and tell the user to release the missing versions first,
@@ -132,8 +133,13 @@ gh run watch <run-id> -R gravitee-io/gravitee-kubernetes-operator
 ```
 
 The GH job waits for every CircleCI pipeline it starts, one after the other: about 10 minutes
-per version. If it fails: **stop**. Dump the failing step. A run stopped after some catch-up
-versions is resumed by dispatching the same target again: released versions are tags by then.
+per version. If it fails: **stop**. Dump the failing step.
+
+The run refuses to start while a `release` workflow still runs on the pipeline branch, for example
+one left by a cancelled run. A run stopped after some catch-up versions is resumed by dispatching
+the same target again, once that workflow has ended: released versions are tags by then, and the
+target's notes still list them. If a version's `ci: release version <v>` commit is on the branch
+but its tag is missing, its release stopped halfway: **stop** and report it, do not dispatch again.
 
 ### 3. Parse CircleCI URL
 
@@ -151,7 +157,7 @@ If missing: **stop**.
 
 ### 4. Wait until the release exists (or CircleCI fails for real)
 
-Poll every 20–30s (typical ~4–5 minutes). On each tick:
+Poll every 20–30s, about 10 minutes per version. On each tick:
 
 1. CircleCI jobs:
 
