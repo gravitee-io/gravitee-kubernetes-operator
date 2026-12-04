@@ -85,6 +85,9 @@ type DriftDTOFunc[D store.Identifiable] func(dto D) D
 // Nil findings and nil error: nothing to report (for example no client yet).
 type DryRunFunc[C any, D store.Identifiable] func(ctx context.Context, client C, dto D) (*gerrors.AdmissionErrors, error)
 
+// DeferDryRunFunc returns why obj cannot be dry-run yet, reported as a warning, or "" to dry-run it.
+type DeferDryRunFunc[T core.ContextAwareObject] func(ctx context.Context, obj T) string
+
 // GetRemoteFunc returns the live remote object for dto.Identity().
 // Return the client error as-is, including 404.
 type GetRemoteFunc[C any, D store.Identifiable] func(ctx context.Context, client C, dto D) (D, error)
@@ -99,7 +102,8 @@ type ResourceLifecycle[T core.ContextAwareObject, D store.Identifiable, C core.A
 	Finalizer string
 
 	// ResolveRefs runs after template compile/release, before ClientFactory.
-	// Nil skips resolution and the ResolvedRefs condition. Use the same func as AdmissionLifecycle.ResolveRefs.
+	// Nil skips resolution and the ResolvedRefs condition. Use the same func as AdmissionLifecycle.ResolveRefs,
+	// unless the webhook defers what the controller waits for (McpProxy's studio servers, internal/apim/mcpproxy).
 	// On delete, a NotFound reference means nothing is left to clean: the finalizer is released
 	// without calling Delete.
 	ResolveRefs RefResolverFunc[T]
@@ -142,7 +146,8 @@ type ResourceLifecycle[T core.ContextAwareObject, D store.Identifiable, C core.A
 // AdmissionLifecycle is the admission holes for one CR kind.
 type AdmissionLifecycle[T core.ContextAwareObject, D store.Identifiable, C core.APIClient] struct {
 	// ResolveRefs runs on create/update after template compile, before ClientFactory.
-	// Nil skips resolution. Use the same func as ResourceLifecycle.ResolveRefs.
+	// Nil skips resolution. Use the same func as ResourceLifecycle.ResolveRefs, or one that resolves less when
+	// the webhook defers what the controller waits for (McpProxy, internal/apim/mcpproxy).
 	ResolveRefs RefResolverFunc[T]
 
 	// ClientFactory runs on create/update after refs, before PreCheck.
@@ -161,6 +166,10 @@ type AdmissionLifecycle[T core.ContextAwareObject, D store.Identifiable, C core.
 
 	// DryRun runs on create, and on an update PayloadChanged reports, after ToDTO, before PostCheck. Required.
 	DryRun DryRunFunc[C, D]
+
+	// DeferDryRun skips the dry run while the remote cannot validate obj yet, so that an McpProxy applied
+	// together with its CatalogMcpServers is not refused. Runs before DryRun. Nil always dry-runs.
+	DeferDryRun DeferDryRunFunc[T]
 
 	// PayloadChanged reports whether an update changes what the controller sends, so admission dry-runs it.
 	// It sees the objects before template compile. Nil means a spec hash change; set it when the
