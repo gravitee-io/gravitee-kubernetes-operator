@@ -17,7 +17,7 @@ kind: CustomResourceDefinition
 metadata:
   annotations:
     controller-gen.kubebuilder.io/version: v0.19.0
-    gravitee.io/operator.version: 4.12.33
+    gravitee.io/operator.version: 4.12.34
   name: managementcontexts.gravitee.io
 spec:
   group: gravitee.io
@@ -117,8 +117,8 @@ spec:
                       type: string
                   type: object
                 environmentId:
-                  description: An existing environment id targeted by the context within the
-                    organization.
+                  description: The environment id as APIM returns it (DEFAULT or a UUID), never
+                    its hrid.
                   type: string
                 organizationId:
                   description: An existing organization id targeted by the context on the
