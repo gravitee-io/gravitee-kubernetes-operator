@@ -17,6 +17,7 @@
 import { isEmptyString, LOG } from "./index.mjs";
 
 const API_BASE = "https://circleci.com/api/v2";
+const API_V1_BASE = "https://circleci.com/api/v1.1";
 const APP_BASE = "https://app.circleci.com";
 const ORG = "gravitee-io";
 const SCM = "github";
@@ -57,145 +58,145 @@ export async function createPipeline(parameters, branch = "master") {
 
 const MAX_FAILED_READS = 5;
 
-const TERMINAL_WORKFLOW_STATUSES = new Set([
-  "success",
-  "failed",
-  "error",
-  "canceled",
-  "not_run",
-  "unauthorized",
-]);
+// Lifecycles of a v1.1 job that will not change any more.
+const ENDED_LIFECYCLES = new Set(["finished", "not_run"]);
 
 /**
- * Waits until every workflow of a pipeline has ended, and returns the workflows
- * with their final status.
+ * Waits until a job of a pipeline has ended, and returns it as the v1.1 API describes it
+ * (`status`, `build_url`, …).
+ *
+ * Job states come from the v1.1 API, which kept answering through CircleCI's incident of
+ * 2026-12-04 ("Issues with loading pipeline data") while the v2 workflow endpoints
+ * answered HTTP 500, then 404. A v1.1 job carries no pipeline id, so the job is the
+ * first of that workflow and name queued on the pipeline's branch and revision after
+ * the pipeline was created.
  */
-export async function waitForPipeline(
-  id,
+export async function waitForJob(
+  pipelineId,
+  branch,
+  { workflow, job: jobName },
   { timeoutMinutes = 60, intervalSeconds = 20 } = {},
 ) {
   const deadline = Date.now() + timeoutMinutes * 60 * 1000;
-  const lastStatuses = new Map();
   let failedReads = 0;
+  let lastState;
 
   while (Date.now() < deadline) {
-    let workflows = [];
-    let pipelineError;
+    let read = {};
     try {
-      workflows = await getPipelineWorkflows(id);
-      if (workflows.length === 0) {
-        pipelineError = await getPipelineError(id);
-      }
+      read = await readJob(pipelineId, branch, workflow, jobName);
       failedReads = 0;
     } catch (error) {
-      // A release chain waits for an hour or more: one failed read must not stop it.
-      failedReads++;
-      LOG.yellow(
-        `${error.message} (attempt ${failedReads} of ${MAX_FAILED_READS})`,
-      );
-      if (failedReads >= MAX_FAILED_READS) {
-        throw error;
+      failedReads = countFailedRead(error, failedReads);
+    }
+
+    if (read.error !== undefined) {
+      throw new Error(`Pipeline ${pipelineId} errored: ${read.error}`);
+    }
+
+    const { job } = read;
+    if (job) {
+      const state = `${job.lifecycle} ${job.status}`;
+      if (state !== lastState) {
+        LOG.log(`Job ${jobName} (${job.build_url}): ${state}`);
+        lastState = state;
       }
-    }
-
-    if (pipelineError) {
-      throw new Error(`Pipeline ${id} errored: ${pipelineError}`);
-    }
-
-    for (const { name, status } of workflows) {
-      if (lastStatuses.get(name) !== status) {
-        LOG.log(`Workflow ${name}: ${status}`);
-        lastStatuses.set(name, status);
+      if (ENDED_LIFECYCLES.has(job.lifecycle)) {
+        return job;
       }
-    }
-
-    const ended = workflows.every(({ status }) =>
-      TERMINAL_WORKFLOW_STATUSES.has(status),
-    );
-    if (workflows.length > 0 && ended) {
-      return workflows;
     }
 
     await new Promise((resolve) => setTimeout(resolve, intervalSeconds * 1000));
   }
 
   throw new Error(
-    `Pipeline ${id} still running after ${timeoutMinutes} minutes`,
+    `Job ${jobName} of pipeline ${pipelineId} still running after ${timeoutMinutes} minutes`,
   );
 }
 
 /**
- * Returns the URL of a pipeline of the branch, started in the last hours, whose workflow of
- * that name has not ended yet.
+ * Returns the URL of a job of that workflow and name that has not ended yet among the
+ * last 100 jobs of the branch.
  */
-export async function findRunningWorkflow(
-  branch,
-  name,
-  { sinceHours = 6 } = {},
-) {
-  const response = await fetch(
-    `${API_BASE}/project/${SCM}/${ORG}/${PROJECT}/pipeline?branch=${encodeURIComponent(branch)}`,
-    { headers: HEADERS },
+export async function findRunningJob(branch, { workflow, job: jobName }) {
+  const jobs = await getBranchJobs(branch);
+  const running = jobs.find(
+    (job) =>
+      isJob(job, workflow, jobName) && !ENDED_LIFECYCLES.has(job.lifecycle),
   );
+  return running?.build_url;
+}
 
-  if (response.status !== 200) {
-    throw new Error(
-      `Unable to list the pipelines of ${branch} (HTTP status ${response.status})`,
-    );
+// A release chain waits for an hour or more: one failed read must not stop it.
+function countFailedRead(error, failedReads) {
+  const count = failedReads + 1;
+  LOG.yellow(`${error.message} (attempt ${count} of ${MAX_FAILED_READS})`);
+  if (count >= MAX_FAILED_READS) {
+    throw error;
+  }
+  return count;
+}
+
+async function readJob(pipelineId, branch, workflow, jobName) {
+  const pipeline = await getPipeline(pipelineId);
+  // A pipeline whose config does not compile ends in the errored state with no job.
+  if (pipeline.state === "errored") {
+    const messages = (pipeline.errors ?? [])
+      .map(({ message }) => message)
+      .join("; ");
+    return { error: messages || "no error message reported" };
   }
 
-  const since = Date.now() - sinceHours * 60 * 60 * 1000;
-  const { items } = await response.json();
-  for (const pipeline of items) {
-    if (Date.parse(pipeline.created_at) < since) {
-      continue;
-    }
-    const workflows = await getPipelineWorkflows(pipeline.id);
-    const running = workflows.some(
-      (workflow) =>
-        workflow.name === name &&
-        !TERMINAL_WORKFLOW_STATUSES.has(workflow.status),
-    );
-    if (running) {
-      return pipelineUrl(pipeline.number);
-    }
-  }
-  return undefined;
+  const created = Date.parse(pipeline.created_at);
+  const jobs = await getBranchJobs(branch);
+  const job = jobs
+    .filter(
+      (candidate) =>
+        isJob(candidate, workflow, jobName) &&
+        candidate.vcs_revision === pipeline.vcs.revision &&
+        Date.parse(candidate.queued_at) >= created,
+    )
+    .sort((a, b) => a.build_num - b.build_num)[0];
+  return { job };
+}
+
+function isJob(job, workflow, jobName) {
+  return (
+    job.workflows?.workflow_name === workflow &&
+    job.workflows?.job_name === jobName
+  );
 }
 
 function pipelineUrl(number) {
   return `${APP_BASE}/pipelines/${SCM}/${ORG}/${PROJECT}/${number}`;
 }
 
-// A pipeline whose config does not compile ends in the errored state with no workflow.
-// Returns its errors, or nothing while it is not errored.
-async function getPipelineError(id) {
+async function getPipeline(id) {
   const response = await fetch(`${API_BASE}/pipeline/${id}`, {
     headers: HEADERS,
   });
 
   if (response.status !== 200) {
-    return undefined;
-  }
-
-  const { state, errors = [] } = await response.json();
-  if (state === "errored") {
-    return errors.map(({ message }) => message).join("; ");
-  }
-  return undefined;
-}
-
-async function getPipelineWorkflows(id) {
-  const response = await fetch(`${API_BASE}/pipeline/${id}/workflow`, {
-    headers: HEADERS,
-  });
-
-  if (response.status !== 200) {
     throw new Error(
-      `Unable to read the workflows of pipeline ${id} (HTTP status ${response.status})`,
+      `Unable to read pipeline ${id} (HTTP status ${response.status})`,
     );
   }
 
-  const { items } = await response.json();
-  return items;
+  return response.json();
+}
+
+// The last 100 jobs of the branch, newest first.
+async function getBranchJobs(branch) {
+  const response = await fetch(
+    `${API_V1_BASE}/project/${SCM}/${ORG}/${PROJECT}/tree/${encodeURIComponent(branch)}?limit=100&shallow=true`,
+    { headers: HEADERS },
+  );
+
+  if (response.status !== 200) {
+    throw new Error(
+      `Unable to list the jobs of ${branch} (HTTP status ${response.status})`,
+    );
+  }
+
+  return response.json();
 }
