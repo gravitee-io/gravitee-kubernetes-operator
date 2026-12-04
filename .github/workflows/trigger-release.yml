@@ -36,12 +36,21 @@ on:
         required: false
         default: ""
         type: string
+# A second dispatch of the same version waits for the first one to end.
+concurrency:
+  group: trigger-release-${{ inputs.version }}
+  cancel-in-progress: false
+
 jobs:
   trigger-release:
     runs-on: ubuntu-latest
-    # Waits for each release pipeline, skipped versions first, up to an hour each.
-    timeout-minutes: 240
+    permissions:
+      contents: read
+    # Waits for each release pipeline, skipped versions first: at most 6 pipelines
+    # (5 skipped versions and the target) of 45 minutes each (trigger-release.mjs).
+    timeout-minutes: 300
     env:
+      GH_TOKEN: ${{ github.token }}
       VERSION: ${{ inputs.version }}
       LATEST: ${{ inputs.latest }}
       DRY_RUN: ${{ inputs.dry-run }}

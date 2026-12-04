@@ -22,6 +22,7 @@ const ORG = "gravitee-io";
 const SCM = "github";
 const PROJECT = "gravitee-kubernetes-operator";
 const CIRCLECI_TOKEN = process.env.CIRCLECI_TOKEN;
+const HEADERS = { "Circle-Token": CIRCLECI_TOKEN, Accept: "application/json" };
 
 if (isEmptyString(CIRCLECI_TOKEN)) {
   LOG.red("CIRCLECI_TOKEN cannot be found");
@@ -41,19 +42,14 @@ export async function createPipeline(parameters, branch = "master") {
     `${API_BASE}/project/${SCM}/${ORG}/${PROJECT}/pipeline`,
     {
       method: "POST",
-      headers: {
-        "Circle-Token": CIRCLECI_TOKEN,
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      },
+      headers: { ...HEADERS, "Content-Type": "application/json" },
       body: JSON.stringify({ parameters, branch }),
     },
   );
 
   if (response.status === 201) {
     const { id, number } = await response.json();
-    const url = `${APP_BASE}/pipelines/${SCM}/${ORG}/${PROJECT}/${number}`;
-    return { id, number, url };
+    return { id, number, url: pipelineUrl(number) };
   }
 
   throw new Error(`Unable to run pipeline (HTTP status ${response.status})`);
@@ -84,8 +80,12 @@ export async function waitForPipeline(
 
   while (Date.now() < deadline) {
     let workflows = [];
+    let pipelineError;
     try {
       workflows = await getPipelineWorkflows(id);
+      if (workflows.length === 0) {
+        pipelineError = await getPipelineError(id);
+      }
       failedReads = 0;
     } catch (error) {
       // A release chain waits for an hour or more: one failed read must not stop it.
@@ -96,6 +96,10 @@ export async function waitForPipeline(
       if (failedReads >= MAX_FAILED_READS) {
         throw error;
       }
+    }
+
+    if (pipelineError) {
+      throw new Error(`Pipeline ${id} errored: ${pipelineError}`);
     }
 
     for (const { name, status } of workflows) {
@@ -112,10 +116,6 @@ export async function waitForPipeline(
       return workflows;
     }
 
-    if (workflows.length === 0) {
-      await failOnPipelineError(id);
-    }
-
     await new Promise((resolve) => setTimeout(resolve, intervalSeconds * 1000));
   }
 
@@ -124,26 +124,70 @@ export async function waitForPipeline(
   );
 }
 
+/**
+ * Returns the URL of a pipeline of the branch, started in the last hours, whose workflow of
+ * that name has not ended yet.
+ */
+export async function findRunningWorkflow(
+  branch,
+  name,
+  { sinceHours = 6 } = {},
+) {
+  const response = await fetch(
+    `${API_BASE}/project/${SCM}/${ORG}/${PROJECT}/pipeline?branch=${encodeURIComponent(branch)}`,
+    { headers: HEADERS },
+  );
+
+  if (response.status !== 200) {
+    throw new Error(
+      `Unable to list the pipelines of ${branch} (HTTP status ${response.status})`,
+    );
+  }
+
+  const since = Date.now() - sinceHours * 60 * 60 * 1000;
+  const { items } = await response.json();
+  for (const pipeline of items) {
+    if (Date.parse(pipeline.created_at) < since) {
+      continue;
+    }
+    const workflows = await getPipelineWorkflows(pipeline.id);
+    const running = workflows.some(
+      (workflow) =>
+        workflow.name === name &&
+        !TERMINAL_WORKFLOW_STATUSES.has(workflow.status),
+    );
+    if (running) {
+      return pipelineUrl(pipeline.number);
+    }
+  }
+  return undefined;
+}
+
+function pipelineUrl(number) {
+  return `${APP_BASE}/pipelines/${SCM}/${ORG}/${PROJECT}/${number}`;
+}
+
 // A pipeline whose config does not compile ends in the errored state with no workflow.
-async function failOnPipelineError(id) {
+// Returns its errors, or nothing while it is not errored.
+async function getPipelineError(id) {
   const response = await fetch(`${API_BASE}/pipeline/${id}`, {
-    headers: { "Circle-Token": CIRCLECI_TOKEN, Accept: "application/json" },
+    headers: HEADERS,
   });
 
   if (response.status !== 200) {
-    return;
+    return undefined;
   }
 
   const { state, errors = [] } = await response.json();
   if (state === "errored") {
-    const messages = errors.map(({ message }) => message).join("; ");
-    throw new Error(`Pipeline ${id} errored: ${messages}`);
+    return errors.map(({ message }) => message).join("; ");
   }
+  return undefined;
 }
 
 async function getPipelineWorkflows(id) {
   const response = await fetch(`${API_BASE}/pipeline/${id}/workflow`, {
-    headers: { "Circle-Token": CIRCLECI_TOKEN, Accept: "application/json" },
+    headers: HEADERS,
   });
 
   if (response.status !== 200) {
