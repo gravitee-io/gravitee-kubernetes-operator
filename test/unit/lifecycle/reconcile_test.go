@@ -20,6 +20,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/go-logr/logr"
+	"github.com/go-logr/logr/funcr"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	corev1 "k8s.io/api/core/v1"
@@ -37,6 +39,7 @@ import (
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/group"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
 	gerrors "github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/hash"
@@ -104,6 +107,26 @@ func deletingGroup(name string, finalizers ...string) *v1alpha1.Group {
 func reconcile(l groupLifecycle, cli client.Client, name string) (ctrl.Result, error) {
 	req := ctrl.Request{NamespacedName: types.NamespacedName{Namespace: testNs, Name: name}}
 	return l.Reconcile(context.Background(), cli, record.NewFakeRecorder(20), req, &v1alpha1.Group{})
+}
+
+// reconcileLogged reconciles name and returns what was logged on the way.
+func reconcileLogged(l groupLifecycle, cli client.Client, name string) ([]string, error) {
+	var lines []string
+	logger := funcr.New(func(prefix, args string) { lines = append(lines, args) }, funcr.Options{})
+	req := ctrl.Request{NamespacedName: types.NamespacedName{Namespace: testNs, Name: name}}
+	_, err := l.Reconcile(logr.NewContext(context.Background(), logger), cli, record.NewFakeRecorder(20), req,
+		&v1alpha1.Group{})
+	return lines, err
+}
+
+// expectReleaseWarning asserts that a delete released without reaching the platform logged why.
+func expectReleaseWarning(lines []string) {
+	GinkgoHelper()
+	Expect(lines).To(ContainElement(And(
+		ContainSubstring("Releasing the finalizer without deleting the resource from the platform"),
+		ContainSubstring(`"severity"="warning"`),
+		ContainSubstring(`secrets \"token\" not found`),
+	)))
 }
 
 func fetch(cli client.Client, name string) *v1alpha1.Group {
@@ -371,6 +394,24 @@ var _ = Describe("ResourceLifecycle.Reconcile", func() {
 			Expect(apierrors.IsNotFound(err)).To(BeTrue())
 		})
 
+		It("runs when the client factory reads a reference already gone, without Delete", func() {
+			cli := newCluster(deletingGroup("g1", testFinalizer))
+			l := newGroupLifecycle(r)
+			l.ClientFactory = func(context.Context, *v1alpha1.Group) (*testClient, error) {
+				return nil, apierrors.NewNotFound(corev1.Resource("secrets"), "token")
+			}
+			var deletesSeen []int
+			var postDeleteErr error
+			postDelete(&l, &deletesSeen, &postDeleteErr)
+
+			_, err := reconcile(l, cli, "g1")
+
+			Expect(err).ToNot(HaveOccurred())
+			Expect(deletesSeen).To(Equal([]int{0}))
+			err = cli.Get(context.Background(), types.NamespacedName{Namespace: testNs, Name: "g1"}, &v1alpha1.Group{})
+			Expect(apierrors.IsNotFound(err)).To(BeTrue())
+		})
+
 		It("keeps the finalizer when it fails, and releases it once a retry succeeds", func() {
 			cli := newCluster(deletingGroup("g1", testFinalizer))
 			l := newGroupLifecycle(r)
@@ -411,12 +452,32 @@ var _ = Describe("ResourceLifecycle.Reconcile", func() {
 				return fmt.Errorf("resolve secret: %w", notFound)
 			}
 
-			_, err := reconcile(l, cli, "g1")
+			lines, err := reconcileLogged(l, cli, "g1")
 
 			Expect(err).ToNot(HaveOccurred())
 			Expect(r.deleted).To(BeEmpty())
 			err = cli.Get(context.Background(), types.NamespacedName{Namespace: testNs, Name: "g1"}, &v1alpha1.Group{})
 			Expect(apierrors.IsNotFound(err)).To(BeTrue())
+			expectReleaseWarning(lines)
+		})
+
+		It("releases the finalizer of a resource that never had a contextRef", func() {
+			g := deletingGroup("g1", testFinalizer)
+			g.Spec.Context = nil
+			cli := newCluster(g)
+			l := newGroupLifecycle(r)
+			l.ResolveRefs = apim.ResolveContextRef[*v1alpha1.Group]
+
+			lines, err := reconcileLogged(l, cli, "g1")
+
+			Expect(err).ToNot(HaveOccurred())
+			Expect(r.deleted).To(BeEmpty())
+			err = cli.Get(context.Background(), types.NamespacedName{Namespace: testNs, Name: "g1"}, &v1alpha1.Group{})
+			Expect(apierrors.IsNotFound(err)).To(BeTrue())
+			Expect(lines).To(ContainElement(And(
+				ContainSubstring("Releasing the finalizer without deleting the resource from the platform"),
+				ContainSubstring("spec.contextRef) is required"),
+			)))
 		})
 
 		It("still requeues on any other resolution error", func() {
@@ -471,6 +532,40 @@ var _ = Describe("ResourceLifecycle.Reconcile", func() {
 			_, err := reconcile(l, cli, "g1")
 
 			Expect(reconcileErrorType(err)).To(Equal(gerrors.ResolveRefError))
+			Expect(r.deleted).To(BeEmpty())
+			Expect(fetch(cli, "g1").Finalizers).To(ContainElement(testFinalizer))
+		})
+
+		// The context resolves, but its Secret was deleted first, in a namespace teardown for instance.
+		It("releases the finalizer of a delete without calling Delete when what it reads is gone", func() {
+			cli := newCluster(deletingGroup("g1", testFinalizer))
+			l := newGroupLifecycle(r)
+			l.ClientFactory = func(context.Context, *v1alpha1.Group) (*testClient, error) {
+				notFound := apierrors.NewNotFound(corev1.Resource("secrets"), "token")
+				return nil, fmt.Errorf("resolve secret: %w", notFound)
+			}
+
+			lines, err := reconcileLogged(l, cli, "g1")
+
+			Expect(err).ToNot(HaveOccurred())
+			Expect(r.deleted).To(BeEmpty())
+			err = cli.Get(context.Background(), types.NamespacedName{Namespace: testNs, Name: "g1"}, &v1alpha1.Group{})
+			Expect(apierrors.IsNotFound(err)).To(BeTrue())
+			expectReleaseWarning(lines)
+		})
+
+		// The error wraps a NotFound: only the class tells a mapping error from a missing reference.
+		It("still requeues a delete when ToDTO cannot map the resource", func() {
+			cli := newCluster(deletingGroup("g1", testFinalizer))
+			l := newGroupLifecycle(r)
+			l.ToDTO = func(*v1alpha1.Group) (testDTO, error) {
+				notFound := apierrors.NewNotFound(corev1.Resource("secrets"), "token")
+				return testDTO{}, fmt.Errorf("map members: %w", notFound)
+			}
+
+			_, err := reconcile(l, cli, "g1")
+
+			Expect(reconcileErrorType(err)).To(Equal(gerrors.IllegalStateError))
 			Expect(r.deleted).To(BeEmpty())
 			Expect(fetch(cli, "g1").Finalizers).To(ContainElement(testFinalizer))
 		})
@@ -757,6 +852,47 @@ var _ = Describe("ResourceLifecycle.Reconcile", func() {
 			refs := condition(fetch(cli, "g1"), k8s.ConditionResolvedRefs)
 			Expect(refs.Status).To(Equal(metav1.ConditionFalse))
 			Expect(refs.Message).To(ContainSubstring("secret missing"))
+		})
+
+		// With the webhook off, nothing else stops a resource without a contextRef: requeuing it would retry
+		// forever.
+		It("reports a missing contextRef on Accepted without requeueing or upserting", func() {
+			g := newGroup("g1", testNs)
+			g.Spec.Context = nil
+			cli := newCluster(g)
+			l := newGroupLifecycle(r)
+			l.ResolveRefs = apim.ResolveContextRef[*v1alpha1.Group]
+
+			result, err := reconcile(l, cli, "g1")
+
+			Expect(err).ToNot(HaveOccurred())
+			Expect(result).To(Equal(ctrl.Result{}))
+			Expect(r.upserted).To(BeEmpty())
+			accepted := condition(fetch(cli, "g1"), k8s.ConditionAccepted)
+			Expect(accepted.Status).To(Equal(metav1.ConditionFalse))
+			Expect(accepted.Reason).To(Equal(string(gerrors.IllegalStateError)))
+			Expect(accepted.Message).To(ContainSubstring("spec.contextRef) is required"))
+		})
+
+		It("reports an IllegalStateError on Accepted without requeueing or upserting", func() {
+			cli := newCluster(newGroup("g1", testNs))
+			l := newGroupLifecycle(r)
+			l.ResolveRefs = func(context.Context, *v1alpha1.Group, string) error {
+				return gerrors.NewIllegalStateError(errors.New("ref of another context"))
+			}
+
+			result, err := reconcile(l, cli, "g1")
+
+			Expect(err).ToNot(HaveOccurred())
+			Expect(result).To(Equal(ctrl.Result{}))
+			Expect(r.upserted).To(BeEmpty())
+			g := fetch(cli, "g1")
+			accepted := condition(g, k8s.ConditionAccepted)
+			Expect(accepted.Status).To(Equal(metav1.ConditionFalse))
+			Expect(accepted.Message).To(ContainSubstring("ref of another context"))
+			// k8s.ErrorToCondition sets ResolvedRefs=False for a ResolveRefError only, as the AuthZ
+			// controllers have always reported a ref of another context.
+			Expect(condition(g, k8s.ConditionResolvedRefs).Status).To(Equal(metav1.ConditionTrue))
 		})
 	})
 
