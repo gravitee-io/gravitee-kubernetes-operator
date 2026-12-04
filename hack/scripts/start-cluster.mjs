@@ -183,12 +183,18 @@ async function checkUsers() {
 }
 
 async function seedAM() {
-  const { access_token: token } = await call(
-    "POST AM token",
-    "POST",
-    `${AM_MAPI}/auth/token`,
-    basic("admin", "adminadmin"),
-  );
+  // On an empty database AM is ready before its sync service, every 5s, loads the inline provider
+  // that holds admin: the login answers 401 until then.
+  let token;
+  await waitFor("the AM admin login", async () => {
+    ({ access_token: token } = await call(
+      "POST AM token",
+      "POST",
+      `${AM_MAPI}/auth/token`,
+      basic("admin", "adminadmin"),
+    ));
+    return true;
+  });
   const bearer = `Bearer ${token}`;
   const domains = `${AM_MAPI}/organizations/DEFAULT/environments/DEFAULT/domains`;
 
