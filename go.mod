@@ -15,7 +15,7 @@ require (
 	github.com/pmezard/go-difflib v1.0.1-0.20181226105442-5d4384ee4fb2
 	github.com/speakeasy-api/openapi v1.24.0
 	github.com/zeebo/xxh3 v1.0.2
-	golang.org/x/exp v0.0.0-20261201173642-769317750722
+	golang.org/x/exp v0.0.0-20261206190424-7640f1e0f9bf
 	gopkg.in/yaml.v2 v2.4.0
 	k8s.io/apimachinery v0.36.4
 	k8s.io/client-go v0.36.4
