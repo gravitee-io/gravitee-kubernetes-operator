@@ -33,6 +33,7 @@ import (
 //   - listener paths lose overrideAccess, which APIM does not store as sent;
 //   - KAFKA entrypoints lose their qos, which APIM does not store for a native entrypoint;
 //   - listeners are then compared unstructured (DriftListeners), as GKO always compared them;
+//   - an empty methods, entrypoints or operations list of a flow selector reads as left out;
 //   - a boolean left out reads as false, as in GKO's former payload model.
 //
 // It never mutates the slices or maps of dto (a remote DTO shares them with the fetched state).
@@ -40,6 +41,10 @@ func DriftDTO(dto DTO) DTO {
 	dto.Plans = slices.SortedStableFunc(slices.Values(dto.Plans), func(a, b sdk.PlanV4) int {
 		return cmp.Compare(a.Hrid, b.Hrid)
 	})
+	for i := range dto.Plans {
+		dto.Plans[i].Flows = withSelectorListsUnsetWhenEmpty(dto.Plans[i].Flows)
+	}
+	dto.Flows = withSelectorListsUnsetWhenEmpty(dto.Flows)
 	dto.Pages = slices.SortedStableFunc(slices.Values(dto.Pages), func(a, b sdk.PageV4) int {
 		return cmp.Compare(a.Hrid, b.Hrid)
 	})
@@ -155,4 +160,47 @@ func withoutQos(entrypoints []sdk.Entrypoint) []sdk.Entrypoint {
 		result[i] = entrypoint
 	}
 	return result
+}
+
+// withSelectorListsUnsetWhenEmpty reads an empty methods, entrypoints or operations list of a flow selector as left
+// out: APIM returns [] for a list the CR leaves out, and both mean "any". A selector is a union in a list item, so
+// Merge reports a field the CR leaves out there (see internal/drift/union.go).
+func withSelectorListsUnsetWhenEmpty(flows []sdk.FlowV4) []sdk.FlowV4 {
+	if flows == nil {
+		return nil
+	}
+	result := make([]sdk.FlowV4, len(flows))
+	for i, flow := range flows {
+		if flow.Selectors != nil {
+			selectors := make([]sdk.Selector, len(flow.Selectors))
+			for j, selector := range flow.Selectors {
+				selectors[j] = selectorListsUnsetWhenEmpty(selector)
+			}
+			flow.Selectors = selectors
+		}
+		result[i] = flow
+	}
+	return result
+}
+
+func selectorListsUnsetWhenEmpty(selector sdk.Selector) sdk.Selector {
+	if selector.Http != nil {
+		http := *selector.Http
+		http.Methods = unsetWhenEmpty(http.Methods)
+		selector.Http = &http
+	}
+	if selector.Channel != nil {
+		channel := *selector.Channel
+		channel.Entrypoints = unsetWhenEmpty(channel.Entrypoints)
+		channel.Operations = unsetWhenEmpty(channel.Operations)
+		selector.Channel = &channel
+	}
+	return selector
+}
+
+func unsetWhenEmpty[T any](items []T) []T {
+	if len(items) == 0 {
+		return nil
+	}
+	return items
 }
