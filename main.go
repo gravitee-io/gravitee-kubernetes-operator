@@ -188,7 +188,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	k8s.RegisterClient(mgr.GetClient())
+	k8s.RegisterClient(k8s.RecordSecretReads(mgr.GetClient()))
 
 	const cannotStartError = "Unable to start manager"
 
@@ -687,25 +687,38 @@ func createWebhookServer() webhook.Server {
 		config.InsecureSkipVerify = true
 	}}
 
+	if env.Config.WebhookClientCAFile != "" {
+		requireClientCert, err := wk.RequireClientCert(env.Config.WebhookClientCAFile, env.Config.WebhookClientCommonNames)
+		if err != nil {
+			log.Global.Error(err, "Unable to configure webhook client certificate verification")
+			os.Exit(1)
+		}
+		tlsOpts = append(tlsOpts, requireClientCert)
+		log.Global.Info("Webhook server requires a client certificate")
+	}
+
+	var server webhook.Server
 	if env.Config.WebhookCertSecret != "" {
-		patchAdmissionWebhook()
-		return webhook.NewServer(webhook.Options{
+		token := patchAdmissionWebhook()
+		server = wk.NewPathTokenServer(webhook.NewServer(webhook.Options{
 			CertDir:  "/tmp/webhook-server/certs",
 			Port:     env.Config.WebhookPort,
 			CertName: wk.CertName,
 			KeyName:  wk.KeyName,
 			TLSOpts:  tlsOpts,
+		}), token)
+	} else {
+		log.Global.Info("Webhook certs managed externally (OLM or cert-manager)")
+		server = webhook.NewServer(webhook.Options{
+			Port:    env.Config.WebhookPort,
+			TLSOpts: tlsOpts,
 		})
 	}
 
-	log.Global.Info("Webhook certs managed externally (OLM or cert-manager)")
-	return webhook.NewServer(webhook.Options{
-		Port:    env.Config.WebhookPort,
-		TLSOpts: tlsOpts,
-	})
+	return wk.NewMaskingServer(server)
 }
 
-func patchAdmissionWebhook() {
+func patchAdmissionWebhook() string {
 	log.Global.Debug("Setting up Admission Webhook Server")
 	webhookPatcher := wk.NewWebhookPatcher()
 	svc := env.Config.WebhookService
@@ -724,25 +737,36 @@ func patchAdmissionWebhook() {
 		panic(err)
 	}
 
-	err = webhookPatcher.UpdateValidationCaBundle(
+	token, err := webhookPatcher.PathToken(context.Background(), env.Config.WebhookCertSecret, ns)
+	if err != nil {
+		log.Global.Error(err, "Can not read or store the webhook path token. GKO can not start")
+		panic(err)
+	}
+	paths := wk.NewPaths(scheme, token)
+
+	err = webhookPatcher.UpdateValidatingWebhooks(
 		context.Background(),
 		env.Config.WebhookValidatingConfigurationName,
 		env.Config.WebhookCertSecret,
-		ns)
+		ns,
+		paths)
 	if err != nil {
-		log.Global.Error(err, "Can not update CA bundle for GKO validation webhook. GKO can not start")
+		log.Global.Error(err, "Can not update the GKO validation webhook configuration. GKO can not start")
 		panic(err)
 	}
 
-	err = webhookPatcher.UpdateMutationCaBundle(
+	err = webhookPatcher.UpdateMutatingWebhooks(
 		context.Background(),
 		env.Config.WebhookMutatingConfigurationName,
 		env.Config.WebhookCertSecret,
-		ns)
+		ns,
+		paths)
 	if err != nil {
-		log.Global.Error(err, "Can not update CA bundle for GKO mutation webhook. GKO can not start")
+		log.Global.Error(err, "Can not update the GKO mutation webhook configuration. GKO can not start")
 		panic(err)
 	}
+
+	return token
 }
 
 func setupAdmissionWebhooks(mgr manager.Manager) error {

@@ -138,6 +138,11 @@ spec:
             - mountPath: /tmp/webhook-server/certs/
               name: webhook-cert
               readOnly: true
+{{- if .Values.manager.webhook.clientAuth.caSecret }}
+            - mountPath: /etc/gko/webhook-client-ca/
+              name: webhook-client-ca
+              readOnly: true
+{{- end }}
 {{- with .Values.manager.volumeMounts }}
 {{-  . | toYaml | nindent 12 }}
 {{- end }}
@@ -169,6 +174,12 @@ spec:
           secret:
             defaultMode: 420
             secretName: {{ .Values.manager.webhook.cert.secret.name }}
+{{- if .Values.manager.webhook.clientAuth.caSecret }}
+        - name: webhook-client-ca
+          secret:
+            defaultMode: 420
+            secretName: {{ .Values.manager.webhook.clientAuth.caSecret }}
+{{- end }}
 {{- with .Values.manager.volumes }}
 {{-  . | toYaml | nindent 8 }}
 {{- end }}
