@@ -20,6 +20,7 @@ import (
 	coreV1 "k8s.io/api/core/v1"
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 )
 
@@ -31,9 +32,14 @@ func ExpectResolvedSecret(ctx context.Context, ref core.ObjectRef, parentNs stri
 }
 
 func ResolveSecret(ctx context.Context, ref core.ObjectRef, parentNs string) (*coreV1.Secret, error) {
-	return resolveRef(ctx, ref, parentNs, schema.GroupVersionResource{
+	secret, err := resolveRef(ctx, ref, parentNs, schema.GroupVersionResource{
 		Group:    "",
 		Version:  "v1",
 		Resource: "secrets",
 	}, new(coreV1.Secret))
+	if err != nil {
+		return secret, err
+	}
+	k8s.RecordSecret(ctx, secret)
+	return secret, nil
 }
