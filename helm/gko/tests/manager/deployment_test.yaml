@@ -66,3 +66,39 @@ tests:
       - equal:
           path: spec.template.spec.nodeSelector['gravitee.io/scope']
           value: test
+
+  - it: Should not mount a webhook client CA by default
+    template: "manager/deployment.yaml"
+    asserts:
+      - notContains:
+          path: spec.template.spec.volumes
+          content:
+            name: webhook-client-ca
+          any: true
+      - notContains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: webhook-client-ca
+          any: true
+
+  - it: Should mount the webhook client CA Secret
+    template: "manager/deployment.yaml"
+    set:
+      manager:
+        webhook:
+          clientAuth:
+            caSecret: webhook-client-ca
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: webhook-client-ca
+            secret:
+              defaultMode: 420
+              secretName: webhook-client-ca
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            mountPath: /etc/gko/webhook-client-ca/
+            name: webhook-client-ca
+            readOnly: true
