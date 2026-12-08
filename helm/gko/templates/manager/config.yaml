@@ -121,6 +121,12 @@ data:
   {{- if .Values.manager.webhook.admission.checkApiContextPathConflictInCluster }}
   CHECK_API_CONTEXT_PATH_CONFLICT_IN_CLUSTER: "true"
   {{- end }}
+  {{- if .Values.manager.webhook.clientAuth.caSecret }}
+  WEBHOOK_CLIENT_CA_FILE: /etc/gko/webhook-client-ca/ca.crt
+  {{- with .Values.manager.webhook.clientAuth.commonNames }}
+  WEBHOOK_CLIENT_COMMON_NAMES: {{ join "," . | quote }}
+  {{- end }}
+  {{- end }}
   {{- end }}
   {{- if .Values.manager.maxConcurrentReconciles }}
   MAX_CONCURRENT_RECONCILES: {{ quote .Values.manager.maxConcurrentReconciles }}

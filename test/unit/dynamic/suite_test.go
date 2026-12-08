@@ -16,6 +16,8 @@ package dynamic
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/refs"
@@ -23,12 +25,33 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s/dynamic"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"k8s.io/client-go/rest"
 )
 
 func TestDynamic(t *testing.T) {
 	RegisterFailHandler(Fail)
 	RunSpecs(t, "package dynamic")
 }
+
+const secretJSON = `{
+  "apiVersion": "v1",
+  "kind": "Secret",
+  "metadata": {"name": "creds", "namespace": "default"},
+  "data": {"token": "czNjcmV0"}
+}`
+
+var _ = BeforeSuite(func() {
+	apiServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/namespaces/default/secrets/creds" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(secretJSON))
+	}))
+	DeferCleanup(apiServer.Close)
+	dynamic.UseConfig(&rest.Config{Host: apiServer.URL})
+})
 
 // References are not always required, e.g. contextRef is optional on API definitions.
 // An unset reference reaches the resolvers as an interface wrapping a nil pointer, which

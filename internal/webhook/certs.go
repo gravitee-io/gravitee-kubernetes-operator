@@ -21,17 +21,22 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/hex"
 	"encoding/pem"
+	"fmt"
 	"math/big"
 	"net"
 	"strings"
 	"time"
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/log"
+	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/util/retry"
 	ctrl "sigs.k8s.io/controller-runtime"
 )
 
@@ -39,10 +44,13 @@ const (
 	CertName = "cert"
 	KeyName  = "key"
 	caName   = "ca"
+
+	pathTokenName   = "path-token"
+	pathTokenLength = 32
 )
 
 type Patcher struct {
-	client *kubernetes.Clientset
+	client kubernetes.Interface
 }
 
 func NewWebhookPatcher() *Patcher {
@@ -52,9 +60,40 @@ func NewWebhookPatcher() *Patcher {
 		panic(err)
 	}
 
+	return NewWebhookPatcherFor(cli)
+}
+
+func NewWebhookPatcherFor(cli kubernetes.Interface) *Patcher {
 	return &Patcher{
 		client: cli,
 	}
+}
+
+// PathToken returns the path token stored in the webhook certificate Secret, generating it on first use.
+func (p *Patcher) PathToken(ctx context.Context, secretName, namespace string) (string, error) {
+	var token string
+	err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
+		secret, err := p.client.CoreV1().Secrets(namespace).Get(ctx, secretName, metav1.GetOptions{})
+		if err != nil {
+			return err
+		}
+		if stored := secret.Data[pathTokenName]; len(stored) > 0 {
+			token = string(stored)
+			return nil
+		}
+		generated := make([]byte, pathTokenLength)
+		if _, err = rand.Read(generated); err != nil {
+			return err
+		}
+		token = hex.EncodeToString(generated)
+		if secret.Data == nil {
+			secret.Data = map[string][]byte{}
+		}
+		secret.Data[pathTokenName] = []byte(token)
+		_, err = p.client.CoreV1().Secrets(namespace).Update(ctx, secret, metav1.UpdateOptions{})
+		return err
+	})
+	return token, err
 }
 
 func (p *Patcher) CreateSecret(ctx context.Context, secretName, namespace, host string) error {
@@ -69,7 +108,7 @@ func (p *Patcher) CreateSecret(ctx context.Context, secretName, namespace, host 
 	return nil
 }
 
-func (p *Patcher) UpdateValidationCaBundle(ctx context.Context, webhookName, secretName, ns string) error {
+func (p *Patcher) UpdateValidatingWebhooks(ctx context.Context, webhookName, secretName, ns string, paths Paths) error {
 	webhookConfig, err := p.client.AdmissionregistrationV1().
 		ValidatingWebhookConfigurations().Get(ctx, webhookName, metav1.GetOptions{})
 
@@ -83,7 +122,11 @@ func (p *Patcher) UpdateValidationCaBundle(ctx context.Context, webhookName, sec
 
 	caBundle := p.getCaFromSecret(ctx, secretName, ns)
 	for i := range webhookConfig.Webhooks {
-		webhookConfig.Webhooks[i].ClientConfig.CABundle = caBundle
+		webhook := &webhookConfig.Webhooks[i]
+		webhook.ClientConfig.CABundle = caBundle
+		if err = setPath(webhook.Name, &webhook.ClientConfig, webhook.Rules, Validate, paths); err != nil {
+			return err
+		}
 	}
 	_, err = p.client.AdmissionregistrationV1().
 		ValidatingWebhookConfigurations().Update(ctx, webhookConfig, metav1.UpdateOptions{})
@@ -95,7 +138,7 @@ func (p *Patcher) UpdateValidationCaBundle(ctx context.Context, webhookName, sec
 	return nil
 }
 
-func (p *Patcher) UpdateMutationCaBundle(ctx context.Context, webhookName, secretName, ns string) error {
+func (p *Patcher) UpdateMutatingWebhooks(ctx context.Context, webhookName, secretName, ns string, paths Paths) error {
 	webhookConfig, err := p.client.AdmissionregistrationV1().
 		MutatingWebhookConfigurations().Get(ctx, webhookName, metav1.GetOptions{})
 
@@ -109,7 +152,11 @@ func (p *Patcher) UpdateMutationCaBundle(ctx context.Context, webhookName, secre
 
 	caBundle := p.getCaFromSecret(ctx, secretName, ns)
 	for i := range webhookConfig.Webhooks {
-		webhookConfig.Webhooks[i].ClientConfig.CABundle = caBundle
+		webhook := &webhookConfig.Webhooks[i]
+		webhook.ClientConfig.CABundle = caBundle
+		if err = setPath(webhook.Name, &webhook.ClientConfig, webhook.Rules, Mutate, paths); err != nil {
+			return err
+		}
 	}
 	_, err = p.client.AdmissionregistrationV1().
 		MutatingWebhookConfigurations().Update(ctx, webhookConfig, metav1.UpdateOptions{})
@@ -118,6 +165,30 @@ func (p *Patcher) UpdateMutationCaBundle(ctx context.Context, webhookName, secre
 		return err
 	}
 
+	return nil
+}
+
+func setPath(
+	name string,
+	config *admissionregistrationv1.WebhookClientConfig,
+	rules []admissionregistrationv1.RuleWithOperations,
+	operation Operation,
+	paths Paths,
+) error {
+	if config.Service == nil || len(rules) == 0 ||
+		len(rules[0].APIGroups) == 0 || len(rules[0].APIVersions) == 0 || len(rules[0].Resources) == 0 {
+		return fmt.Errorf("webhook [%s] has no service or no resource rule to derive its path from", name)
+	}
+	rule := rules[0]
+	path, err := paths.For(operation, schema.GroupVersionResource{
+		Group:    rule.APIGroups[0],
+		Version:  rule.APIVersions[0],
+		Resource: rule.Resources[0],
+	})
+	if err != nil {
+		return fmt.Errorf("webhook [%s]: %w", name, err)
+	}
+	config.Service.Path = &path
 	return nil
 }
 
