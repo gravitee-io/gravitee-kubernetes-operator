@@ -42,7 +42,6 @@ webhooks:
       service:
         namespace: {{ .Release.Namespace }}
         name: {{ .Values.manager.webhook.service.name }}
-        path: /validate-gravitee-io-v1alpha1-apidefinition
         port: {{ .Values.manager.webhook.service.port }}
     rules:
       - operations:
@@ -78,7 +77,6 @@ webhooks:
       service:
         namespace: {{ .Release.Namespace }}
         name: {{ .Values.manager.webhook.service.name }}
-        path: /validate-gravitee-io-v1alpha1-apiv4definition
         port: {{ .Values.manager.webhook.service.port }}
     rules:
       - operations:
@@ -114,7 +112,6 @@ webhooks:
       service:
         namespace: {{ .Release.Namespace }}
         name: {{ .Values.manager.webhook.service.name }}
-        path: /validate-gravitee-io-v1alpha1-application
         port: {{ .Values.manager.webhook.service.port }}
     rules:
       - operations:
@@ -150,7 +147,6 @@ webhooks:
       service:
         namespace: {{ .Release.Namespace }}
         name: {{ .Values.manager.webhook.service.name }}
-        path: /validate-gravitee-io-v1alpha1-apiresource
         port: {{ .Values.manager.webhook.service.port }}
     rules:
       - operations:
@@ -186,7 +182,6 @@ webhooks:
       service:
         namespace: {{ .Release.Namespace }}
         name: {{ .Values.manager.webhook.service.name }}
-        path: /validate-gravitee-io-v1alpha1-managementcontext
         port: {{ .Values.manager.webhook.service.port }}
     rules:
       - operations:
@@ -222,7 +217,6 @@ webhooks:
       service:
         namespace: {{ .Release.Namespace }}
         name: {{ .Values.manager.webhook.service.name }}
-        path: /validate-gravitee-io-v1alpha1-subscription
         port: {{ .Values.manager.webhook.service.port }}
     rules:
       - operations:
@@ -258,7 +252,6 @@ webhooks:
       service:
         namespace: {{ .Release.Namespace }}
         name: {{ .Values.manager.webhook.service.name }}
-        path: /validate-gravitee-io-v1alpha1-group
         port: {{ .Values.manager.webhook.service.port }}
     rules:
       - operations:
@@ -294,7 +287,6 @@ webhooks:
       service:
         namespace: {{ .Release.Namespace }}
         name: {{ .Values.manager.webhook.service.name }}
-        path: /validate-gravitee-io-v1alpha1-dictionary
         port: {{ .Values.manager.webhook.service.port }}
     rules:
       - operations:
@@ -330,7 +322,6 @@ webhooks:
       service:
         namespace: {{ .Release.Namespace }}
         name: {{ .Values.manager.webhook.service.name }}
-        path: /validate-gravitee-io-v1alpha1-portal
         port: {{ .Values.manager.webhook.service.port }}
     rules:
       - operations:
@@ -366,7 +357,6 @@ webhooks:
       service:
         namespace: {{ .Release.Namespace }}
         name: {{ .Values.manager.webhook.service.name }}
-        path: /validate-gravitee-io-v1alpha1-portallisting
         port: {{ .Values.manager.webhook.service.port }}
     rules:
       - operations:
@@ -402,7 +392,6 @@ webhooks:
       service:
         namespace: {{ .Release.Namespace }}
         name: {{ .Values.manager.webhook.service.name }}
-        path: /validate-gravitee-io-v1alpha1-documentation
         port: {{ .Values.manager.webhook.service.port }}
     rules:
       - operations:
@@ -438,7 +427,6 @@ webhooks:
       service:
         namespace: {{ .Release.Namespace }}
         name: {{ .Values.manager.webhook.service.name }}
-        path: /validate-gravitee-io-v1alpha1-sharedpolicygroup
         port: {{ .Values.manager.webhook.service.port }}
     rules:
       - operations:

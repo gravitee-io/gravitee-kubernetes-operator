@@ -47,6 +47,8 @@ const (
 	WebhookCertSecret                    = "WEBHOOK_CERT_SECRET_NAME"
 	WebhookValidatingConfigurationName   = "WEBHOOK_VALIDATING_CONFIGURATION_NAME"
 	WebhookMutatingConfigurationName     = "WEBHOOK_MUTATING_CONFIGURATION_NAME"
+	WebhookClientCAFile                  = "WEBHOOK_CLIENT_CA_FILE"
+	WebhookClientCommonNames             = "WEBHOOK_CLIENT_COMMON_NAMES"
 	HttpCLientInsecureSkipCertVerify     = "HTTP_CLIENT_INSECURE_SKIP_CERT_VERIFY"
 	HttpClientTimeoutSeconds             = "HTTP_CLIENT_TIMEOUT_SECONDS"
 	HttpClientProxyEnabled               = "HTTP_CLIENT_PROXY_ENABLED"
@@ -106,6 +108,8 @@ var Config = struct {
 	WebhookCertSecret                    string
 	WebhookValidatingConfigurationName   string
 	WebhookMutatingConfigurationName     string
+	WebhookClientCAFile                  string
+	WebhookClientCommonNames             []string
 	Development                          bool
 	CMTemplate404Name                    string
 	CMTemplate404NS                      string
@@ -168,6 +172,8 @@ func init() {
 	Config.WebhookPort = parseInt(WebhookPort, defaultWebhookPort)
 	Config.WebhookValidatingConfigurationName = os.Getenv(WebhookValidatingConfigurationName)
 	Config.WebhookMutatingConfigurationName = os.Getenv(WebhookMutatingConfigurationName)
+	Config.WebhookClientCAFile = os.Getenv(WebhookClientCAFile)
+	Config.WebhookClientCommonNames = CommaSeparated(os.Getenv(WebhookClientCommonNames))
 	Config.CheckApiContextPathConflictInCluster = os.Getenv(CheckApiContextPathConflictInCluster) == TrueString
 	var ingressClass string
 	if ingressClass = core.IngressClassAnnotationValue; os.Getenv(IngressClasses) != "" {
@@ -201,4 +207,16 @@ func parseInt(key string, defaultValue int) int {
 		return defaultValue
 	}
 	return value
+}
+
+// CommaSeparated splits value on commas, trims each entry and drops empty ones.
+// Entries may contain spaces, as certificate common names do.
+func CommaSeparated(value string) []string {
+	var entries []string
+	for _, entry := range strings.Split(value, ",") {
+		if entry = strings.TrimSpace(entry); entry != "" {
+			entries = append(entries, entry)
+		}
+	}
+	return entries
 }
