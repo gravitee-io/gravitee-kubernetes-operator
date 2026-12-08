@@ -97,16 +97,23 @@ var errNoContextRef = &apierrors.StatusError{ErrStatus: metav1.Status{
 }}
 
 // ResolveContextRef is the lifecycle ResolveRefs of a resource that requires a management context.
-// An unset or deleted context is NotFound, so deleting the resource releases its finalizer instead of
-// retrying a call APIM can no longer receive. A deleted context is worded as the webhooks reported it
-// before the lifecycle.
+// An unset or deleted context, or a deleted Secret the context takes its credentials from, is NotFound, so
+// deleting the resource releases its finalizer instead of retrying a call APIM can no longer receive. A
+// deleted context is worded as the webhooks reported it before the lifecycle.
 func ResolveContextRef[T core.ContextAwareObject](ctx context.Context, obj T, ns string) error {
 	if !obj.HasContext() {
 		return errNoContextRef
 	}
-	_, err := dynamic.ResolveContext(ctx, obj.ContextRef(), ns)
-	return errors.NotFoundRef(err, "resource [%s] references management context [%v] that doesn't exist in the cluster",
-		obj.GetName(), obj.ContextRef())
+	mctx, err := dynamic.ResolveContext(ctx, obj.ContextRef(), ns)
+	if err != nil {
+		return errors.NotFoundRef(err,
+			"resource [%s] references management context [%v] that doesn't exist in the cluster",
+			obj.GetName(), obj.ContextRef())
+	}
+	// The client factory reads the same Secret: resolved here, its NotFound reaches the lifecycle as a
+	// reference deleted first, as it did when the controller built the client itself.
+	_, err = dynamic.InjectSecretIfAny(ctx, mctx)
+	return err
 }
 
 // newSDKClient builds the SDK client of a context already completed and whose secrets are injected.
