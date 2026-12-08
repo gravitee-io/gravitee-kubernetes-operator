@@ -80,3 +80,8 @@ tests:
       - equal:
           path: webhooks[*].timeoutSeconds
           value: 30
+
+  - it: Should leave webhook paths to the operator
+    asserts:
+      - notExists:
+          path: webhooks[*].clientConfig.service.path
