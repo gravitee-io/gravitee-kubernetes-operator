@@ -43,6 +43,25 @@ var cloudObjects = map[string]string{
 		"cloud-ctx-two-envs", "cloud-token-two-envs"),
 }
 
+// contextRefObjects are what the cluster stub serves for the context reference specs: a context whose
+// credentials Secret exists, and one whose Secret was deleted.
+var contextRefObjects = map[string]string{
+	"/api/v1/namespaces/gravitee/secrets/apim-token": `{"apiVersion":"v1","kind":"Secret",` +
+		`"metadata":{"name":"apim-token","namespace":"gravitee"},` +
+		`"data":{"bearerToken":"` + base64.StdEncoding.EncodeToString([]byte("token")) + `"}}`,
+	"/apis/gravitee.io/v1alpha1/namespaces/gravitee/managementcontexts/token-ctx": secretRefContextBody(
+		"token-ctx", "apim-token"),
+	"/apis/gravitee.io/v1alpha1/namespaces/gravitee/managementcontexts/deleted-token-ctx": secretRefContextBody(
+		"deleted-token-ctx", "deleted-token"),
+}
+
+func secretRefContextBody(name, secret string) string {
+	return `{"apiVersion":"gravitee.io/v1alpha1","kind":"ManagementContext",` +
+		`"metadata":{"name":"` + name + `","namespace":"gravitee"},` +
+		`"spec":{"baseUrl":"http://apim.example.com","organizationId":"DEFAULT","environmentId":"DEFAULT",` +
+		`"auth":{"secretRef":{"name":"` + secret + `"}}}}`
+}
+
 // forbiddenSecretPath is a Secret the cluster stub refuses to read (403), as RBAC would.
 const forbiddenSecretPath = "/api/v1/namespaces/gravitee/secrets/forbidden-token"
 

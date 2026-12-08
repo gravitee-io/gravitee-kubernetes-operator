@@ -340,6 +340,35 @@ var _ = Describe("Catalog MCP server", func() {
 	})
 
 	Describe("context reference", func() {
+		withContext := func(name string) *v1alpha1.CatalogMcpServer {
+			srv := newCatalogMcpServer(nil)
+			srv.Spec.Context = &refs.NamespacedName{Name: name}
+			return srv
+		}
+
+		It("resolves a context and the Secret it takes its credentials from", func() {
+			srv := withContext("token-ctx")
+
+			Expect(apim.ResolveContextRef(context.Background(), srv, srv.Namespace)).To(Succeed())
+		})
+
+		It("reports a deleted context as not found, so a delete releases the finalizer", func() {
+			srv := withContext("deleted-ctx")
+
+			err := apim.ResolveContextRef(context.Background(), srv, srv.Namespace)
+
+			Expect(apierrors.IsNotFound(err)).To(BeTrue())
+			Expect(err).To(MatchError(ContainSubstring("references management context")))
+		})
+
+		It("reports a deleted context Secret as not found, so a delete releases the finalizer", func() {
+			srv := withContext("deleted-token-ctx")
+
+			err := apim.ResolveContextRef(context.Background(), srv, srv.Namespace)
+
+			Expect(apierrors.IsNotFound(err)).To(BeTrue())
+		})
+
 		It("reports an unset context as not found, so a delete releases the finalizer", func() {
 			srv := newCatalogMcpServer(nil)
 			srv.Spec.Context = nil
