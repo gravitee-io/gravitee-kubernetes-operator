@@ -157,3 +157,40 @@ tests:
       - equal:
           path: data.HTTP_CLIENT_PROXY_USE_SYSTEM_PROXY
           value: "true"
+
+  - it: Should not require a webhook client certificate by default
+    asserts:
+      - notExists:
+          path: data.WEBHOOK_CLIENT_CA_FILE
+      - notExists:
+          path: data.WEBHOOK_CLIENT_COMMON_NAMES
+
+  - it: Should require a webhook client certificate signed by the configured CA
+    set:
+      manager:
+        webhook:
+          clientAuth:
+            caSecret: webhook-client-ca
+            commonNames:
+              - kube-apiserver
+              - kube-apiserver-2
+    asserts:
+      - equal:
+          path: data.WEBHOOK_CLIENT_CA_FILE
+          value: /etc/gko/webhook-client-ca/ca.crt
+      - equal:
+          path: data.WEBHOOK_CLIENT_COMMON_NAMES
+          value: kube-apiserver,kube-apiserver-2
+
+  - it: Should accept any common name when only the client CA is set
+    set:
+      manager:
+        webhook:
+          clientAuth:
+            caSecret: webhook-client-ca
+    asserts:
+      - equal:
+          path: data.WEBHOOK_CLIENT_CA_FILE
+          value: /etc/gko/webhook-client-ca/ca.crt
+      - notExists:
+          path: data.WEBHOOK_CLIENT_COMMON_NAMES

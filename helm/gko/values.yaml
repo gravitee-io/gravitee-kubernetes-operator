@@ -194,6 +194,11 @@ manager:
       secret:
         ## @param manager.webhook.cert.secret.name The name of the secret storing the webhook server certificate.
         name: gko-webhook-cert
+    clientAuth:
+      ## @param manager.webhook.clientAuth.caSecret Name of a Secret holding, under the `ca.crt` key, the CA that signs the client certificate the Kubernetes API server presents to the webhook server. The API server presents a certificate only when its admission control configuration names one for the webhook Service. If set, the webhook server refuses any caller without a certificate signed by this CA. The CA is read at startup.
+      caSecret: ""
+      ## @param manager.webhook.clientAuth.commonNames Common names accepted in the client certificate. If empty, any certificate signed by the CA is accepted.
+      commonNames: []
     admission:
       ## @param manager.webhook.admission.checkApiContextPathConflictInCluster If true, the admission controller will check in the whole cluster if an API exists with the same context path and reject the request if it does. If false, the admission controller will only check in the namespace of the API being validated.
       checkApiContextPathConflictInCluster: false
