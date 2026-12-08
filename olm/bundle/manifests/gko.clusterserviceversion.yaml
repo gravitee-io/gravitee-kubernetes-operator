@@ -15,12 +15,12 @@
 apiVersion: operators.coreos.com/v1alpha1
 kind: ClusterServiceVersion
 metadata:
-  name: gko.v4.12.35
+  name: gko.v4.12.36
   namespace: placeholder
   annotations:
     capabilities: Full Lifecycle
     categories: Integration & Delivery, Networking
-    containerImage: docker.io/graviteeio/kubernetes-operator:4.12.35
+    containerImage: docker.io/graviteeio/kubernetes-operator:4.12.36
     repository: https://github.com/gravitee-io/gravitee-kubernetes-operator
     support: Gravitee.io
     description: Manage Gravitee.io API Management resources natively in Kubernetes
@@ -433,7 +433,7 @@ spec:
 
     - A running Gravitee API Management instance (for synced resources)
   maturity: alpha
-  version: 4.12.35
+  version: 4.12.36
   minKubeVersion: 1.18.0
   keywords:
     - api
@@ -483,7 +483,7 @@ spec:
             template:
               metadata:
                 annotations:
-                  checksum/config: 7e8fc37332347a2931d17f2ed5c37c8b487f32ec0fd9e9e5118e11b76edb7a6f
+                  checksum/config: 94d56295e6e56cfb3c3e3e2bd42a57146b8b3017b9746b0ec53218ed383689f8
                 labels:
                   control-plane: controller-manager
               spec:
@@ -493,7 +493,7 @@ spec:
                   - args: []
                     command:
                       - /manager
-                    image: docker.io/graviteeio/kubernetes-operator:4.12.35
+                    image: docker.io/graviteeio/kubernetes-operator:4.12.36
                     imagePullPolicy: IfNotPresent
                     livenessProbe:
                       httpGet:
@@ -1613,7 +1613,6 @@ spec:
       containerPort: 443
       targetPort: 9443
       generateName: v1alpha1.gravitee.io.apidefinition.validate
-      webhookPath: /validate-gravitee-io-v1alpha1-apidefinition
       admissionReviewVersions:
         - v1
       failurePolicy: Fail
@@ -1635,7 +1634,6 @@ spec:
       containerPort: 443
       targetPort: 9443
       generateName: v1alpha1.gravitee.io.apiv4definition.validate
-      webhookPath: /validate-gravitee-io-v1alpha1-apiv4definition
       admissionReviewVersions:
         - v1
       failurePolicy: Fail
@@ -1657,7 +1655,6 @@ spec:
       containerPort: 443
       targetPort: 9443
       generateName: v1alpha1.gravitee.io.application.validate
-      webhookPath: /validate-gravitee-io-v1alpha1-application
       admissionReviewVersions:
         - v1
       failurePolicy: Fail
@@ -1679,7 +1676,6 @@ spec:
       containerPort: 443
       targetPort: 9443
       generateName: v1alpha1.gravitee.io.apiresource.validate
-      webhookPath: /validate-gravitee-io-v1alpha1-apiresource
       admissionReviewVersions:
         - v1
       failurePolicy: Fail
@@ -1701,7 +1697,6 @@ spec:
       containerPort: 443
       targetPort: 9443
       generateName: v1alpha1.gravitee.io.managementcontext.validate
-      webhookPath: /validate-gravitee-io-v1alpha1-managementcontext
       admissionReviewVersions:
         - v1
       failurePolicy: Fail
@@ -1723,7 +1718,6 @@ spec:
       containerPort: 443
       targetPort: 9443
       generateName: v1alpha1.gravitee.io.subscription.validate
-      webhookPath: /validate-gravitee-io-v1alpha1-subscription
       admissionReviewVersions:
         - v1
       failurePolicy: Fail
@@ -1745,7 +1739,6 @@ spec:
       containerPort: 443
       targetPort: 9443
       generateName: v1alpha1.gravitee.io.group.validate
-      webhookPath: /validate-gravitee-io-v1alpha1-group
       admissionReviewVersions:
         - v1
       failurePolicy: Fail
@@ -1767,7 +1760,6 @@ spec:
       containerPort: 443
       targetPort: 9443
       generateName: v1alpha1.gravitee.io.dictionary.validate
-      webhookPath: /validate-gravitee-io-v1alpha1-dictionary
       admissionReviewVersions:
         - v1
       failurePolicy: Fail
@@ -1789,7 +1781,6 @@ spec:
       containerPort: 443
       targetPort: 9443
       generateName: v1alpha1.gravitee.io.portal.validate
-      webhookPath: /validate-gravitee-io-v1alpha1-portal
       admissionReviewVersions:
         - v1
       failurePolicy: Fail
@@ -1811,7 +1802,6 @@ spec:
       containerPort: 443
       targetPort: 9443
       generateName: v1alpha1.gravitee.io.portallisting.validate
-      webhookPath: /validate-gravitee-io-v1alpha1-portallisting
       admissionReviewVersions:
         - v1
       failurePolicy: Fail
@@ -1833,7 +1823,6 @@ spec:
       containerPort: 443
       targetPort: 9443
       generateName: v1alpha1.gravitee.io.documentation.validate
-      webhookPath: /validate-gravitee-io-v1alpha1-documentation
       admissionReviewVersions:
         - v1
       failurePolicy: Fail
@@ -1855,7 +1844,6 @@ spec:
       containerPort: 443
       targetPort: 9443
       generateName: v1alpha1.gravitee.io.sharedpolicygroups.validate
-      webhookPath: /validate-gravitee-io-v1alpha1-sharedpolicygroup
       admissionReviewVersions:
         - v1
       failurePolicy: Fail
@@ -1877,7 +1865,6 @@ spec:
       containerPort: 443
       targetPort: 9443
       generateName: v1alpha1.gravitee.io.managementcontext.mutate
-      webhookPath: /mutate-gravitee-io-v1alpha1-managementcontext
       admissionReviewVersions:
         - v1
       failurePolicy: Fail
@@ -1898,7 +1885,6 @@ spec:
       containerPort: 443
       targetPort: 9443
       generateName: v1alpha1.gravitee.io.subscription.mutate
-      webhookPath: /mutate-gravitee-io-v1alpha1-subscription
       admissionReviewVersions:
         - v1
       failurePolicy: Fail
@@ -1919,7 +1905,6 @@ spec:
       containerPort: 443
       targetPort: 9443
       generateName: v1alpha1.gravitee.io.group.mutate
-      webhookPath: /mutate-gravitee-io-v1alpha1-group
       admissionReviewVersions:
         - v1
       failurePolicy: Fail
@@ -1940,7 +1925,6 @@ spec:
       containerPort: 443
       targetPort: 9443
       generateName: v1alpha1.gravitee.io.dictionary.mutate
-      webhookPath: /mutate-gravitee-io-v1alpha1-dictionary
       admissionReviewVersions:
         - v1
       failurePolicy: Fail
@@ -1961,7 +1945,6 @@ spec:
       containerPort: 443
       targetPort: 9443
       generateName: v1alpha1.gravitee.io.portal.mutate
-      webhookPath: /mutate-gravitee-io-v1alpha1-portal
       admissionReviewVersions:
         - v1
       failurePolicy: Fail
@@ -1982,7 +1965,6 @@ spec:
       containerPort: 443
       targetPort: 9443
       generateName: v1alpha1.gravitee.io.portallisting.mutate
-      webhookPath: /mutate-gravitee-io-v1alpha1-portallisting
       admissionReviewVersions:
         - v1
       failurePolicy: Fail
@@ -2003,7 +1985,6 @@ spec:
       containerPort: 443
       targetPort: 9443
       generateName: v1alpha1.gravitee.io.documentation.mutate
-      webhookPath: /mutate-gravitee-io-v1alpha1-documentation
       admissionReviewVersions:
         - v1
       failurePolicy: Fail
