@@ -16,6 +16,9 @@ package dynamic
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
 	"testing"
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/refs"
@@ -23,12 +26,43 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s/dynamic"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"k8s.io/client-go/tools/clientcmd"
+	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
 )
 
 func TestDynamic(t *testing.T) {
 	RegisterFailHandler(Fail)
 	RunSpecs(t, "package dynamic")
 }
+
+const secretJSON = `{
+  "apiVersion": "v1",
+  "kind": "Secret",
+  "metadata": {"name": "creds", "namespace": "default"},
+  "data": {"token": "czNjcmV0"}
+}`
+
+var _ = BeforeSuite(func() {
+	apiServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/namespaces/default/secrets/creds" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(secretJSON))
+	}))
+	DeferCleanup(apiServer.Close)
+
+	// The dynamic client is built once from the default kubeconfig loading rules.
+	kubeconfig := filepath.Join(GinkgoT().TempDir(), "kubeconfig")
+	Expect(clientcmd.WriteToFile(clientcmdapi.Config{
+		Clusters:       map[string]*clientcmdapi.Cluster{"test": {Server: apiServer.URL}},
+		AuthInfos:      map[string]*clientcmdapi.AuthInfo{"test": {}},
+		Contexts:       map[string]*clientcmdapi.Context{"test": {Cluster: "test", AuthInfo: "test"}},
+		CurrentContext: "test",
+	}, kubeconfig)).To(Succeed())
+	GinkgoT().Setenv("KUBECONFIG", kubeconfig)
+})
 
 // References are not always required, e.g. contextRef is optional on API definitions.
 // An unset reference reaches the resolvers as an interface wrapping a nil pointer, which

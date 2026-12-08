@@ -47,6 +47,7 @@ var _ = Describe("Webhook", labels.WithContext, func() {
 		}
 
 		Expect(cli.Create(context.Background(), secret)).To(Succeed())
+		DeferCleanup(cli.Delete, context.Background(), secret)
 
 		By("creating the secret and updating the webhook secret")
 		webhookPatcher := wk.NewWebhookPatcher()
@@ -86,37 +87,40 @@ var _ = Describe("Webhook", labels.WithContext, func() {
 		wvc := newWebhookValidationAdmissionConfiguration()
 		wmc := newWebhookMutationAdmissionConfiguration()
 		Expect(cli.Create(context.Background(), wvc)).To(Succeed())
+		DeferCleanup(cli.Delete, context.Background(), wvc)
 		Expect(cli.Create(context.Background(), wmc)).To(Succeed())
-		Expect(webhookPatcher.UpdateValidationCaBundle(context.Background(), wvc.Name, secret.Name, secret.Namespace)).
+		DeferCleanup(cli.Delete, context.Background(), wmc)
+		token, err := webhookPatcher.PathToken(context.Background(), secret.Name, secret.Namespace)
+		Expect(err).ToNot(HaveOccurred())
+		paths := wk.NewPaths(manager.Client().Scheme(), token)
+		Expect(webhookPatcher.UpdateValidatingWebhooks(context.Background(), wvc.Name, secret.Name, secret.Namespace, paths)).
 			To(Succeed())
-		Expect(webhookPatcher.UpdateMutationCaBundle(context.Background(), wmc.Name, secret.Name, secret.Namespace)).
+		Expect(webhookPatcher.UpdateMutatingWebhooks(context.Background(), wmc.Name, secret.Name, secret.Namespace, paths)).
 			To(Succeed())
 
 		Eventually(func() error {
-			if err := cli.Get(context.Background(), types.NamespacedName{
-				Namespace: wvc.Namespace,
-				Name:      wvc.Name,
-			}, wvc); err != nil {
+			if err := cli.Get(context.Background(), types.NamespacedName{Name: wvc.Name}, wvc); err != nil {
 				return err
 			}
-
 			if wvc.Webhooks[0].ClientConfig.CABundle == nil {
 				return fmt.Errorf("validation webhook caBundle is nil")
 			}
-
-			if err := cli.Get(context.Background(), types.NamespacedName{
-				Namespace: wmc.Namespace,
-				Name:      wmc.Name,
-			}, wvc); err != nil {
-				return err
+			if path := *wvc.Webhooks[0].ClientConfig.Service.Path; path != "/"+token+"/validate-gravitee-io-v1alpha1-apidefinition" {
+				return fmt.Errorf("unexpected validation webhook path [%s]", path)
 			}
 
+			if err := cli.Get(context.Background(), types.NamespacedName{Name: wmc.Name}, wmc); err != nil {
+				return err
+			}
 			if wmc.Webhooks[0].ClientConfig.CABundle == nil {
 				return fmt.Errorf("mutation webhook caBundle is nil")
 			}
+			if path := *wmc.Webhooks[0].ClientConfig.Service.Path; path != "/"+token+"/mutate-gravitee-io-v1alpha1-apidefinition" {
+				return fmt.Errorf("unexpected mutation webhook path [%s]", path)
+			}
 
 			return nil
-		})
+		}, timeout, interval).Should(Succeed())
 	})
 
 })
@@ -140,6 +144,7 @@ func newWebhookValidationAdmissionConfiguration() *v1.ValidatingWebhookConfigura
 				Name:                    webhookServerName(),
 				ClientConfig:            clientConfig(path, port),
 				Rules:                   rules(scope),
+				ObjectSelector:          matchesNoObject(),
 				FailurePolicy:           &failurePolicy,
 				MatchPolicy:             &matchPolicy,
 				SideEffects:             &sideEffects,
@@ -168,6 +173,7 @@ func newWebhookMutationAdmissionConfiguration() *v1.MutatingWebhookConfiguration
 				Name:                    webhookServerName(),
 				ClientConfig:            clientConfig(path, port),
 				Rules:                   rules(scope),
+				ObjectSelector:          matchesNoObject(),
 				FailurePolicy:           &failurePolicy,
 				MatchPolicy:             &matchPolicy,
 				SideEffects:             &sideEffects,
@@ -178,6 +184,11 @@ func newWebhookMutationAdmissionConfiguration() *v1.MutatingWebhookConfiguration
 	}
 }
 
+// The configurations stay on the test cluster if the test aborts: they must never select an object.
+func matchesNoObject() *metav1.LabelSelector {
+	return &metav1.LabelSelector{MatchLabels: map[string]string{"gravitee.io/webhook-patch-test": "never-set"}}
+}
+
 func rules(scope v1.ScopeType) []v1.RuleWithOperations {
 	return []v1.RuleWithOperations{{
 		Operations: []v1.OperationType{
@@ -185,8 +196,8 @@ func rules(scope v1.ScopeType) []v1.RuleWithOperations {
 		},
 		Rule: v1.Rule{
 			APIGroups:   []string{"gravitee.io"},
-			APIVersions: []string{"v10"},
-			Resources:   []string{"someapidefinitions"},
+			APIVersions: []string{"v1alpha1"},
+			Resources:   []string{"apidefinitions"},
 			Scope:       &scope,
 		},
 	}}
