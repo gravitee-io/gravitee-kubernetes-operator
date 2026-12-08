@@ -15,12 +15,12 @@
 apiVersion: operators.coreos.com/v1alpha1
 kind: ClusterServiceVersion
 metadata:
-  name: gko.v4.12.36
+  name: gko.v4.12.37
   namespace: placeholder
   annotations:
     capabilities: Full Lifecycle
     categories: Integration & Delivery, Networking
-    containerImage: docker.io/graviteeio/kubernetes-operator:4.12.36
+    containerImage: docker.io/graviteeio/kubernetes-operator:4.12.37
     repository: https://github.com/gravitee-io/gravitee-kubernetes-operator
     support: Gravitee.io
     description: Manage Gravitee.io API Management resources natively in Kubernetes
@@ -433,7 +433,7 @@ spec:
 
     - A running Gravitee API Management instance (for synced resources)
   maturity: alpha
-  version: 4.12.36
+  version: 4.12.37
   minKubeVersion: 1.18.0
   keywords:
     - api
@@ -483,7 +483,7 @@ spec:
             template:
               metadata:
                 annotations:
-                  checksum/config: 94d56295e6e56cfb3c3e3e2bd42a57146b8b3017b9746b0ec53218ed383689f8
+                  checksum/config: 1db3efb1d1d4f8b859e78e1e99559de10732ffb7a878e87d708dc20ee7901465
                 labels:
                   control-plane: controller-manager
               spec:
@@ -493,7 +493,7 @@ spec:
                   - args: []
                     command:
                       - /manager
-                    image: docker.io/graviteeio/kubernetes-operator:4.12.36
+                    image: docker.io/graviteeio/kubernetes-operator:4.12.37
                     imagePullPolicy: IfNotPresent
                     livenessProbe:
                       httpGet:
