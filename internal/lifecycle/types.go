@@ -100,6 +100,10 @@ type DeferDriftFunc[T core.ContextAwareObject] func(ctx context.Context, oldObj,
 // Return the client error as-is, including 404.
 type GetRemoteFunc[C any, D store.Identifiable] func(ctx context.Context, client C, dto D) (D, error)
 
+// StoredRemoteFunc returns the remote as of the operator's last write, from the answer the status of old keeps,
+// mapped as GetRemote maps a fetched one for dto. False when the status keeps none to compare with.
+type StoredRemoteFunc[T core.ContextAwareObject, D store.Identifiable] func(old T, dto D) (D, bool, error)
+
 // OwnerFunc returns the object that owns obj (a parent CR), or nil when it has none.
 // An error leaves the owner reference unset for this reconcile; it does not fail it.
 type OwnerFunc[T core.ContextAwareObject] func(ctx context.Context, obj T) (client.Object, bool, error)
@@ -200,6 +204,12 @@ type AdmissionLifecycle[T core.ContextAwareObject, D store.Identifiable, C core.
 	// GetRemote runs on update after PostCheck, for drift, once the resource has an ID. Required.
 	GetRemote GetRemoteFunc[C, D]
 
+	// StoredRemote is set for a resource whose status keeps APIM's answer (ResourceLifecycle.StoredAnswer). Drift
+	// compares that answer with the remote instead of the previous version of the resource, so values APIM rewrote
+	// at the last write are not taken for changes made in APIM. With drift detection on, a secret template is
+	// refused: that answer would hold the secret's value. Nil skips both.
+	StoredRemote StoredRemoteFunc[T, D]
+
 	// DriftDTO normalises the old, new and remote DTOs before drift compares them, for rules that apply to the
 	// comparison only. Nil compares the DTOs as ToDTO and GetRemote return them.
 	DriftDTO DriftDTOFunc[D]
@@ -215,10 +225,6 @@ type AdmissionLifecycle[T core.ContextAwareObject, D store.Identifiable, C core.
 
 	// DeleteCheck runs on delete review after DeleteGuard. Severe rejects, warnings admit. Nil skips.
 	DeleteCheck AdmissionCheckFunc[T]
-
-	// ComparesStoredAnswer is set for a resource whose status keeps APIM's answer (ResourceLifecycle.StoredAnswer).
-	// With drift detection on, a secret template is refused: that answer would hold the secret's value.
-	ComparesStoredAnswer bool
 
 	// UnprefixedResolveErrors reports a ResolveRefs or ClientFactory error as it is, without the
 	// "could not resolve references: " or "could not resolve context: " prefix, for a resource whose admission

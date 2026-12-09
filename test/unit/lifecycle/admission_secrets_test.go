@@ -60,7 +60,7 @@ func groupWithSecret(drift string) *v1alpha1.Group {
 
 func storingAdmission() groupAdmission {
 	a := minimalAdmission(&testClient{})
-	a.ComparesStoredAnswer = true
+	a.StoredRemote = func(*v1alpha1.Group, testDTO) (testDTO, bool, error) { return testDTO{}, false, nil }
 	return a
 }
 

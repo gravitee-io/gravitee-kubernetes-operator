@@ -149,7 +149,7 @@ func (a AdmissionLifecycle[T, D, C]) templateAndRefs(
 }
 
 func (a AdmissionLifecycle[T, D, C]) refuseSecretWithDrift(obj T, resolvedSecrets []string, errs *errors.AdmissionErrors) {
-	if a.ComparesStoredAnswer && secretWithDrift(obj, resolvedSecrets) {
+	if a.StoredRemote != nil && secretWithDrift(obj, resolvedSecrets) {
 		errs.AddSevere(secretWithDriftMessage)
 	}
 }
@@ -291,10 +291,27 @@ func (a AdmissionLifecycle[T, D, C]) detectDrift(
 		return
 	}
 
+	if stored, ok := a.storedRemote(oldObj, newDTO, errs); ok {
+		oldDTO = stored
+	}
+
 	if a.DriftDTO != nil {
 		oldDTO, newDTO, remote = a.DriftDTO(oldDTO), a.DriftDTO(newDTO), a.DriftDTO(remote)
 	}
 	admissiondrift.CompareWithRemote(newCopy, oldDTO, newDTO, remote, secrets(), errs)
+}
+
+func (a AdmissionLifecycle[T, D, C]) storedRemote(oldObj T, dto D, errs *errors.AdmissionErrors) (D, bool) {
+	var zero D
+	if a.StoredRemote == nil {
+		return zero, false
+	}
+	stored, ok, err := a.StoredRemote(oldObj, dto)
+	if err != nil {
+		errs.AddWarningf("drift detection compares with the previous version of the resource: %s", err)
+		return zero, false
+	}
+	return stored, ok
 }
 
 func (a AdmissionLifecycle[T, D, C]) resolveRefs(ctx context.Context, obj T) error {
