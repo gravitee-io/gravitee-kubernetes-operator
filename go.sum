@@ -174,6 +174,8 @@ github.com/gravitee-io/gravitee-automation-sdk/am-sdk/v2 v2.6.2 h1:6LEKPpE9gBEJo
 github.com/gravitee-io/gravitee-automation-sdk/am-sdk/v2 v2.6.2/go.mod h1:f+txFKmpfH8BKdsRe43utPJchbUDLktR55ANHjVGdvA=
 github.com/gravitee-io/gravitee-automation-sdk/apim-sdk v0.4.1 h1:4PuEZ+HdPK0jJiOPyFNpj1HgqM5HUc30L4/VXIC0DA8=
 github.com/gravitee-io/gravitee-automation-sdk/apim-sdk v0.4.1/go.mod h1:SdswtYkicOzV3BjhFq4C+YMqa2gC88qIMgHLPN5ZY0M=
+github.com/gravitee-io/gravitee-automation-sdk/apim-sdk v0.4.2-0.20261209152356-ae2bce735a02 h1:oyAT9W1XKPoawwi4osD7suoVLIKP+j140G4fKuX+7t4=
+github.com/gravitee-io/gravitee-automation-sdk/apim-sdk v0.4.2-0.20261209152356-ae2bce735a02/go.mod h1:SdswtYkicOzV3BjhFq4C+YMqa2gC88qIMgHLPN5ZY0M=
 github.com/gravitee-io/gravitee-automation-sdk/common v1.4.1 h1:z9MvypFYe5eW+rOFR2/s7p0IHIJA6m2VmnznF2mpGSM=
 github.com/gravitee-io/gravitee-automation-sdk/common v1.4.1/go.mod h1:pCa79yKuchkLBnMYNOASQtuHUvnPlTW7ayLrBOETRII=
 github.com/grpc-ecosystem/grpc-gateway/v2 v2.29.0 h1:5VipnvEpbqr2gA2VbM+nYVbkIF28c5ZQfqCBQ5g2xfk=
