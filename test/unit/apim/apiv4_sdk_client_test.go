@@ -263,6 +263,7 @@ var _ = Describe("ApiV4Definition through the APIM SDK", func() {
 			Expect(ok).To(BeTrue())
 			Expect(answer).To(MatchJSON(apiV4State))
 			Expect(spec).To(Equal(resp.State.Spec()))
+			Expect(fake.lastRequest().Method).To(Equal(http.MethodPut), "no call to APIM after the PUT")
 		},
 		Entry("through the SDK", apiV4ForSDK),
 		Entry("through UpsertV4Legacy", legacy),
