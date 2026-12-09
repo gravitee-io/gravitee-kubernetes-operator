@@ -43,11 +43,20 @@ type ApiV4DefinitionSpec struct {
 // ApiV4DefinitionStatus defines the observed state of API Definition.
 type ApiV4DefinitionStatus struct {
 	base.Status `json:",inline"`
+	// The spec APIM answered at the operator's last write, as gzip then base64 of its JSON.
+	// Drift detection compares the resource only on the paths APIM changed since.
+	// Left empty when the payload is too large: only its hash is kept.
+	// +kubebuilder:validation:Optional
+	LastRemotePayload string `json:"lastRemotePayload,omitempty"`
+	// The hash of the spec APIM answered at the operator's last write, as <version>:sha256:<hex>.
+	// +kubebuilder:validation:Optional
+	LastRemotePayloadHash string `json:"lastRemotePayloadHash,omitempty"`
 }
 
 var _ core.ApiDefinitionObject = &ApiV4Definition{}
 var _ core.SubscribableStatus = &ApiV4DefinitionStatus{}
 var _ core.ConditionAware = &ApiV4Definition{}
+var _ core.RemotePayloadAware = &ApiV4Definition{}
 var _ core.Spec = &ApiDefinitionV2Spec{}
 
 // ApiV4Definition is the Schema for the v4 apidefinitions API.
@@ -65,6 +74,15 @@ type ApiV4Definition struct {
 
 	Spec   ApiV4DefinitionSpec   `json:"spec,omitempty"`
 	Status ApiV4DefinitionStatus `json:"status,omitempty"`
+}
+
+func (api *ApiV4Definition) GetRemotePayload() (payload, hash string) {
+	return api.Status.LastRemotePayload, api.Status.LastRemotePayloadHash
+}
+
+func (api *ApiV4Definition) SetRemotePayload(payload, hash string) {
+	api.Status.LastRemotePayload = payload
+	api.Status.LastRemotePayloadHash = hash
 }
 
 func (api *ApiV4Definition) GetType() string {
