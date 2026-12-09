@@ -28,7 +28,9 @@ import (
 func (a AdmissionLifecycle[T, D, C]) ValidateCreate(ctx context.Context, obj T) *errors.AdmissionErrors {
 	errs := errors.NewAdmissionErrors()
 
+	ctx, resolvedSecrets := template.WithSecretRecorder(ctx)
 	a.templateAndRefs(ctx, obj, errs)
+	a.refuseSecretWithDrift(obj, resolvedSecrets(), errs)
 	if errs.IsSevere() {
 		return errs
 	}
@@ -67,6 +69,7 @@ func (a AdmissionLifecycle[T, D, C]) ValidateUpdate(
 	// Decided before the templates are compiled into newObj.
 	payloadChanged := a.payloadChanged(oldObj, newObj)
 
+	ctx, resolvedSecrets := template.WithSecretRecorder(ctx)
 	errs.Add(admission.CompileAndValidateTemplate(ctx, newObj))
 	if errs.IsSevere() {
 		return errs
@@ -82,6 +85,7 @@ func (a AdmissionLifecycle[T, D, C]) ValidateUpdate(
 	}
 
 	a.checkRefs(ctx, newObj, errs)
+	a.refuseSecretWithDrift(newObj, resolvedSecrets(), errs)
 	if errs.IsSevere() {
 		return errs
 	}
@@ -142,6 +146,12 @@ func (a AdmissionLifecycle[T, D, C]) templateAndRefs(
 		return
 	}
 	a.checkRefs(ctx, obj, errs)
+}
+
+func (a AdmissionLifecycle[T, D, C]) refuseSecretWithDrift(obj T, resolvedSecrets []string, errs *errors.AdmissionErrors) {
+	if a.ComparesStoredAnswer && secretWithDrift(obj, resolvedSecrets) {
+		errs.AddSevere(secretWithDriftMessage)
+	}
 }
 
 func (a AdmissionLifecycle[T, D, C]) checkRefs(ctx context.Context, obj T, errs *errors.AdmissionErrors) {

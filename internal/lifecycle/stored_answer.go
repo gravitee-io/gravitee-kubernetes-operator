@@ -15,9 +15,21 @@
 package lifecycle
 
 import (
+	"k8s.io/apimachinery/pkg/runtime"
+
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift/remote"
 )
+
+const secretWithDriftMessage = "secret templates are not allowed when drift detection is enabled: " +
+	"use an APIM secret reference {#secrets.get(...)}, or set gravitee.io/drift-detection: \"false\" on this resource"
+
+// secretWithDrift tells whether obj resolved a secret template while drift detection is on for it: drift detection
+// compares with the stored answer, which would hold the secret's value.
+func secretWithDrift(obj runtime.Object, resolvedSecrets []string) bool {
+	return len(resolvedSecrets) > 0 && drift.IsDriftEnabled(obj)
+}
 
 // storeAnswer keeps APIM's answer in the status, whether drift detection is on or off: turning it on later must
 // find the answer of the last write.
@@ -27,18 +39,14 @@ func (l ResourceLifecycle[T, D, C, R]) storeAnswer(dc T, resp R, resolvedSecret 
 		return nil
 	}
 	answer, spec, reachedRemote := l.StoredAnswer(resp)
-	if !reachedRemote {
+	// The answer of a resource that resolved a secret holds the secret's value.
+	if !reachedRemote || resolvedSecret {
 		aware.SetRemotePayload("", "")
 		return nil
 	}
 	hash, err := remote.Hash(spec)
 	if err != nil {
 		return err
-	}
-	// The answer of a resource that resolved a secret holds the secret's value.
-	if resolvedSecret {
-		aware.SetRemotePayload("", hash)
-		return nil
 	}
 	payload, err := remote.Encode(answer)
 	if err != nil {

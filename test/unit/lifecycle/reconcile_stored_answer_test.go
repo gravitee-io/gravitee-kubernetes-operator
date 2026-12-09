@@ -157,11 +157,11 @@ var _ = Describe("ResourceLifecycle.Reconcile stores APIM's answer", func() {
 		Expect(hash).To(Equal(mustHash(answer.Spec)))
 	})
 
-	It("keeps the hash only when the resource resolved a secret: APIM's answer would hold its value", func() {
+	It("stores nothing when the resource resolved a secret with drift detection off: APIM's answer would hold its value", func() {
 		templating := env.Config.EnableTemplating
 		env.Config.EnableTemplating = true
 		DeferCleanup(func() { env.Config.EnableTemplating = templating })
-		api := newAPIV4("api", nil)
+		api := newAPIV4("api", map[string]string{core.DriftDetectionAnnotation: env.FalseString})
 		api.Spec.Description = new("[[ secret `client/token` ]]")
 		api.SetRemotePayload("previous", "v1:sha256:previous")
 		cli := newAPIV4Cluster(api, &corev1.Secret{
@@ -169,13 +169,11 @@ var _ = Describe("ResourceLifecycle.Reconcile stores APIM's answer", func() {
 			Data:       map[string][]byte{"token": []byte("s3cr3t")},
 		})
 
-		answer := answerWith("s3cr3t")
-
-		stored := reconcileAPIV4(newAPIV4Lifecycle(answer), cli, "api")
+		stored := reconcileAPIV4(newAPIV4Lifecycle(answerWith("s3cr3t")), cli, "api")
 
 		payload, hash := stored.GetRemotePayload()
 		Expect(payload).To(BeEmpty())
-		Expect(hash).To(Equal(mustHash(answer.Spec)))
+		Expect(hash).To(BeEmpty())
 	})
 
 	It("stores nothing when the upsert reached no remote", func() {
@@ -189,6 +187,45 @@ var _ = Describe("ResourceLifecycle.Reconcile stores APIM's answer", func() {
 		Expect(payload).To(BeEmpty())
 		Expect(hash).To(BeEmpty())
 	})
+})
+
+var _ = Describe("ResourceLifecycle.Reconcile with a stored answer and drift detection on", func() {
+	DescribeTable("fails on a secret template, without writing to APIM",
+		func(annotations map[string]string, globalDrift bool) {
+			templating := env.Config.EnableTemplating
+			env.Config.EnableTemplating = true
+			drift := env.Config.DriftDetection.Enabled
+			env.Config.DriftDetection.Enabled = globalDrift
+			DeferCleanup(func() {
+				env.Config.EnableTemplating = templating
+				env.Config.DriftDetection.Enabled = drift
+			})
+			api := newAPIV4("api", annotations)
+			api.Spec.Description = new("[[ secret `client/token` ]]")
+			cli := newAPIV4Cluster(api, &corev1.Secret{
+				ObjectMeta: metav1.ObjectMeta{Name: "client", Namespace: testNs},
+				Data:       map[string][]byte{"token": []byte("s3cr3t")},
+			})
+			l := newAPIV4Lifecycle(answerWith("s3cr3t"))
+			upserts := 0
+			l.Upsert = func(context.Context, *testClient, testDTO) (answerResponse, error) {
+				upserts++
+				return answerWith("s3cr3t"), nil
+			}
+
+			stored := reconcileAPIV4(l, cli, "api")
+
+			Expect(upserts).To(BeZero())
+			accepted := stored.GetConditions()[k8s.ConditionAccepted]
+			Expect(accepted.Status).To(Equal(metav1.ConditionFalse))
+			Expect(accepted.Message).To(ContainSubstring("secret templates are not allowed when drift detection is enabled"))
+			payload, hash := stored.GetRemotePayload()
+			Expect(payload).To(BeEmpty())
+			Expect(hash).To(BeEmpty())
+		},
+		Entry("by annotation", map[string]string{core.DriftDetectionAnnotation: env.TrueString}, false),
+		Entry("in the global configuration", nil, true),
+	)
 })
 
 func mustHash(spec any) string {

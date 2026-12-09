@@ -52,6 +52,7 @@ func NewAdmissionCtrl() AdmissionCtrl {
 			DeleteCheck:    deleteCheck,
 			// The v4 admission messages are the ones the webhook reported before the lifecycle.
 			UnprefixedResolveErrors: true,
+			ComparesStoredAnswer:    true,
 		}),
 	}
 }
