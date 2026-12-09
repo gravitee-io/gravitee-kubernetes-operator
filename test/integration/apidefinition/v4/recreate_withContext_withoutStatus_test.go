@@ -68,7 +68,7 @@ var _ = Describe("Create", labels.WithContext, func() {
 		dto, err := apiv4.ToDTO(legacy)
 		Expect(err).ToNot(HaveOccurred())
 		Expect(dto.HridContainsUUID).To(BeTrue())
-		_, err = client.APIs.UpsertV4Legacy(dto.ApiV4, false, false)
+		_, _, err = client.APIs.UpsertV4Legacy(dto.ApiV4, false, false)
 		Expect(err).ToNot(HaveOccurred())
 
 		By("subscribing an application to its plan")

@@ -253,6 +253,30 @@ var _ = Describe("ApiV4Definition through the APIM SDK", func() {
 		Expect(ok).To(BeFalse())
 	})
 
+	DescribeTable("keeps APIM's answer as received, for drift detection",
+		func(api func() *v1alpha1.ApiV4Definition) {
+			resp, err := apiv4.Upsert(ctx, client, toAPIV4DTO(api()))
+			Expect(err).ToNot(HaveOccurred())
+
+			answer, spec, ok := apiv4.StoredAnswer(resp)
+
+			Expect(ok).To(BeTrue())
+			Expect(answer).To(MatchJSON(apiV4State))
+			Expect(spec).To(Equal(resp.State.Spec()))
+		},
+		Entry("through the SDK", apiV4ForSDK),
+		Entry("through UpsertV4Legacy", legacy),
+	)
+
+	It("has no answer to keep without a management context", func() {
+		resp, err := apiv4.Upsert(ctx, nil, toAPIV4DTO(apiV4ForSDK()))
+		Expect(err).ToNot(HaveOccurred())
+
+		_, _, ok := apiv4.StoredAnswer(resp)
+
+		Expect(ok).To(BeFalse())
+	})
+
 	DescribeTable("asks APIM to leave groups alone under the ignore-groups annotation",
 		func(api func() *v1alpha1.ApiV4Definition) {
 			obj := api()

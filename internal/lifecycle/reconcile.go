@@ -116,13 +116,14 @@ func (l ResourceLifecycle[T, D, C, R]) mutate(
 			return l.delete(ctx, obj, dc)
 		})
 	}
+	ctx, resolvedSecrets := template.WithSecretRecorder(ctx)
 	// Compile saves a reference to obj on each Secret and ConfigMap it reads, at once and whatever the upsert returns.
 	if err := template.Compile(ctx, dc, true); err != nil {
 		// not wrapped: a template source created later must be retried, as in the other controllers
 		return err
 	}
 	return events.Record(event.Update, obj, func() error {
-		return l.upsert(ctx, dc)
+		return l.upsert(ctx, dc, resolvedSecrets)
 	})
 }
 
@@ -166,7 +167,7 @@ func (l ResourceLifecycle[T, D, C, R]) setOwnerReference(ctx context.Context, cl
 	return util.SetOwnerReference(owner, obj, cli.Scheme(), util.WithBlockOwnerDeletion(block))
 }
 
-func (l ResourceLifecycle[T, D, C, R]) upsert(ctx context.Context, dc T) error {
+func (l ResourceLifecycle[T, D, C, R]) upsert(ctx context.Context, dc T, resolvedSecrets func() []string) error {
 	if err := l.resolveRefs(ctx, dc); err != nil {
 		return err
 	}
@@ -190,10 +191,12 @@ func (l ResourceLifecycle[T, D, C, R]) upsert(ctx context.Context, dc T) error {
 		}
 		return wrapUnexpectedAsControlPlane(err)
 	}
-	if l.PostUpsert == nil {
-		return nil
+	if l.PostUpsert != nil {
+		if err := l.PostUpsert(ctx, dc, resp); err != nil {
+			return err
+		}
 	}
-	return l.PostUpsert(ctx, dc, resp)
+	return l.storeAnswer(dc, resp, len(resolvedSecrets()) > 0)
 }
 
 func (l ResourceLifecycle[T, D, C, R]) delete(ctx context.Context, obj, dc T) error {

@@ -155,8 +155,10 @@ func CreateAPIMClient(ctx context.Context, obj *v1alpha1.ApiV4Definition) (*Clie
 // Response is the outcome of an upsert. State is nil for an API without a management context.
 type Response struct {
 	State *sdk.ApiV4State
-	OrgID string
-	EnvID string
+	// Answer is APIM's answer as received, kept in the status for drift detection.
+	Answer []byte
+	OrgID  string
+	EnvID  string
 	// HridContainsUUID is the flag the upsert was sent with: a legacy API does not become Automation API managed.
 	HridContainsUUID bool
 }

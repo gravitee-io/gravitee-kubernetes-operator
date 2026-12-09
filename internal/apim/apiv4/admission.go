@@ -29,7 +29,7 @@ func DryRun(ctx context.Context, client *Client, dto DTO) (*errors.AdmissionErro
 	if client == nil {
 		return nil, nil
 	}
-	state, err := put(ctx, client, dto, true)
+	state, _, err := put(ctx, client, dto, true)
 	if err != nil {
 		return nil, err
 	}

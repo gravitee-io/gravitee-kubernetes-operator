@@ -50,6 +50,10 @@ type DeleteGuardFunc[T core.ContextAwareObject] func(ctx context.Context, obj T)
 // PostUpsertFunc mutates the CR after a successful Upsert (status, annotations).
 type PostUpsertFunc[T core.ContextAwareObject, R any] func(ctx context.Context, obj T, response R) error
 
+// StoredAnswerFunc returns APIM's answer to an upsert as received, and the spec it holds. False when the upsert
+// reached no remote.
+type StoredAnswerFunc[R any] func(response R) (answer []byte, spec any, ok bool)
+
 // PostDeleteFunc runs once the remote resource is gone, before the finalizer is released.
 type PostDeleteFunc[T core.ContextAwareObject] func(ctx context.Context, obj T) error
 
@@ -143,6 +147,11 @@ type ResourceLifecycle[T core.ContextAwareObject, D store.Identifiable, C core.A
 
 	// PostUpsert runs on create/update, after a successful Upsert. Nil skips.
 	PostUpsert PostUpsertFunc[T, R]
+
+	// StoredAnswer runs on create/update after PostUpsert, for a core.RemotePayloadAware resource: its status keeps
+	// APIM's answer, which drift detection compares with APIM instead of the previous version of the resource.
+	// Nil skips.
+	StoredAnswer StoredAnswerFunc[R]
 
 	// OnUpsertError runs on create/update after a failed Upsert, before the error is returned. Nil skips.
 	OnUpsertError UpsertErrorFunc[T]
