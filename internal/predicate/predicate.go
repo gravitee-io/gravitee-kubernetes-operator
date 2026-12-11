@@ -144,7 +144,8 @@ func (LastSpecHashPredicate) Update(e event.UpdateEvent) bool {
 	case *v1alpha1.ApiV4Definition:
 		oo, _ := e.ObjectOld.(*v1alpha1.ApiV4Definition)
 		return hash.Calculate(&no.Spec) != hash.Calculate(&oo.Spec) ||
-			annotationChanged(oo, no, core.IgnoreGroupsAnnotation)
+			annotationChanged(oo, no, core.IgnoreGroupsAnnotation) ||
+			annotationChanged(oo, no, core.DriftDetectionAnnotation)
 	case *v1alpha1.ManagementContext:
 		oo, _ := e.ObjectOld.(*v1alpha1.ManagementContext)
 		return hash.Calculate(&no.Spec) != hash.Calculate(&oo.Spec)

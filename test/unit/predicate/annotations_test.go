@@ -58,6 +58,8 @@ var _ = Describe("LastSpecHashPredicate ignore annotations", func() {
 		},
 		Entry("ApiV4Definition ignore-groups added", apiV4, core.IgnoreGroupsAnnotation, "", "true"),
 		Entry("ApiV4Definition ignore-groups removed", apiV4, core.IgnoreGroupsAnnotation, "true", ""),
+		Entry("ApiV4Definition drift detection turned off", apiV4, core.DriftDetectionAnnotation, "", "false"),
+		Entry("ApiV4Definition drift detection turned back on", apiV4, core.DriftDetectionAnnotation, "false", ""),
 		Entry("Application ignore-groups added", application, core.IgnoreGroupsAnnotation, "", "true"),
 		Entry("Group ignore-members flipped", grp, core.IgnoreMembersAnnotation, "true", "false"),
 	)

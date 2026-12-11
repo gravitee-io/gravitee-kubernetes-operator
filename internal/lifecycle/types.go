@@ -50,6 +50,10 @@ type DeleteGuardFunc[T core.ContextAwareObject] func(ctx context.Context, obj T)
 // PostUpsertFunc mutates the CR after a successful Upsert (status, annotations).
 type PostUpsertFunc[T core.ContextAwareObject, R any] func(ctx context.Context, obj T, response R) error
 
+// StoredAnswerFunc returns APIM's answer to an upsert as received, and the spec it holds. False when the upsert
+// reached no remote.
+type StoredAnswerFunc[R any] func(response R) (answer []byte, spec any, ok bool)
+
 // PostDeleteFunc runs once the remote resource is gone, before the finalizer is released.
 type PostDeleteFunc[T core.ContextAwareObject] func(ctx context.Context, obj T) error
 
@@ -95,6 +99,10 @@ type DeferDriftFunc[T core.ContextAwareObject] func(ctx context.Context, oldObj,
 // GetRemoteFunc returns the live remote object for dto.Identity().
 // Return the client error as-is, including 404.
 type GetRemoteFunc[C any, D store.Identifiable] func(ctx context.Context, client C, dto D) (D, error)
+
+// StoredRemoteFunc returns the remote as of the operator's last write, from the answer the status of old keeps,
+// mapped as GetRemote maps a fetched one for dto. False when the status keeps none to compare with.
+type StoredRemoteFunc[T core.ContextAwareObject, D store.Identifiable] func(old T, dto D) (D, bool, error)
 
 // OwnerFunc returns the object that owns obj (a parent CR), or nil when it has none.
 // An error leaves the owner reference unset for this reconcile; it does not fail it.
@@ -144,6 +152,11 @@ type ResourceLifecycle[T core.ContextAwareObject, D store.Identifiable, C core.A
 	// PostUpsert runs on create/update, after a successful Upsert. Nil skips.
 	PostUpsert PostUpsertFunc[T, R]
 
+	// StoredAnswer runs on create/update after PostUpsert, for a core.RemotePayloadAware resource: its status keeps
+	// APIM's answer, which drift detection compares with APIM instead of the previous version of the resource.
+	// Nil skips.
+	StoredAnswer StoredAnswerFunc[R]
+
 	// OnUpsertError runs on create/update after a failed Upsert, before the error is returned. Nil skips.
 	OnUpsertError UpsertErrorFunc[T]
 
@@ -190,6 +203,17 @@ type AdmissionLifecycle[T core.ContextAwareObject, D store.Identifiable, C core.
 
 	// GetRemote runs on update after PostCheck, for drift, once the resource has an ID. Required.
 	GetRemote GetRemoteFunc[C, D]
+
+	// StoredRemote is set for a resource whose status keeps APIM's answer (ResourceLifecycle.StoredAnswer). Drift
+	// compares that answer with the remote instead of the previous version of the resource, so values APIM rewrote
+	// at the last write are not taken for changes made in APIM. With drift detection on, a secret template is
+	// refused: that answer would hold the secret's value. Nil skips both.
+	StoredRemote StoredRemoteFunc[T, D]
+
+	// DriftSpecs runs in place of DriftDTO when drift compares a stored answer: it returns the values to compare
+	// (the stored answer, the resource's, APIM's current one) once the rules saying what not to compare are applied.
+	// Nil compares the DTOs as they are.
+	DriftSpecs func(stored, newer, remote D, namespace string) (any, any, any)
 
 	// DriftDTO normalises the old, new and remote DTOs before drift compares them, for rules that apply to the
 	// comparison only. Nil compares the DTOs as ToDTO and GetRemote return them.

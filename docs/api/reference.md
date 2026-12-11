@@ -707,6 +707,8 @@ _Appears in:_
 | `subscriptions` _integer_ | The number of subscriptions that reference the API |  |  |
 | `errors` _[Errors](#errors)_ | When API has been created regardless of errors, this field is<br />used to persist the error message encountered during admission |  |  |
 | `plans` _object (keys:string, values:string)_ | This field is used to store the list of plans that have been created<br />for the API definition if a management context has been defined<br />to sync the API with an APIM instance |  | Optional: \{\} <br /> |
+| `lastRemotePayload` _string_ | The spec APIM answered at the operator's last write, as gzip then base64 of its JSON.<br />Drift detection compares the resource only on the paths APIM changed since.<br />Left empty when the payload is too large: only its hash is kept. |  | Optional: \{\} <br /> |
+| `lastRemotePayloadHash` _string_ | The hash of the spec APIM answered at the operator's last write, as <version>:sha256:<hex>. |  | Optional: \{\} <br /> |
 
 
 #### Application

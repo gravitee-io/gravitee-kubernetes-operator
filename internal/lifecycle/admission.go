@@ -19,6 +19,7 @@ import (
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/admission"
 	admissiondrift "github.com/gravitee-io/gravitee-kubernetes-operator/internal/admission/drift"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
@@ -28,7 +29,9 @@ import (
 func (a AdmissionLifecycle[T, D, C]) ValidateCreate(ctx context.Context, obj T) *errors.AdmissionErrors {
 	errs := errors.NewAdmissionErrors()
 
+	ctx, resolvedSecrets := template.WithSecretRecorder(ctx)
 	a.templateAndRefs(ctx, obj, errs)
+	a.refuseSecretWithDrift(obj, resolvedSecrets(), errs)
 	if errs.IsSevere() {
 		return errs
 	}
@@ -67,6 +70,7 @@ func (a AdmissionLifecycle[T, D, C]) ValidateUpdate(
 	// Decided before the templates are compiled into newObj.
 	payloadChanged := a.payloadChanged(oldObj, newObj)
 
+	ctx, resolvedSecrets := template.WithSecretRecorder(ctx)
 	errs.Add(admission.CompileAndValidateTemplate(ctx, newObj))
 	if errs.IsSevere() {
 		return errs
@@ -82,6 +86,7 @@ func (a AdmissionLifecycle[T, D, C]) ValidateUpdate(
 	}
 
 	a.checkRefs(ctx, newObj, errs)
+	a.refuseSecretWithDrift(newObj, resolvedSecrets(), errs)
 	if errs.IsSevere() {
 		return errs
 	}
@@ -142,6 +147,12 @@ func (a AdmissionLifecycle[T, D, C]) templateAndRefs(
 		return
 	}
 	a.checkRefs(ctx, obj, errs)
+}
+
+func (a AdmissionLifecycle[T, D, C]) refuseSecretWithDrift(obj T, resolvedSecrets []string, errs *errors.AdmissionErrors) {
+	if a.StoredRemote != nil && secretWithDrift(obj, resolvedSecrets) {
+		errs.AddSevere(secretWithDriftMessage)
+	}
 }
 
 func (a AdmissionLifecycle[T, D, C]) checkRefs(ctx context.Context, obj T, errs *errors.AdmissionErrors) {
@@ -281,10 +292,43 @@ func (a AdmissionLifecycle[T, D, C]) detectDrift(
 		return
 	}
 
+	if a.StoredRemote != nil && syncPending(oldObj) {
+		errs.AddWarning("drift detection skipped: the previous version of this resource is not synced yet")
+		return
+	}
+	if stored, ok := a.storedRemote(oldObj, newDTO, errs); ok {
+		s, n, r := any(stored), any(newDTO), any(remote)
+		if a.DriftSpecs != nil {
+			s, n, r = a.DriftSpecs(stored, newDTO, remote, newCopy.GetNamespace())
+		}
+		admissiondrift.CompareSinceLastWrite(newCopy, s, n, r, secrets(), errs)
+		return
+	}
+
 	if a.DriftDTO != nil {
 		oldDTO, newDTO, remote = a.DriftDTO(oldDTO), a.DriftDTO(newDTO), a.DriftDTO(remote)
 	}
 	admissiondrift.CompareWithRemote(newCopy, oldDTO, newDTO, remote, secrets(), errs)
+}
+
+// syncPending tells whether the last reconcile outcome is older than obj's spec: a reconcile of that version may have
+// written to APIM without storing the answer yet, and a comparison would refuse what the operator itself wrote.
+func syncPending[T core.ContextAwareObject](obj T) bool {
+	accepted := k8s.GetCondition(asConditionAware(obj), k8s.ConditionAccepted)
+	return accepted != nil && accepted.ObservedGeneration < obj.GetGeneration()
+}
+
+func (a AdmissionLifecycle[T, D, C]) storedRemote(oldObj T, dto D, errs *errors.AdmissionErrors) (D, bool) {
+	var zero D
+	if a.StoredRemote == nil {
+		return zero, false
+	}
+	stored, ok, err := a.StoredRemote(oldObj, dto)
+	if err != nil {
+		errs.AddWarningf("drift detection compares with the previous version of the resource: %s", err)
+		return zero, false
+	}
+	return stored, ok
 }
 
 func (a AdmissionLifecycle[T, D, C]) resolveRefs(ctx context.Context, obj T) error {

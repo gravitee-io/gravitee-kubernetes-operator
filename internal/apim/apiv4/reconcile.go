@@ -42,11 +42,12 @@ func Upsert(ctx context.Context, client *Client, dto DTO) (Response, error) {
 		if msgs := model.MissingSharedConfiguration(dto.Name, dto.EndpointGroups); len(msgs) > 0 {
 			return Response{}, errors.NewIllegalStateError(errors.NewUnrecoverableError(strings.Join(msgs, "; ")))
 		}
-		state, err := put(ctx, client, dto, false)
+		state, answer, err := put(ctx, client, dto, false)
 		if err != nil {
 			return Response{}, err
 		}
 		resp.State = state
+		resp.Answer = answer
 		resp.OrgID = valueOr(state.OrganizationId, client.GetOrgID())
 		resp.EnvID = valueOr(state.EnvironmentId, client.GetEnvID())
 	}
@@ -82,8 +83,9 @@ func AcceptedResponse(err error) (Response, bool) {
 }
 
 // put sends dto.ApiV4 through the SDK, or through GKO's HTTP client for a legacy API (the SDK cannot send
-// hridContainsUUID on PUT /apis yet, see APIs.UpsertV4Legacy). Both send the same body and decode the same state.
-func put(ctx context.Context, client *Client, dto DTO, dryRun bool) (*sdk.ApiV4State, error) {
+// hridContainsUUID on PUT /apis yet, see APIs.UpsertV4Legacy). Both send the same body and decode the same state;
+// both return APIM's answer as received.
+func put(ctx context.Context, client *Client, dto DTO, dryRun bool) (*sdk.ApiV4State, []byte, error) {
 	if dto.HridContainsUUID {
 		return client.APIM.APIs.UpsertV4Legacy(dto.ApiV4, dryRun, dto.IgnoreGroups)
 	}
@@ -100,12 +102,21 @@ func put(ctx context.Context, client *Client, dto DTO, dryRun bool) (*sdk.ApiV4S
 	if err = errors.FromSDKResponse(err, func() (*http.Response, []byte) {
 		return resp.HTTPResponse, resp.Body
 	}); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if resp.JSON200 == nil {
-		return nil, errors.UnexpectedSDKResponse(resp.HTTPResponse)
+		return nil, nil, errors.UnexpectedSDKResponse(resp.HTTPResponse)
 	}
-	return resp.JSON200, nil
+	return resp.JSON200, resp.Body, nil
+}
+
+// StoredAnswer returns APIM's answer to an upsert and the spec it holds, for ResourceLifecycle.StoredAnswer.
+// An API without a management context has none.
+func StoredAnswer(resp Response) ([]byte, any, bool) {
+	if resp.State == nil || resp.Answer == nil {
+		return nil, nil, false
+	}
+	return resp.Answer, resp.State.Spec(), true
 }
 
 func withoutPlanIDs(plans []sdk.PlanV4) []sdk.PlanV4 {

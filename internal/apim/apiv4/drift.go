@@ -17,6 +17,7 @@ package apiv4
 import (
 	"cmp"
 	"slices"
+	"strings"
 
 	sdk "github.com/gravitee-io/gravitee-automation-sdk/apim-sdk/pkg/sdk"
 
@@ -37,6 +38,88 @@ import (
 //   - a boolean left out reads as false, as in GKO's former payload model.
 //
 // It never mutates the slices or maps of dto (a remote DTO shares them with the fetched state).
+// DriftSpecs returns the specs drift compares when the status keeps APIM's answer at the last write: stored, the
+// resource's and APIM's current one. That answer holds APIM's rewrites, so nothing normalises APIM's form; the
+// rules left say what not to compare, as the tags of the SDK say it for the previous version of the resource:
+//   - plans and pages are ordered by hrid on every side, so that they pair by identity;
+//   - properties marked dynamic are left out: APIM's dynamic properties service writes them on its own schedule;
+//   - metadata APIM adds on its own is left out: only the names the resource declares are compared;
+//   - members, categories and groups only the resource lists are left out: APIM drops those it does not know;
+//   - groups are compared without the namespace prefix, as sets.
+func DriftSpecs(stored, newer, remote DTO, namespace string) (sdk.ApiV4, sdk.ApiV4, sdk.ApiV4) {
+	s, n, r := ordered(stored.ApiV4), ordered(newer.ApiV4), ordered(remote.ApiV4)
+
+	declared := names(n.Metadata, func(m sdk.Metadata) string { return m.Name })
+	s.Metadata = keepNamed(s.Metadata, declared, func(m sdk.Metadata) string { return m.Name })
+	r.Metadata = keepNamed(r.Metadata, declared, func(m sdk.Metadata) string { return m.Name })
+
+	inAPIM := names(r.Members, sdk.Member.Identity)
+	n.Members = keepNamed(n.Members, inAPIM, sdk.Member.Identity)
+	n.Categories = keepNamed(n.Categories, names(r.Categories, identity), identity)
+
+	s.Groups, n.Groups, r.Groups = comparableGroups(s.Groups, n.Groups, r.Groups, namespace)
+	if s.ConsoleNotification != nil && n.ConsoleNotification != nil && r.ConsoleNotification != nil {
+		sc, nc, rc := *s.ConsoleNotification, *n.ConsoleNotification, *r.ConsoleNotification
+		sc.Groups, nc.Groups, rc.Groups = comparableGroups(sc.Groups, nc.Groups, rc.Groups, namespace)
+		s.ConsoleNotification, n.ConsoleNotification, r.ConsoleNotification = &sc, &nc, &rc
+	}
+	return s, n, r
+}
+
+// ordered returns a copy of spec with plans and pages ordered by hrid, members by identity, categories, labels, tags,
+// metadata and properties sorted, and without dynamic properties. The slices are new: spec's are shared with the DTO.
+func ordered(spec sdk.ApiV4) sdk.ApiV4 {
+	spec.Plans = slices.SortedStableFunc(slices.Values(spec.Plans), func(a, b sdk.PlanV4) int {
+		return cmp.Compare(a.Hrid, b.Hrid)
+	})
+	spec.Pages = slices.SortedStableFunc(slices.Values(spec.Pages), func(a, b sdk.PageV4) int {
+		return cmp.Compare(a.Hrid, b.Hrid)
+	})
+	spec.Members = slices.SortedStableFunc(slices.Values(spec.Members), func(a, b sdk.Member) int {
+		return cmp.Compare(a.Identity(), b.Identity())
+	})
+	spec.Categories = slices.Sorted(slices.Values(spec.Categories))
+	spec.Labels = slices.Sorted(slices.Values(spec.Labels))
+	spec.Tags = slices.Sorted(slices.Values(spec.Tags))
+	spec.Metadata = slices.SortedStableFunc(slices.Values(spec.Metadata), func(a, b sdk.Metadata) int {
+		return cmp.Compare(a.Name, b.Name)
+	})
+	spec.Properties = slices.SortedStableFunc(slices.Values(spec.Properties), func(a, b sdk.Property) int {
+		return cmp.Compare(a.Key, b.Key)
+	})
+	spec.Properties = slices.DeleteFunc(spec.Properties, func(p sdk.Property) bool {
+		return p.Dynamic != nil && *p.Dynamic
+	})
+	return spec
+}
+
+// comparableGroups strips the namespace prefix, leaves out the groups only the resource lists, and sorts.
+func comparableGroups(stored, newer, remote []string, namespace string) ([]string, []string, []string) {
+	strip := func(groups []string) []string {
+		out := make([]string, len(groups))
+		for i, g := range groups {
+			out[i] = strings.TrimPrefix(g, namespace+"-")
+		}
+		return slices.Sorted(slices.Values(out))
+	}
+	s, n, r := strip(stored), strip(newer), strip(remote)
+	return s, keepNamed(n, names(r, identity), identity), r
+}
+
+func identity(s string) string { return s }
+
+func names[T any](items []T, name func(T) string) map[string]bool {
+	out := make(map[string]bool, len(items))
+	for _, item := range items {
+		out[name(item)] = true
+	}
+	return out
+}
+
+func keepNamed[T any](items []T, kept map[string]bool, name func(T) string) []T {
+	return slices.DeleteFunc(slices.Clone(items), func(item T) bool { return !kept[name(item)] })
+}
+
 func DriftDTO(dto DTO) DTO {
 	dto.Plans = slices.SortedStableFunc(slices.Values(dto.Plans), func(a, b sdk.PlanV4) int {
 		return cmp.Compare(a.Hrid, b.Hrid)

@@ -20,6 +20,8 @@ import (
 
 	sdk "github.com/gravitee-io/gravitee-automation-sdk/apim-sdk/pkg/sdk"
 
+	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift/remote"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
 )
 
@@ -29,7 +31,7 @@ func DryRun(ctx context.Context, client *Client, dto DTO) (*errors.AdmissionErro
 	if client == nil {
 		return nil, nil
 	}
-	state, err := put(ctx, client, dto, true)
+	state, _, err := put(ctx, client, dto, true)
 	if err != nil {
 		return nil, err
 	}
@@ -60,6 +62,20 @@ func GetRemote(ctx context.Context, client *Client, dto DTO) (DTO, error) {
 		return DTO{}, err
 	}
 	return RemoteDTO(dto, state), nil
+}
+
+// StoredRemote returns the remote as of the operator's last write, from the answer the status of old keeps, mapped
+// as GetRemote maps a fetched one. False when the status keeps no answer of the current version.
+func StoredRemote(old *v1alpha1.ApiV4Definition, dto DTO) (DTO, bool, error) {
+	payload, hash := old.GetRemotePayload()
+	if payload == "" || !remote.IsCurrentVersion(hash) {
+		return DTO{}, false, nil
+	}
+	var state sdk.ApiV4State
+	if err := remote.Decode(payload, &state); err != nil {
+		return DTO{}, false, err
+	}
+	return RemoteDTO(dto, state), true, nil
 }
 
 // RemoteDTO is the DTO of the fetched state, carrying the flags of the CR's dto. Under ignore-groups it carries
