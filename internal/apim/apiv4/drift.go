@@ -37,8 +37,12 @@ import (
 //   - a boolean left out reads as false, as in GKO's former payload model.
 //
 // It never mutates the slices or maps of dto (a remote DTO shares them with the fetched state).
-// AlignDTO orders plans and pages by hrid, so that drift pairs the CR's and APIM's by identity.
+// AlignDTO orders plans and pages by hrid, so that drift pairs the CR's and APIM's by identity, and leaves out
+// the properties APIM's dynamic properties service writes on its own schedule: no resource declares them.
 func AlignDTO(dto DTO) DTO {
+	dto.Properties = slices.DeleteFunc(slices.Clone(dto.Properties), func(p sdk.Property) bool {
+		return p.Dynamic != nil && *p.Dynamic
+	})
 	dto.Plans = slices.SortedStableFunc(slices.Values(dto.Plans), func(a, b sdk.PlanV4) int {
 		return cmp.Compare(a.Hrid, b.Hrid)
 	})
