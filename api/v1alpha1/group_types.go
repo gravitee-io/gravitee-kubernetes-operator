@@ -31,6 +31,7 @@ var _ core.ContextAwareObject = &Group{}
 var _ core.Spec = &GroupSpec{}
 var _ core.Status = &GroupStatus{}
 var _ core.ConditionAware = &Group{}
+var _ core.RemotePayloadAware = &Group{}
 
 // +kubebuilder:object:generate=true
 type GroupSpec struct {
@@ -44,6 +45,14 @@ func (spec *GroupSpec) Hash() string {
 
 type GroupStatus struct {
 	group.Status `json:",inline"`
+	// The group APIM answered at the operator's last write, as gzip then base64 of its JSON.
+	// Drift detection compares the resource only on the paths APIM changed since.
+	// Left empty when the payload is too large: only its hash is kept.
+	// +kubebuilder:validation:Optional
+	LastRemotePayload string `json:"lastRemotePayload,omitempty"`
+	// The hash of the spec APIM answered at the operator's last write, as <version>:sha256:<hex>.
+	// +kubebuilder:validation:Optional
+	LastRemotePayloadHash string `json:"lastRemotePayloadHash,omitempty"`
 }
 
 func (s *GroupStatus) DeepCopyFrom(obj client.Object) error {
@@ -93,6 +102,15 @@ type GroupList struct {
 	metav1.TypeMeta `json:",inline"`
 	metav1.ListMeta `json:"metadata,omitempty"`
 	Items           []Group `json:"items"`
+}
+
+func (g *Group) GetRemotePayload() (payload, hash string) {
+	return g.Status.LastRemotePayload, g.Status.LastRemotePayloadHash
+}
+
+func (g *Group) SetRemotePayload(payload, hash string) {
+	g.Status.LastRemotePayload = payload
+	g.Status.LastRemotePayloadHash = hash
 }
 
 func (g *Group) GetRef() core.ObjectRef {

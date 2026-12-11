@@ -28,19 +28,21 @@ import (
 
 // Upsert creates or updates the group in APIM.
 func Upsert(ctx context.Context, client *apim.SDKClient, dto DTO) (Response, error) {
-	state, err := upsert(ctx, client, dto, false)
+	state, answer, err := upsert(ctx, client, dto, false)
 	if err != nil {
 		return Response{}, err
 	}
 	return Response{
 		State:            state,
+		Answer:           answer,
 		OrgID:            client.GetOrgID(),
 		EnvID:            client.GetEnvID(),
 		HridContainsUUID: dto.HridContainsUUID,
 	}, nil
 }
 
-func upsert(ctx context.Context, client *apim.SDKClient, dto DTO, dryRun bool) (sdk.GroupState, error) {
+// upsert sends the group and returns the state APIM answered, decoded and as received.
+func upsert(ctx context.Context, client *apim.SDKClient, dto DTO, dryRun bool) (sdk.GroupState, []byte, error) {
 	params := &sdk.UpsertGroupParams{DryRun: &dryRun}
 	if dto.HridContainsUUID {
 		params.HridContainsUUID = new(true)
@@ -53,12 +55,20 @@ func upsert(ctx context.Context, client *apim.SDKClient, dto DTO, dryRun bool) (
 	if err = errors.FromSDKResponse(err, func() (*http.Response, []byte) {
 		return resp.HTTPResponse, resp.Body
 	}); err != nil {
-		return sdk.GroupState{}, err
+		return sdk.GroupState{}, nil, err
 	}
 	if resp.JSON200 == nil {
-		return sdk.GroupState{}, errors.UnexpectedSDKResponse(resp.HTTPResponse)
+		return sdk.GroupState{}, nil, errors.UnexpectedSDKResponse(resp.HTTPResponse)
 	}
-	return *resp.JSON200, nil
+	return *resp.JSON200, resp.Body, nil
+}
+
+// StoredAnswer returns APIM's answer to an upsert and the spec it holds, for ResourceLifecycle.StoredAnswer.
+func StoredAnswer(resp Response) ([]byte, any, bool) {
+	if resp.Answer == nil {
+		return nil, nil, false
+	}
+	return resp.Answer, resp.State.Spec(), true
 }
 
 // Delete removes the group from APIM. A group already gone counts as deleted.
