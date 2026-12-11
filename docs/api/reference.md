@@ -1371,6 +1371,8 @@ _Appears in:_
 | `processingStatus` _[ProcessingStatus](#processingstatus)_ | The processing status of the Group. *** DEPRECATED *** |  |  |
 | `members` _integer_ | The number of members added to this group |  |  |
 | `errors` _[Errors](#errors)_ | When group has been created regardless of errors, this field is<br />used to persist the error message encountered during admission |  |  |
+| `lastRemotePayload` _string_ | The group APIM answered at the operator's last write, as gzip then base64 of its JSON.<br />Drift detection compares the resource only on the paths APIM changed since.<br />Left empty when the payload is too large: only its hash is kept. |  | Optional: \{\} <br /> |
+| `lastRemotePayloadHash` _string_ | The hash of the spec APIM answered at the operator's last write, as <version>:sha256:<hex>. |  | Optional: \{\} <br /> |
 
 
 #### KafkaRoute
