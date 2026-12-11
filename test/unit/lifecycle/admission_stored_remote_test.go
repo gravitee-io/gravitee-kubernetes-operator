@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-
 package lifecycle_test
 
 import (
@@ -22,7 +21,10 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
 )
 
 var _ = Describe("AdmissionLifecycle drift with a stored answer", func() {
@@ -90,6 +92,29 @@ var _ = Describe("AdmissionLifecycle drift with a stored answer", func() {
 
 		Expect(errs.IsSevere()).To(BeFalse())
 		Expect(errs.Warning).To(ContainElement(HaveField("Message", ContainSubstring("unable to decode the stored payload"))))
+	})
+
+	It("skips the comparison, with a warning, while the previous version is not synced yet: its answer may predate GKO's own write", func() {
+		a := comparing(testDTO{Key: "g1", Name: "G1"}, testDTO{Key: "g1", Name: "written by GKO, answer not stored yet"})
+		g := synced(newGroup("g1", "ns"))
+		g.Generation = 2
+		g.SetConditions([]metav1.Condition{{Type: k8s.ConditionAccepted, Status: metav1.ConditionTrue, ObservedGeneration: 1, Reason: "Accepted"}})
+
+		errs := a.ValidateUpdate(ctx, g, g.DeepCopy())
+
+		Expect(errs.IsSevere()).To(BeFalse())
+		Expect(errs.Warning).To(ContainElement(HaveField("Message", ContainSubstring("not synced yet"))))
+	})
+
+	It("compares as usual once the previous version is synced", func() {
+		a := comparing(testDTO{Key: "g1", Name: "G1"}, testDTO{Key: "g1", Name: "changed in the console"})
+		g := synced(newGroup("g1", "ns"))
+		g.Generation = 2
+		g.SetConditions([]metav1.Condition{{Type: k8s.ConditionAccepted, Status: metav1.ConditionTrue, ObservedGeneration: 2, Reason: "Accepted"}})
+
+		errs := a.ValidateUpdate(ctx, g, g.DeepCopy())
+
+		Expect(errs.IsSevere()).To(BeTrue())
 	})
 
 	It("reads the stored answer from the previous version of the resource", func() {

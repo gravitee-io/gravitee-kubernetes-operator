@@ -19,6 +19,7 @@ import (
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/admission"
 	admissiondrift "github.com/gravitee-io/gravitee-kubernetes-operator/internal/admission/drift"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
@@ -291,6 +292,10 @@ func (a AdmissionLifecycle[T, D, C]) detectDrift(
 		return
 	}
 
+	if a.StoredRemote != nil && syncPending(oldObj) {
+		errs.AddWarning("drift detection skipped: the previous version of this resource is not synced yet")
+		return
+	}
 	if stored, ok := a.storedRemote(oldObj, newDTO, errs); ok {
 		s, n, r := any(stored), any(newDTO), any(remote)
 		if a.DriftSpecs != nil {
@@ -304,6 +309,13 @@ func (a AdmissionLifecycle[T, D, C]) detectDrift(
 		oldDTO, newDTO, remote = a.DriftDTO(oldDTO), a.DriftDTO(newDTO), a.DriftDTO(remote)
 	}
 	admissiondrift.CompareWithRemote(newCopy, oldDTO, newDTO, remote, secrets(), errs)
+}
+
+// syncPending tells whether the last reconcile outcome is older than obj's spec: a reconcile of that version may have
+// written to APIM without storing the answer yet, and a comparison would refuse what the operator itself wrote.
+func syncPending[T core.ContextAwareObject](obj T) bool {
+	accepted := k8s.GetCondition(asConditionAware(obj), k8s.ConditionAccepted)
+	return accepted != nil && accepted.ObservedGeneration < obj.GetGeneration()
 }
 
 func (a AdmissionLifecycle[T, D, C]) storedRemote(oldObj T, dto D, errs *errors.AdmissionErrors) (D, bool) {
