@@ -47,6 +47,23 @@ func DetectWithNamespace(crd any, remote any, namespace string) Result {
 	return res
 }
 
+// DetectPlainWithNamespace detects the drift between two structs as DetectWithNamespace does, without the
+// equivalences: two values of APIM's own form, such as its answer at the last write and its current state,
+// need none.
+func DetectPlainWithNamespace(crd any, remote any, namespace string) Result {
+	res := NewRootResult(namespace)
+	res.context.Plain = true
+	if crd != nil || remote != nil {
+		assertRootIsStruct(crd, remote)
+		detectStruct(crd, remote, &res, false)
+	}
+	return res
+}
+
+func keptWhenPlain(name string) bool {
+	return name == ignoreName || name == "ignore-only" || name == maskedName
+}
+
 func assertRootIsStruct(crd any, remote any) {
 	if crd != nil {
 		if reflect.TypeOf(crd).Kind() != reflect.Struct {
@@ -93,6 +110,9 @@ func detectStruct(crd any, remote any, this *Result, ordered bool) {
 			log.Panicf("detect drift does not support unexported fields, '%s.%s' is unexported.", t, field.Name)
 		}
 		driftFunc := getDriftFunc(field.Tag.Get("drift"))
+		if this.context.Plain && !keptWhenPlain(driftFunc.Name) {
+			driftFunc = getDriftFunc("")
+		}
 		// use json tag or infer the name of the field
 		property := getProperty(field)
 

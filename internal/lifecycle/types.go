@@ -210,6 +210,10 @@ type AdmissionLifecycle[T core.ContextAwareObject, D store.Identifiable, C core.
 	// refused: that answer would hold the secret's value. Nil skips both.
 	StoredRemote StoredRemoteFunc[T, D]
 
+	// AlignDTO runs in place of DriftDTO when drift compares a stored answer: it only orders the lists the engine
+	// pairs by position (plans and pages by hrid). Nil skips.
+	AlignDTO func(dto D) D
+
 	// DriftDTO normalises the old, new and remote DTOs before drift compares them, for rules that apply to the
 	// comparison only. Nil compares the DTOs as ToDTO and GetRemote return them.
 	DriftDTO DriftDTOFunc[D]

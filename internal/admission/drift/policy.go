@@ -51,9 +51,22 @@ func ApplyRemoteFetchPolicy(obj client.Object, err error, errs *errors.Admission
 // (see drift.Merge) and applies the drift policy when drift remains. Values holding one of the given
 // secrets are never printed.
 func CompareWithRemote(obj client.Object, oldDTO, newDTO, remote any, secrets []string, errs *errors.AdmissionErrors) {
+	compare(drift.DetectWithNamespace, obj, oldDTO, newDTO, remote, secrets, errs)
+}
+
+// CompareStoredWithRemote is CompareWithRemote for a stored answer from the last write in place of the old DTO,
+// compared without equivalences: APIM's rewrites are on both sides of the stored answer and the remote.
+func CompareStoredWithRemote(obj client.Object, storedDTO, newDTO, remote any, secrets []string, errs *errors.AdmissionErrors) {
+	compare(drift.DetectPlainWithNamespace, obj, storedDTO, newDTO, remote, secrets, errs)
+}
+
+func compare(
+	detect func(crd, remote any, namespace string) drift.Result,
+	obj client.Object, oldDTO, newDTO, remote any, secrets []string, errs *errors.AdmissionErrors,
+) {
 	ns := obj.GetNamespace()
-	oldVsRemote := drift.DetectWithNamespace(oldDTO, remote, ns)
-	newVsRemote := drift.DetectWithNamespace(newDTO, remote, ns)
+	oldVsRemote := detect(oldDTO, remote, ns)
+	newVsRemote := detect(newDTO, remote, ns)
 
 	result := drift.Merge(oldVsRemote, newVsRemote)
 	if !result.DriftDetected() {
