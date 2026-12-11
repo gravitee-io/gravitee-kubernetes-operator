@@ -22,6 +22,7 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift/remote"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
 )
 
@@ -36,7 +37,7 @@ func PayloadChanged(oldObj, newObj *v1alpha1.Group) bool {
 // DryRun validates the group against APIM without persisting it. It returns APIM's validation errors as
 // findings, and APIM's error when the call fails.
 func DryRun(ctx context.Context, client *apim.SDKClient, dto DTO) (*errors.AdmissionErrors, error) {
-	state, err := upsert(ctx, client, dto, true)
+	state, _, err := upsert(ctx, client, dto, true)
 	if err != nil {
 		return nil, err
 	}
@@ -59,13 +60,32 @@ func GetRemote(ctx context.Context, client *apim.SDKClient, dto DTO) (DTO, error
 	if err != nil {
 		return DTO{}, err
 	}
+	return RemoteDTO(dto, state), nil
+}
+
+// StoredRemote returns the remote as of the operator's last write, from the answer the status of old keeps, mapped
+// as GetRemote maps a fetched one. False when the status keeps no answer of the current version.
+func StoredRemote(old *v1alpha1.Group, dto DTO) (DTO, bool, error) {
+	payload, hash := old.GetRemotePayload()
+	if payload == "" || !remote.IsCurrentVersion(hash) {
+		return DTO{}, false, nil
+	}
+	var state sdk.GroupState
+	if err := remote.Decode(payload, &state); err != nil {
+		return DTO{}, false, err
+	}
+	return RemoteDTO(dto, state), true, nil
+}
+
+// RemoteDTO is the DTO of the fetched state, carrying the flags of the CR's dto.
+func RemoteDTO(dto DTO, state sdk.GroupState) DTO {
 	// Spec is a shallow copy of the state: only reassign its fields, never mutate shared slices or maps.
 	remote := DTO{Group: state.Spec(), HridContainsUUID: dto.HridContainsUUID, IgnoreMembers: dto.IgnoreMembers}
 	if dto.IgnoreMembers {
 		// APIM owns the members under ignore-members: report the CR's own, so they are never compared.
 		remote.Members = dto.Members
 	}
-	return remote, nil
+	return remote
 }
 
 // GetState fetches the group state from APIM, including the server-managed fields (id, member count).
