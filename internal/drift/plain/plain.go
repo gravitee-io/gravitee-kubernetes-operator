@@ -35,7 +35,7 @@ import (
 	"sigs.k8s.io/yaml"
 )
 
-const redacted = "(secret value, not shown)"
+const redacted = "[redacted]"
 
 // Change is a path changed in APIM since the last write that the resource does not hold.
 type Change struct {
