@@ -292,10 +292,11 @@ func (a AdmissionLifecycle[T, D, C]) detectDrift(
 	}
 
 	if stored, ok := a.storedRemote(oldObj, newDTO, errs); ok {
-		if a.AlignDTO != nil {
-			stored, newDTO, remote = a.AlignDTO(stored), a.AlignDTO(newDTO), a.AlignDTO(remote)
+		s, n, r := any(stored), any(newDTO), any(remote)
+		if a.DriftSpecs != nil {
+			s, n, r = a.DriftSpecs(stored, newDTO, remote, newCopy.GetNamespace())
 		}
-		admissiondrift.CompareStoredWithRemote(newCopy, stored, newDTO, remote, secrets(), errs)
+		admissiondrift.CompareSinceLastWrite(newCopy, s, n, r, secrets(), errs)
 		return
 	}
 

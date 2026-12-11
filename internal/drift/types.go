@@ -117,9 +117,6 @@ type DriftContext struct {
 	Kind      reflect.Kind
 	// Redacted marks a field whose values must never reach a drift report.
 	Redacted bool
-	// Plain compares with reflect.DeepEqual everywhere, keeping only the tags that say what not to compare
-	// (ignore, ignore-only) and the redaction of masked values.
-	Plain bool
 }
 
 // NewRootResult creates a new root result with the given namespace.

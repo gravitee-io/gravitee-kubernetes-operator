@@ -49,9 +49,11 @@ func NewAdmissionCtrl() AdmissionCtrl {
 			PayloadChanged: everyUpdate,
 			GetRemote:      apiv4.GetRemote,
 			StoredRemote:   apiv4.StoredRemote,
-			AlignDTO:       apiv4.AlignDTO,
-			DriftDTO:       apiv4.DriftDTO,
-			DeleteCheck:    deleteCheck,
+			DriftSpecs: func(stored, newer, remote apiv4.DTO, namespace string) (any, any, any) {
+				return apiv4.DriftSpecs(stored, newer, remote, namespace)
+			},
+			DriftDTO:    apiv4.DriftDTO,
+			DeleteCheck: deleteCheck,
 			// The v4 admission messages are the ones the webhook reported before the lifecycle.
 			UnprefixedResolveErrors: true,
 		}),

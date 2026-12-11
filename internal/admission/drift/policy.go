@@ -20,6 +20,7 @@ import (
 	"unicode"
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift/plain"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/env"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/log"
@@ -51,36 +52,44 @@ func ApplyRemoteFetchPolicy(obj client.Object, err error, errs *errors.Admission
 // (see drift.Merge) and applies the drift policy when drift remains. Values holding one of the given
 // secrets are never printed.
 func CompareWithRemote(obj client.Object, oldDTO, newDTO, remote any, secrets []string, errs *errors.AdmissionErrors) {
-	compare(drift.DetectWithNamespace, obj, oldDTO, newDTO, remote, secrets, errs)
-}
-
-// CompareStoredWithRemote is CompareWithRemote for a stored answer from the last write in place of the old DTO,
-// compared without equivalences: APIM's rewrites are on both sides of the stored answer and the remote.
-func CompareStoredWithRemote(obj client.Object, storedDTO, newDTO, remote any, secrets []string, errs *errors.AdmissionErrors) {
-	compare(drift.DetectPlainWithNamespace, obj, storedDTO, newDTO, remote, secrets, errs)
-}
-
-func compare(
-	detect func(crd, remote any, namespace string) drift.Result,
-	obj client.Object, oldDTO, newDTO, remote any, secrets []string, errs *errors.AdmissionErrors,
-) {
 	ns := obj.GetNamespace()
-	oldVsRemote := detect(oldDTO, remote, ns)
-	newVsRemote := detect(newDTO, remote, ns)
+	oldVsRemote := drift.DetectWithNamespace(oldDTO, remote, ns)
+	newVsRemote := drift.DetectWithNamespace(newDTO, remote, ns)
 
 	result := drift.Merge(oldVsRemote, newVsRemote)
 	if !result.DriftDetected() {
 		return
 	}
 	result.Redact(secrets)
-	applyPolicy(env.Config.DriftDetection.Policy, func() string {
+	applyPolicy(env.Config.DriftDetection.Policy, driftMessage(obj, result.String), errs)
+}
+
+// CompareSinceLastWrite applies the drift policy when APIM changed a value since the operator's last write that the
+// resource does not hold (see plain.Compare): stored is APIM's answer at that write. Values holding one of the given
+// secrets are never printed.
+func CompareSinceLastWrite(obj client.Object, stored, newer, remote any, secrets []string, errs *errors.AdmissionErrors) {
+	report, err := plain.Compare(stored, newer, remote)
+	if err != nil {
+		errs.AddSeveref("could not compare the resource with APIM: %s", err)
+		return
+	}
+	if !report.Drifted() {
+		return
+	}
+	applyPolicy(env.Config.DriftDetection.Policy, driftMessage(obj, func() string {
+		return strings.TrimSuffix(report.Redact(secrets).String(), "\n")
+	}), errs)
+}
+
+func driftMessage(obj client.Object, drift func() string) func() string {
+	return func() string {
 		if env.Config.DriftDetection.Policy == env.DriftPolicyAllow {
 			ref := client.ObjectKeyFromObject(obj)
 			kind := obj.GetObjectKind().GroupVersionKind().Kind
 			return fmt.Sprintf("drift detected for resource [%s] [%s], drift policy is 'allow': drift is ignored", kind, ref)
 		}
-		return fmt.Sprintf("\ndrift detected:\n%s", result.String())
-	}, errs)
+		return fmt.Sprintf("\ndrift detected:\n%s", drift())
+	}
 }
 
 func applyPolicy(policy env.DriftPolicy, message func() string, errs *errors.AdmissionErrors) {
