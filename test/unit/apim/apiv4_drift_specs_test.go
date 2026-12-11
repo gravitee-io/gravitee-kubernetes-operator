@@ -94,6 +94,24 @@ var _ = Describe("apiv4.DriftSpecs", func() {
 		Expect(remote.Groups).To(Equal([]string{"a", "b"}))
 	})
 
+	It("orders labels, tags, metadata and properties on every side: their order means nothing to APIM", func() {
+		dto := apiV4DTO(sdk.ApiV4{
+			Labels:     []string{"internal", "beta"},
+			Tags:       []string{"public", "eu"},
+			Metadata:   []sdk.Metadata{{Name: "team"}, {Name: "owner"}},
+			Properties: []sdk.Property{{Key: "b"}, {Key: "a"}},
+		})
+
+		stored, newer, remote := apiv4.DriftSpecs(dto, dto, dto, "ns")
+
+		for _, spec := range []sdk.ApiV4{stored, newer, remote} {
+			Expect(spec.Labels).To(Equal([]string{"beta", "internal"}))
+			Expect(spec.Tags).To(Equal([]string{"eu", "public"}))
+			Expect(spec.Metadata).To(HaveExactElements(HaveField("Name", "owner"), HaveField("Name", "team")))
+			Expect(spec.Properties).To(HaveExactElements(HaveField("Key", "a"), HaveField("Key", "b")))
+		}
+	})
+
 	It("leaves the DTOs it was given unchanged", func() {
 		dto := apiV4DTO(sdk.ApiV4{Plans: []sdk.PlanV4{{Hrid: "b"}, {Hrid: "a"}}, Groups: []string{"ns-a"}})
 

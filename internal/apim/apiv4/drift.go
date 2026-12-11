@@ -66,8 +66,8 @@ func DriftSpecs(stored, newer, remote DTO, namespace string) (sdk.ApiV4, sdk.Api
 	return s, n, r
 }
 
-// ordered returns a copy of spec with plans and pages ordered by hrid, members by identity, categories sorted, and
-// without dynamic properties. The slices are new: spec's are shared with the DTO.
+// ordered returns a copy of spec with plans and pages ordered by hrid, members by identity, categories, labels, tags,
+// metadata and properties sorted, and without dynamic properties. The slices are new: spec's are shared with the DTO.
 func ordered(spec sdk.ApiV4) sdk.ApiV4 {
 	spec.Plans = slices.SortedStableFunc(slices.Values(spec.Plans), func(a, b sdk.PlanV4) int {
 		return cmp.Compare(a.Hrid, b.Hrid)
@@ -79,7 +79,15 @@ func ordered(spec sdk.ApiV4) sdk.ApiV4 {
 		return cmp.Compare(a.Identity(), b.Identity())
 	})
 	spec.Categories = slices.Sorted(slices.Values(spec.Categories))
-	spec.Properties = slices.DeleteFunc(slices.Clone(spec.Properties), func(p sdk.Property) bool {
+	spec.Labels = slices.Sorted(slices.Values(spec.Labels))
+	spec.Tags = slices.Sorted(slices.Values(spec.Tags))
+	spec.Metadata = slices.SortedStableFunc(slices.Values(spec.Metadata), func(a, b sdk.Metadata) int {
+		return cmp.Compare(a.Name, b.Name)
+	})
+	spec.Properties = slices.SortedStableFunc(slices.Values(spec.Properties), func(a, b sdk.Property) int {
+		return cmp.Compare(a.Key, b.Key)
+	})
+	spec.Properties = slices.DeleteFunc(spec.Properties, func(p sdk.Property) bool {
 		return p.Dynamic != nil && *p.Dynamic
 	})
 	return spec
