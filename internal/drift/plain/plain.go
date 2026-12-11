@@ -16,7 +16,8 @@
 //
 // That answer and APIM's current state are both in APIM's form, so a path where they differ was changed in APIM
 // since the write: values APIM rewrote at the write are on both sides and never differ. Such a path is drift
-// unless the resource already holds APIM's current value there.
+// unless the resource already holds APIM's current value there, or leaves the field out: a field the resource
+// leaves out belongs to APIM (GKO-3454). An item missing from a list the resource sets is not left out: it is drift.
 //
 // The three values are compared as their JSON, path by path: objects by key, lists of objects by position, other
 // lists and values as a whole. Rules the comparison must not see (items APIM owns, list order) are the caller's:
@@ -65,7 +66,11 @@ func Compare(stored, newer, remote any) (Report, error) {
 	}
 	var report Report
 	for _, at := range changedPaths(path{}, s, r) {
-		newValue, remoteValue := at.lookup(n), at.lookup(r)
+		newValue, set := at.lookupSet(n)
+		if !set {
+			continue
+		}
+		remoteValue := at.lookup(r)
 		if !reflect.DeepEqual(newValue, remoteValue) {
 			report.Changes = append(report.Changes, Change{Path: at.String(), New: newValue, Remote: remoteValue})
 		}
@@ -175,8 +180,10 @@ func tree(value any) (any, error) {
 	return t, nil
 }
 
-// changedPaths lists the paths where a and b differ: objects by key, lists of objects by position.
+// changedPaths lists the paths where a and b differ: objects by key, lists of objects by position. An object or a
+// list of objects present on one side only is walked into, so that each of its fields is a path of its own.
 func changedPaths(at path, a, b any) []path {
+	a, b = sameShape(a, b), sameShape(b, a)
 	am, aIsMap := a.(map[string]any)
 	bm, bIsMap := b.(map[string]any)
 	if aIsMap && bIsMap {
@@ -199,6 +206,22 @@ func changedPaths(at path, a, b any) []path {
 		return nil
 	}
 	return []path{at}
+}
+
+// sameShape returns an empty object or list in place of an absent value when other is one.
+func sameShape(value, other any) any {
+	if value != nil {
+		return value
+	}
+	switch o := other.(type) {
+	case map[string]any:
+		return map[string]any{}
+	case []any:
+		if allObjects(o) {
+			return []any{}
+		}
+	}
+	return value
 }
 
 func sortedKeys(a, b map[string]any) []string {
@@ -242,6 +265,28 @@ type segment struct {
 
 func (p path) key(k string) path { return append(slices.Clone(p), segment{key: k, isKey: true}) }
 func (p path) index(i int) path  { return append(slices.Clone(p), segment{index: i}) }
+
+// lookupSet returns the value at p, and false when an object along p leaves the key out: the resource does not set
+// that field. A position past the end of a list is set, to nothing.
+func (p path) lookupSet(value any) (any, bool) {
+	for _, seg := range p {
+		if seg.isKey {
+			obj, _ := value.(map[string]any)
+			v, ok := obj[seg.key]
+			if !ok {
+				return nil, false
+			}
+			value = v
+		} else {
+			items, _ := value.([]any)
+			if seg.index >= len(items) {
+				return nil, true
+			}
+			value = items[seg.index]
+		}
+	}
+	return value, true
+}
 
 func (p path) lookup(value any) any {
 	for _, seg := range p {

@@ -27,8 +27,10 @@ type cors struct {
 }
 
 type plan struct {
-	Hrid string `json:"hrid"`
-	Name string `json:"name"`
+	Hrid   string `json:"hrid"`
+	Name   string `json:"name"`
+	ID     string `json:"id,omitempty"`
+	Status string `json:"status,omitempty"`
 }
 
 type api struct {
@@ -109,7 +111,7 @@ var _ = Describe("Plain drift", func() {
 		Expect(report.String()).To(Equal("--- GKO\n+++ Remote\n@@\n-plans[0].name: Free\n+plans[0].name: Renamed\n"))
 	})
 
-	It("reports a value added in APIM with no line on the resource side", func() {
+	It("reports an item added in APIM that the resource does not declare, with no line on the resource side", func() {
 		inAPIM := atLastWrite()
 		inAPIM.Plans = append(inAPIM.Plans, plan{Hrid: "added", Name: "Added in the console"})
 
@@ -117,8 +119,32 @@ var _ = Describe("Plain drift", func() {
 
 		Expect(err).ToNot(HaveOccurred())
 		Expect(report.String()).To(Equal(
-			"--- GKO\n+++ Remote\n@@\n+plans[1]:\n+  hrid: added\n+  name: Added in the console\n",
+			"--- GKO\n+++ Remote\n@@\n+plans[1].hrid: added\n@@\n+plans[1].name: Added in the console\n",
 		))
+	})
+
+	It("finds none when the resource declares the item added in APIM, without the ids and defaults APIM gave it", func() {
+		inAPIM := atLastWrite()
+		inAPIM.Plans = append(inAPIM.Plans, plan{Hrid: "added", Name: "Added", ID: "uuid", Status: "PUBLISHED"})
+		cr := inTheCR()
+		cr.Plans = append(cr.Plans, plan{Hrid: "added", Name: "Added"})
+
+		report, err := plain.Compare(atLastWrite(), cr, inAPIM)
+
+		Expect(err).ToNot(HaveOccurred())
+		Expect(report.Drifted()).To(BeFalse(), report.String())
+	})
+
+	It("finds none on a field the resource leaves out: it belongs to APIM", func() {
+		inAPIM := atLastWrite()
+		inAPIM.Description = "Changed in the console"
+		cr := inTheCR()
+		cr.Description = ""
+
+		report, err := plain.Compare(atLastWrite(), cr, inAPIM)
+
+		Expect(err).ToNot(HaveOccurred())
+		Expect(report.Drifted()).To(BeFalse(), report.String())
 	})
 
 	It("compares a list of values as a whole", func() {
