@@ -29,27 +29,37 @@ import (
 
 // Upsert creates or updates the portal in APIM.
 func Upsert(ctx context.Context, client *apim.SDKClient, dto sdk.Portal) (Response, error) {
-	state, err := put(ctx, client, dto, false)
+	state, answer, err := put(ctx, client, dto, false)
 	if err != nil {
 		return Response{}, err
 	}
-	return newResponse(state), nil
+	resp := newResponse(state)
+	resp.Answer = answer
+	return resp, nil
 }
 
-func put(ctx context.Context, client *apim.SDKClient, dto sdk.Portal, dryRun bool) (sdk.PortalState, error) {
+func put(ctx context.Context, client *apim.SDKClient, dto sdk.Portal, dryRun bool) (sdk.PortalState, []byte, error) {
 	if client == nil {
-		return sdk.PortalState{}, navigation.ErrNoClient
+		return sdk.PortalState{}, nil, navigation.ErrNoClient
 	}
 	resp, err := client.UpsertPortalWithResponse(ctx, &sdk.UpsertPortalParams{DryRun: &dryRun}, dto)
 	if err = errors.FromSDKResponse(err, func() (*http.Response, []byte) {
 		return resp.HTTPResponse, resp.Body
 	}); err != nil {
-		return sdk.PortalState{}, err
+		return sdk.PortalState{}, nil, err
 	}
 	if resp.JSON200 == nil {
-		return sdk.PortalState{}, errors.UnexpectedSDKResponse(resp.HTTPResponse)
+		return sdk.PortalState{}, nil, errors.UnexpectedSDKResponse(resp.HTTPResponse)
 	}
-	return *resp.JSON200, nil
+	return *resp.JSON200, resp.Body, nil
+}
+
+// StoredAnswer returns APIM's answer to an upsert and the portal it holds, for ResourceLifecycle.StoredAnswer.
+func StoredAnswer(resp Response) ([]byte, any, bool) {
+	if resp.Answer == nil {
+		return nil, nil, false
+	}
+	return resp.Answer, resp.State.Spec(), true
 }
 
 // Delete removes the portal from APIM. A portal already gone counts as deleted.
