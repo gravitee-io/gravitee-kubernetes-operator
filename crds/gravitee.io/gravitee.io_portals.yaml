@@ -236,6 +236,14 @@ spec:
                 id:
                   description: The ID of the Portal in the Gravitee API Management instance
                   type: string
+                lastRemotePayload:
+                  description: The portal APIM answered at the operator's last write, as gzip then
+                    base64 of its JSON.
+                  type: string
+                lastRemotePayloadHash:
+                  description: The hash of the portal APIM answered at the operator's last write,
+                    as <version>:sha256:<hex>.
+                  type: string
                 organizationId:
                   description: The organization ID defined in the management context
                   type: string

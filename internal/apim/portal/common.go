@@ -67,8 +67,10 @@ func CreateAPIMClient(ctx context.Context, obj *v1alpha1.Portal) (*apim.SDKClien
 // Response is what Upsert returns: the portal state APIM answers, and the org and env it reports.
 type Response struct {
 	State sdk.PortalState
-	OrgID string
-	EnvID string
+	// Answer is APIM's answer as received, kept in the status for drift detection.
+	Answer []byte
+	OrgID  string
+	EnvID  string
 }
 
 func newResponse(state sdk.PortalState) Response {
