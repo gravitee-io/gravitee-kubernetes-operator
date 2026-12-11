@@ -24,15 +24,16 @@ import (
 // DriftSpecs returns the specs drift compares when the status keeps APIM's answer at the last write: stored, the
 // resource's and APIM's current one. The rules say what not to compare:
 //   - members are ordered by identity on every side, so that they pair by identity: APIM answers them in no set order;
-//   - members only the resource lists are left out: APIM drops those its identity providers do not know.
+//   - members neither APIM nor the stored answer holds are left out: APIM drops those its identity providers do not
+//     know, while one the console removed since the last write is still in the stored answer.
 func DriftSpecs(stored, newer, remote DTO, _ string) (sdk.Group, sdk.Group, sdk.Group) {
 	s, n, r := stored.Group, newer.Group, remote.Group
 	s.Members, r.Members = byIdentity(s.Members), byIdentity(r.Members)
-	inAPIM := make(map[string]bool, len(r.Members))
-	for _, m := range r.Members {
-		inAPIM[m.Identity()] = true
+	known := make(map[string]bool, len(s.Members)+len(r.Members))
+	for _, m := range slices.Concat(s.Members, r.Members) {
+		known[m.Identity()] = true
 	}
-	n.Members = slices.DeleteFunc(byIdentity(n.Members), func(m sdk.GroupMember) bool { return !inAPIM[m.Identity()] })
+	n.Members = slices.DeleteFunc(byIdentity(n.Members), func(m sdk.GroupMember) bool { return !known[m.Identity()] })
 	return s, n, r
 }
 
