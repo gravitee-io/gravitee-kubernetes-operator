@@ -198,7 +198,8 @@ func (LastSpecHashPredicate) Update(e event.UpdateEvent) bool {
 		return hash.Calculate(&no.Spec) != hash.Calculate(&oo.Spec)
 	case *v1alpha1.Portal:
 		oo, _ := e.ObjectOld.(*v1alpha1.Portal)
-		return hash.Calculate(&no.Spec) != hash.Calculate(&oo.Spec)
+		return hash.Calculate(&no.Spec) != hash.Calculate(&oo.Spec) ||
+			annotationChanged(oo, no, core.DriftDetectionAnnotation)
 	case *v1alpha1.PortalListing:
 		oo, _ := e.ObjectOld.(*v1alpha1.PortalListing)
 		return hash.Calculate(&no.Spec) != hash.Calculate(&oo.Spec)
