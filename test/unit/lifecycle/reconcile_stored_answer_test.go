@@ -34,6 +34,7 @@ import (
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/api/base"
 	v4 "github.com/gravitee-io/gravitee-kubernetes-operator/api/model/api/v4"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/refs"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
 	remotepayload "github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift/remote"
@@ -201,6 +202,7 @@ var _ = Describe("ResourceLifecycle.Reconcile with a stored answer and drift det
 				env.Config.DriftDetection.Enabled = drift
 			})
 			api := newAPIV4("api", annotations)
+			api.Spec.Context = &refs.NamespacedName{Name: "dev-ctx", Namespace: testNs}
 			api.Spec.Description = new("[[ secret `client/token` ]]")
 			cli := newAPIV4Cluster(api, &corev1.Secret{
 				ObjectMeta: metav1.ObjectMeta{Name: "client", Namespace: testNs},
@@ -226,6 +228,22 @@ var _ = Describe("ResourceLifecycle.Reconcile with a stored answer and drift det
 		Entry("by annotation", map[string]string{core.DriftDetectionAnnotation: env.TrueString}, false),
 		Entry("in the global configuration", nil, true),
 	)
+
+	It("syncs a resource without a management context: nothing is stored", func() {
+		templating := env.Config.EnableTemplating
+		env.Config.EnableTemplating = true
+		DeferCleanup(func() { env.Config.EnableTemplating = templating })
+		api := newAPIV4("api", map[string]string{core.DriftDetectionAnnotation: env.TrueString})
+		api.Spec.Description = new("[[ secret `client/token` ]]")
+		cli := newAPIV4Cluster(api, &corev1.Secret{
+			ObjectMeta: metav1.ObjectMeta{Name: "client", Namespace: testNs},
+			Data:       map[string][]byte{"token": []byte("s3cr3t")},
+		})
+
+		stored := reconcileAPIV4(newAPIV4Lifecycle(answerResponse{}), cli, "api")
+
+		Expect(stored.GetConditions()[k8s.ConditionAccepted].Status).To(Equal(metav1.ConditionTrue))
+	})
 })
 
 func mustHash(spec any) string {

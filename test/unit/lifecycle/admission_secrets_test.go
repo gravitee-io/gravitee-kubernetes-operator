@@ -23,6 +23,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/group"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/refs"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/env"
@@ -51,6 +52,7 @@ func withGlobalDrift(enabled bool) {
 
 func groupWithSecret(drift string) *v1alpha1.Group {
 	g := newGroup("g1", "ns")
+	g.Spec.Context = &refs.NamespacedName{Name: "dev-ctx", Namespace: "ns"}
 	g.Spec.Type = &group.Type{Name: "[[ secret `client/token` ]]"}
 	if drift != "" {
 		g.Annotations = map[string]string{core.DriftDetectionAnnotation: drift}
@@ -107,6 +109,15 @@ var _ = Describe("AdmissionLifecycle with a stored answer refuses secret templat
 		errs := a.ValidateCreate(ctx, g)
 
 		Expect(errs.Severe).To(ConsistOf(HaveField("Message", ContainSubstring(secretWithDriftMessage))))
+	})
+
+	It("admits a secret template on a resource without a management context: nothing is stored", func() {
+		g := groupWithSecret(env.TrueString)
+		g.Spec.Context = nil
+
+		errs := storingAdmission().ValidateCreate(ctx, g)
+
+		Expect(errs.IsSevere()).To(BeFalse())
 	})
 
 	It("admits a secret template with drift detection off", func() {

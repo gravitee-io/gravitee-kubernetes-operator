@@ -15,8 +15,6 @@
 package lifecycle
 
 import (
-	"k8s.io/apimachinery/pkg/runtime"
-
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift/remote"
@@ -25,10 +23,11 @@ import (
 const secretWithDriftMessage = "secret templates are not allowed when drift detection is enabled: " +
 	"use an APIM secret reference {#secrets.get(...)}, or set gravitee.io/drift-detection: \"false\" on this resource"
 
-// secretWithDrift tells whether obj resolved a secret template while drift detection is on for it: drift detection
-// compares with the stored answer, which would hold the secret's value.
-func secretWithDrift(obj runtime.Object, resolvedSecrets []string) bool {
-	return len(resolvedSecrets) > 0 && drift.IsDriftEnabled(obj)
+// secretWithDrift tells whether obj resolved a secret template while drift detection is on for it and it syncs with a
+// management context: drift detection compares with the stored answer, which would hold the secret's value. Without
+// a context nothing is stored.
+func secretWithDrift(obj core.ContextAwareObject, resolvedSecrets []string) bool {
+	return len(resolvedSecrets) > 0 && obj.HasContext() && drift.IsDriftEnabled(obj)
 }
 
 // storeAnswer keeps APIM's answer in the status, whether drift detection is on or off: turning it on later must
