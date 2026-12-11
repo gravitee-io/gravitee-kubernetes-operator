@@ -76,6 +76,12 @@ func WithSecretRecorder(ctx context.Context) (context.Context, func() []string) 
 	return context.WithValue(ctx, resolvedSecretsKey, secrets), func() []string { return *secrets }
 }
 
+// WithoutSecretRecorder returns a context in which the values secret templates resolve to are not recorded: for
+// objects whose resolved values never reach a payload, such as a context's credentials.
+func WithoutSecretRecorder(ctx context.Context) context.Context {
+	return context.WithValue(ctx, resolvedSecretsKey, new([]string))
+}
+
 // notFoundError keeps the short message of a missing Secret or ConfigMap and the Kubernetes error
 // behind it, so that callers can tell a missing source from a failure to read it.
 type notFoundError struct {

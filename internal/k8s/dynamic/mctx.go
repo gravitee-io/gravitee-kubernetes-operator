@@ -21,6 +21,7 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/template"
 )
 
 func ExpectResolvedContext(ctx context.Context, ref core.ObjectRef, parentNs string) error {
@@ -31,7 +32,8 @@ func ExpectResolvedContext(ctx context.Context, ref core.ObjectRef, parentNs str
 }
 
 func ResolveContext(ctx context.Context, ref core.ObjectRef, parentNs string) (core.ContextObject, error) {
-	context, err := resolveRef(ctx, ref, parentNs, ManagementContextGVR, new(v1alpha1.ManagementContext))
+	// A context's credentials are never part of the payload: a secret they resolve is not the resource's.
+	context, err := resolveRef(template.WithoutSecretRecorder(ctx), ref, parentNs, ManagementContextGVR, new(v1alpha1.ManagementContext))
 	if err != nil {
 		return nil, err
 	}

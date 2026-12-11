@@ -31,6 +31,9 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/test/internal/integration/constants"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/test/internal/integration/fixture"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/test/internal/integration/labels"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/test/internal/integration/manager"
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 // GKO-3504: the status keeps APIM's answer at the last write, and drift compares APIM with it instead of the
@@ -102,6 +105,34 @@ var _ = Describe("Validate drift against APIM's answer at the last write", label
 
 		_, err := admissionCtrl.ValidateUpdate(ctx, fixtures.APIv4, newAPI)
 		Expect(err).ToNot(HaveOccurred())
+	})
+})
+
+var _ = Describe("Validate secret templates against a context that reads its credentials from a secret", labels.WithContext, func() {
+	ctx := context.Background()
+	admissionCtrl := admissionv4.NewAdmissionCtrl()
+
+	It("should sync and admit an API whose management context reads its password from a secret template", func() {
+		fixtures := fixture.Builder().
+			WithAPIv4(constants.ApiV4WithContextFile).
+			WithContext(constants.ContextWithCredentialsFile).
+			Build()
+		secret := &corev1.Secret{
+			ObjectMeta: metav1.ObjectMeta{Name: "ctx-password" + fixtures.GetGeneratedSuffix(), Namespace: fixtures.Context.Namespace},
+			StringData: map[string]string{"password": fixtures.Context.Spec.Auth.Credentials.Password},
+		}
+		Expect(manager.Client().Create(ctx, secret)).To(Succeed())
+		fixtures.Context.Spec.Auth.Credentials.Password = "[[ secret `" + secret.Name + "/password` ]]"
+		fixtures.Apply()
+
+		By("changing the API description only")
+		newAPI := fixtures.APIv4.DeepCopy()
+		setDescription(newAPI, updatedDescription)
+
+		_, err := admissionCtrl.ValidateUpdate(ctx, fixtures.APIv4, newAPI)
+		Expect(err).ToNot(HaveOccurred())
+		_, hash := fixtures.APIv4.GetRemotePayload()
+		Expect(hash).ToNot(BeEmpty(), "the context's secret is not the API's: its answer is stored")
 	})
 })
 
