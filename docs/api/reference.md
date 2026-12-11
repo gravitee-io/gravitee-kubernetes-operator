@@ -1775,6 +1775,8 @@ _Appears in:_
 | `environmentId` _string_ | The environment ID defined in the management context |  | Optional: \{\} <br /> |
 | `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.32/#condition-v1-meta) array_ | Conditions describe the current conditions of the Portal.<br />Known condition types are:<br />* "Accepted"<br />* "ResolvedRefs" | \{  \} | MaxItems: 8 <br />Optional: \{\} <br /> |
 | `errors` _[Errors](#errors)_ | When portal has been created regardless of errors, this field is<br />used to persist the error message encountered during admission |  |  |
+| `lastRemotePayload` _string_ | The portal APIM answered at the operator's last write, as gzip then base64 of its JSON.<br />Drift detection compares the resource only on the paths APIM changed since.<br />Left empty when the payload is too large: only its hash is kept. |  | Optional: \{\} <br /> |
+| `lastRemotePayloadHash` _string_ | The hash of the portal APIM answered at the operator's last write, as <version>:sha256:<hex>. |  | Optional: \{\} <br /> |
 
 
 #### PortalTheme

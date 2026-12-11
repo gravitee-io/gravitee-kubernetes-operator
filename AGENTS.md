@@ -206,7 +206,8 @@ Fields without a tag use `reflect.DeepEqual`. Only tag fields that are part of t
 
 Prefer resolving the expected value on the operator side over tagging, when the CRD carries
 enough information to predict it: navigation `visibility` is resolved in the admission drift mappers,
-by `portal.DriftDTO` for `sdk.Portal` (through `internal/apim/navigation`) and by
+by `portal.DriftDTO` for `sdk.Portal` (through `internal/apim/navigation`; `portal.DriftSpecs` on the
+resource's side when the status keeps APIM's answer) and by
 `APIV4DTO.WithResolvedVisibility()` (`internal/apim/model/navigation_visibility.go`), and compared exactly. Apply such normalisation **in the drift mapper only** — the payload the
 service sends must keep the field omitted, or APIM loses its own resolution step.
 
