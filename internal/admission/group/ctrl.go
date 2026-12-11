@@ -43,6 +43,10 @@ func NewAdmissionCtrl() AdmissionCtrl {
 			DryRun:         apimgroup.DryRun,
 			PayloadChanged: apimgroup.PayloadChanged,
 			GetRemote:      apimgroup.GetRemote,
+			StoredRemote:   apimgroup.StoredRemote,
+			DriftSpecs: func(stored, newer, remote apimgroup.DTO, namespace string) (any, any, any) {
+				return apimgroup.DriftSpecs(stored, newer, remote, namespace)
+			},
 		}),
 	}
 }
