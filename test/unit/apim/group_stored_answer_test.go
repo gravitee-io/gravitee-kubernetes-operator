@@ -149,6 +149,13 @@ var _ = Describe("apimgroup.DriftSpecs", func() {
 		Expect(compare(stored, newer, inAPIM).Drifted()).To(BeFalse())
 	})
 
+	It("refuses a member removed in the console that the resource still lists", func() {
+		stored := withMembers(member("a"), member("b"))
+		inAPIM := withMembers(member("a"))
+
+		Expect(compare(stored, stored, inAPIM).Drifted()).To(BeTrue())
+	})
+
 	It("still refuses a member added in the console that the resource does not list", func() {
 		stored := withMembers(member("known"))
 		inAPIM := withMembers(member("known"), member("console-added"))
