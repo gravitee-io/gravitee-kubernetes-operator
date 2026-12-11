@@ -79,7 +79,7 @@ var _ = Describe("Validate drift", labels.WithContext, func() {
 
 		Eventually(func() error {
 			_, err := admissionCtrl.ValidateUpdate(ctx, fixtures.Group, newGroup)
-			return assert.DriftDetected("name: \"local CRD name\" != \"remote updated name\"", err)
+			return assert.DriftDetected("--- GKO\n+++ Remote\n@@\n-name: local CRD name\n+name: remote updated name", err)
 		}, constants.EventualTimeout, interval).Should(Succeed())
 	})
 })
