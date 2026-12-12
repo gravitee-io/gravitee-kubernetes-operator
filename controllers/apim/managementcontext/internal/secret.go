@@ -21,18 +21,7 @@ import (
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/refs"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
-	"k8s.io/apimachinery/pkg/types"
 )
-
-func getSecretRef(instance *v1alpha1.ManagementContext) types.NamespacedName {
-	nsn := instance.GetSecretRef().NamespacedName()
-
-	if nsn.Namespace == "" {
-		nsn.Namespace = instance.Namespace
-	}
-
-	return nsn
-}
 
 func hasMoreReferences(
 	ctx context.Context,
