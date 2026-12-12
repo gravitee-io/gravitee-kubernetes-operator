@@ -16,7 +16,6 @@ package internal
 
 import (
 	"context"
-	"fmt"
 	"strings"
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/refs"
@@ -29,7 +28,7 @@ import (
 	util "sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 )
 
-const LastSecretReferenceName = "gravitee.io/last-secret-ref"
+const LastSecretReferenceName = core.ManagementContextLastSecretRefAnnotation
 
 func CreateOrUpdate(
 	ctx context.Context,
@@ -40,20 +39,19 @@ func CreateOrUpdate(
 		instance.ObjectMeta.Annotations = map[string]string{}
 	}
 
-	if instance.HasSecretRef() {
+	if ref := instance.CredentialsSecret(); ref != nil {
 		secret := &v1.Secret{}
 
-		nsn := getSecretRef(instance)
-		if err := k8s.GetClient().Get(ctx, nsn, secret); err != nil {
+		if err := k8s.GetClient().Get(ctx, ref.NamespacedName(), secret); err != nil {
 			return gerrors.NewResolveRefError(err)
 		}
 
-		secretRef := fmt.Sprintf("%s/%s", nsn.Namespace, nsn.Name)
-		if instance.ObjectMeta.Annotations[LastSecretReferenceName] == "" {
-			instance.ObjectMeta.Annotations[LastSecretReferenceName] = secretRef
-		} else if instance.ObjectMeta.Annotations[LastSecretReferenceName] != secretRef {
-			dereferencedSecrete = secretRef
+		secretRef := ref.String()
+		old := instance.ObjectMeta.Annotations[LastSecretReferenceName]
+		if old != "" && old != secretRef {
+			dereferencedSecrete = old
 		}
+		instance.ObjectMeta.Annotations[LastSecretReferenceName] = secretRef
 
 		if !util.ContainsFinalizer(secret, core.ManagementContextSecretFinalizer) {
 			util.AddFinalizer(secret, core.ManagementContextSecretFinalizer)
