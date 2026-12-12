@@ -105,6 +105,7 @@ func InitCache(ctx context.Context, cache cache.Cache) error {
 		}
 	}
 
+	collect(initContextPathIndexes(ctx, cache))
 	collect(newIndexer(ctx, cache, &v1alpha1.ApiDefinition{}, ApiContextField, indexManagementContexts))
 	collect(newIndexer(ctx, cache, &v1alpha1.ApiV4Definition{}, ApiV4ContextField, indexApiV4ManagementContexts))
 	collect(newIndexer(ctx, cache, &v1alpha1.ApiDefinition{}, ApiResourceField, indexApiResourceRefs))
