@@ -108,6 +108,17 @@ var _ = Describe("ValidateNoConflictingPath", func() {
 			To(Equal(errors.NewSeveref(conflictMessage, "/a", "team-a/existing")))
 	})
 
+	It("reports an API of the same name in another namespace when the cluster-wide check is on", func() {
+		previous := env.Config.CheckApiContextPathConflictInCluster
+		env.Config.CheckApiContextPathConflictInCluster = true
+		DeferCleanup(func() { env.Config.CheckApiContextPathConflictInCluster = previous })
+
+		cluster(v4API("other", "api", httpListener(listenerPath("", "/a"))))
+
+		Expect(base.ValidateNoConflictingPath(ctx, v4API("ns", "api", httpListener(listenerPath("", "/a"))))).
+			To(Equal(errors.NewSeveref(conflictMessage, "/a", "other/api")))
+	})
+
 	It("skips an API owned by an HTTPRoute", func() {
 		cluster(v2API("ns", "existing", virtualHost("", "/a")))
 
