@@ -24,6 +24,7 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s/dynamic"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/search"
 	metaV1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
@@ -42,7 +43,7 @@ func ValidateNoConflictingPath(ctx context.Context, api core.ApiDefinitionObject
 	if k8s.HasHTTPRouteOwner(api.GetOwnerReferences()) {
 		return nil
 	}
-	if conflicting, err := FindConflictingPath(ctx, api); err != nil {
+	if conflicting, err := findCachedConflict(ctx, api); err != nil {
 		return errors.NewSevere(err.Error())
 	} else if !conflicting.IsZero() {
 		return errors.NewSeveref(
@@ -53,6 +54,53 @@ func ValidateNoConflictingPath(ctx context.Context, api core.ApiDefinitionObject
 	return nil
 }
 
+// findCachedConflict looks each context path of api up in the manager's cache index, in place of the
+// LIST of every API FindConflictingPath runs.
+func findCachedConflict(ctx context.Context, api core.ApiDefinitionObject) (Conflict, error) {
+	lookupNs := api.GetNamespace()
+	if env.Config.CheckApiContextPathConflictInCluster {
+		lookupNs = ""
+	}
+	for _, apiPath := range api.GetContextPaths() {
+		if _, err := url.Parse(apiPath); err != nil {
+			return Conflict{}, errors.NewSeveref(
+				"path [%s] is invalid",
+				apiPath,
+			)
+		}
+
+		existing, err := search.FindAPIsByContextPath(ctx, lookupNs, apiPath)
+		if err != nil {
+			return Conflict{}, errors.NewSevere(err.Error())
+		}
+		for _, other := range existing {
+			if other.GetName() == api.GetName() && other.GetNamespace() == api.GetNamespace() {
+				continue
+			}
+			return Conflict{
+				ID:                other.GetNamespace() + "/" + other.GetName(),
+				Path:              matchingPath(other, apiPath),
+				CreationTimestamp: other.GetCreationTimestamp(),
+				Tags:              other.GetTags(),
+			}, nil
+		}
+	}
+	return Conflict{}, nil
+}
+
+// matchingPath returns the first context path of api, as written, whose key is the key of path.
+func matchingPath(api core.ApiDefinitionObject, path string) string {
+	key := search.ContextPathKey(path)
+	for _, p := range api.GetContextPaths() {
+		if search.ContextPathKey(p) == key {
+			return p
+		}
+	}
+	return path
+}
+
+// FindConflictingPath lists every API in scope and compares their context paths with those of api. The
+// HTTPRoute controller calls it; admission uses findCachedConflict.
 func FindConflictingPath(ctx context.Context, api core.ApiDefinitionObject) (Conflict, error) {
 	apiPaths := api.GetContextPaths()
 	existingPaths, err := getExistingPaths(ctx, api)
