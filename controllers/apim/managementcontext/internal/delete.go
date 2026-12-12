@@ -39,18 +39,17 @@ func Delete(
 		return err
 	}
 
-	if instance.HasSecretRef() {
+	if ref := instance.CredentialsSecret(); ref != nil {
 		secret := &v1.Secret{}
 
-		nsn := getSecretRef(instance)
-		if err := k8s.GetClient().Get(ctx, nsn, secret); err != nil {
+		if err := k8s.GetClient().Get(ctx, ref.NamespacedName(), secret); err != nil {
 			if apierrors.IsNotFound(err) {
 				return nil
 			}
 			return gerrors.NewResolveRefError(err)
 		}
 
-		isRef, err := hasMoreReferences(ctx, *instance.Spec.Auth.SecretRef)
+		isRef, err := hasMoreReferences(ctx, *ref)
 		if err != nil {
 			return err
 		}

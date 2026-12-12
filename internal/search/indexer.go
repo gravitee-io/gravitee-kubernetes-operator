@@ -249,9 +249,11 @@ func indexApiV4ManagementContexts(api *v1alpha1.ApiV4Definition, fields *[]strin
 	*fields = append(*fields, ensureNamespacedRef(api, api.Spec.Context))
 }
 
+// indexManagementContextSecrets indexes a context by the Secret it reads its credentials from, the token Secret
+// of a Gravitee Cloud context included.
 func indexManagementContextSecrets(context *v1alpha1.ManagementContext, fields *[]string) {
-	if context.Spec.HasSecretRef() {
-		*fields = append(*fields, ensureNamespacedRef(context, context.Spec.SecretRef()))
+	if ref := context.CredentialsSecret(); ref != nil {
+		*fields = append(*fields, ref.String())
 	}
 }
 

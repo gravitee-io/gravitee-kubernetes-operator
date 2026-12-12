@@ -49,6 +49,9 @@ const (
 	GraviteePemRegistryLabel    = "kubernetes-pem-registry"
 	LastSpecHashAnnotation      = "gravitee.io/last-spec-hash"
 	DriftDetectionAnnotation    = "gravitee.io/drift-detection"
+	// ManagementContextLastSecretRefAnnotation records, as namespace/name, the Secret a ManagementContext holds
+	// ManagementContextSecretFinalizer on; empty when it holds none.
+	ManagementContextLastSecretRefAnnotation = "gravitee.io/last-secret-ref"
 	// IgnoreGroupsAnnotation, set to "true" on an ApiV4Definition or an Application, leaves the resource's
 	// groups to the platform: spec.groups is not applied (Automation API ignoreGroups query parameter).
 	IgnoreGroupsAnnotation = "gravitee.io/ignore-groups"
