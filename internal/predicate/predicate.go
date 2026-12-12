@@ -48,7 +48,8 @@ func (LastSpecHashPredicate) Create(e event.CreateEvent) bool {
 		return e.Object.GetAnnotations()[core.LastSpecHashAnnotation] != hash.Calculate(&t.Spec) ||
 			t.Status.ProcessingStatus != core.ProcessingStatusCompleted
 	case *v1alpha1.ManagementContext:
-		return e.Object.GetAnnotations()[core.LastSpecHashAnnotation] != hash.Calculate(&t.Spec)
+		return e.Object.GetAnnotations()[core.LastSpecHashAnnotation] != hash.Calculate(&t.Spec) ||
+			e.Object.GetAnnotations()[core.ManagementContextLastSecretRefAnnotation] != credentialsSecretKey(t)
 	case *v1alpha1.ApiResource:
 		return e.Object.GetAnnotations()[core.LastSpecHashAnnotation] != hash.Calculate(&t.Spec)
 	case *v1alpha1.Application:
@@ -157,6 +158,16 @@ func (LastSpecHashPredicate) Delete(e event.DeleteEvent) bool {
 	default:
 		return t.GetDeletionTimestamp() != nil
 	}
+}
+
+// credentialsSecretKey is the Secret a ManagementContext reads, as its controller records it in
+// ManagementContextLastSecretRefAnnotation. A context recording another Secret (a Gravitee Cloud context the
+// webhook did not complete, reconciled before the controller protected its token Secret) is reconciled again.
+func credentialsSecretKey(context *v1alpha1.ManagementContext) string {
+	if ref := context.CredentialsSecret(); ref != nil {
+		return ref.String()
+	}
+	return ""
 }
 
 func shouldAlwaysReconcile() bool {
