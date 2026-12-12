@@ -67,6 +67,12 @@ components:
       valueFiles:
         - apim-values.yaml
 
+  # am-values.yaml adds only what the gravitee-io/am context leaves out: the JWT secret AM requires.
+  - name: am
+    helm:
+      valueFiles:
+        - am-values.yaml
+
   # Services the fixtures name: httpbin-{1,2,3}.default.svc.cluster.local:8080, redis.default.svc.cluster.local.
   - name: test-backends
     type: k8s
