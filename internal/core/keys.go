@@ -36,6 +36,9 @@ const (
 	IngressTemplateAnnotation   = "gravitee.io/template"
 	GraviteePemRegistryLabel    = "kubernetes-pem-registry"
 	LastSpecHashAnnotation      = "gravitee.io/last-spec-hash"
+	// ManagementContextLastSecretRefAnnotation records, as namespace/name, the Secret a ManagementContext holds
+	// ManagementContextSecretFinalizer on; empty when it holds none.
+	ManagementContextLastSecretRefAnnotation = "gravitee.io/last-secret-ref"
 
 	Extends = "gravitee.io/extends"
 
