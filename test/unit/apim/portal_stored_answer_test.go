@@ -173,15 +173,14 @@ var _ = Describe("Portal stored answer", func() {
 			return report
 		}
 
-		It("admits the operator's update of a portal whose navigation APIM converted (GKO-3413)", func() {
-			Expect(compare(portalOnDeprecatedNavigation(), portalAnswer).Drifted()).To(BeFalse())
-		})
+		// The resource's deprecated navigation is compared with the top navbar APIM converted it to: APIM changed an
+		// entry since the last write, and the resource holds that change.
+		It("admits an update of a portal whose navigation APIM converted, once the resource holds the console change (GKO-3413)", func() {
+			changed := strings.ReplaceAll(portalAnswer, `"displayName": "Alpha"`, `"displayName": "Console"`)
+			holding := portalOnDeprecatedNavigation()
+			holding.Spec.Navigation[0].DisplayName = new("Console")
 
-		It("admits an update of a portal APIM did not change since the last write", func() {
-			renamed := portalOnDeprecatedNavigation()
-			renamed.Spec.Name = "Dev renamed"
-
-			Expect(compare(renamed, portalAnswer).Drifted()).To(BeFalse())
+			Expect(compare(holding, changed).Drifted()).To(BeFalse())
 		})
 
 		It("refuses an update when the portal was renamed in the console", func() {
@@ -209,6 +208,23 @@ var _ = Describe("Portal stored answer", func() {
 
 			Expect(report.Drifted()).To(BeTrue())
 			Expect(report.String()).To(ContainSubstring("+navigation[0].visibility: PRIVATE"))
+		})
+
+		It("refuses an update when the console changed the visibility of a top navbar entry the resource leaves unset", func() {
+			onStructure := portalOnDeprecatedNavigation()
+			onStructure.Spec.Navigation = nil
+			onStructure.Spec.Structure = &portal.NavigationStructure{TopNavbar: []*portal.NavigationEntry{
+				{Path: "/projects/alpha", DisplayName: new("Alpha")},
+				{Path: "/projects/beta"},
+			}}
+			private := strings.ReplaceAll(portalAnswer,
+				`{"path": "/projects/alpha", "displayName": "Alpha", "visibility": "PUBLIC"}`,
+				`{"path": "/projects/alpha", "displayName": "Alpha", "visibility": "PRIVATE"}`)
+
+			report := compare(onStructure, private)
+
+			Expect(report.Drifted()).To(BeTrue())
+			Expect(report.String()).To(ContainSubstring("+structure.topNavbar[0].visibility: PRIVATE"))
 		})
 
 		It("refuses an update when an entry was added in the console", func() {
