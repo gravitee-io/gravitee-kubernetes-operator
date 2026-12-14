@@ -16,6 +16,7 @@ package dynamic
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
@@ -49,6 +50,32 @@ func ResolveAPI(ctx context.Context, ref core.ObjectRef, parentNs string) (core.
 	default:
 		return nil, errors.NewSevere("API definition kind is mandatory")
 	}
+}
+
+// GetStoredAPI reads api from the API server, for callers holding a copy from the manager's cache. It
+// returns the API as stored: its templates are not compiled.
+func GetStoredAPI(ctx context.Context, api core.ApiDefinitionObject) (core.ApiDefinitionObject, error) {
+	switch api.(type) {
+	case *v1alpha1.ApiDefinition:
+		return getStoredAPI(ctx, ApiGVR, api, new(v1alpha1.ApiDefinition))
+	case *v1alpha1.ApiV4Definition:
+		return getStoredAPI(ctx, ApiV4GVR, api, new(v1alpha1.ApiV4Definition))
+	default:
+		return nil, fmt.Errorf("unsupported API definition type %T", api)
+	}
+}
+
+func getStoredAPI[T core.ApiDefinitionObject](
+	ctx context.Context,
+	gvr schema.GroupVersionResource,
+	api core.ApiDefinitionObject,
+	target T,
+) (core.ApiDefinitionObject, error) {
+	stored, err := getResource(gvr, api.GetNamespace()).Get(ctx, api.GetName(), metav1.GetOptions{})
+	if err != nil {
+		return nil, err
+	}
+	return convert(stored.Object, target)
 }
 
 func GetAPIs(ctx context.Context, opts ListOptions) ([]core.ApiDefinitionObject, error) {
