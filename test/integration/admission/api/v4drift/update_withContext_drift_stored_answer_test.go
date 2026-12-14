@@ -26,6 +26,7 @@ import (
 	v4 "github.com/gravitee-io/gravitee-kubernetes-operator/api/model/api/v4"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	admissionv4 "github.com/gravitee-io/gravitee-kubernetes-operator/internal/admission/api/v4"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/apiv4"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift/remote"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/test/internal/integration/apim"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/test/internal/integration/constants"
@@ -51,6 +52,16 @@ var _ = Describe("Validate drift against APIM's answer at the last write", label
 		listener := stored.Spec().Listeners[0].Http
 		Expect(listener.Paths[0].Path).To(Equal("/" + rewrittenPath(fixtures) + "/"))
 		Expect(listener.Cors.AllowHeaders).To(ConsistOf("content-type"))
+
+		By("hashing the API a GET answers like the stored answer: APIM did not change it since the write")
+		client, err := apiv4.CreateAPIMClient(ctx, fixtures.APIv4)
+		Expect(err).ToNot(HaveOccurred())
+		dto, err := apiv4.ToDTO(fixtures.APIv4)
+		Expect(err).ToNot(HaveOccurred())
+		state, err := apiv4.GetState(ctx, client, dto)
+		Expect(err).ToNot(HaveOccurred())
+		_, storedHash := fixtures.APIv4.GetRemotePayload()
+		Expect(remote.Hash(state.Spec())).To(Equal(storedHash))
 	})
 
 	It("should admit an update when APIM only holds the values it rewrote at the last write", func() {
@@ -88,7 +99,10 @@ var _ = Describe("Validate drift against APIM's answer at the last write", label
 	// APIM's dynamic properties service writes the properties it fetches into the API, marked dynamic, on its own
 	// schedule. Here APIM is given such a property directly, as the service would store it.
 	It("should admit an update after APIM's dynamic properties service wrote a property", func() {
-		fixtures := apiWithRewrittenValues()
+		// A static property, so that the resource sets the properties and the dynamic one is compared, then left out.
+		fixtures := apiWithRewrittenValues(func(api *v1alpha1.ApiV4Definition) {
+			api.Spec.Properties = []*base.Property{{Key: new("team"), Value: new("orders")}}
+		})
 
 		By("writing a dynamic property in APIM, as its service would")
 		changeInAPIM(ctx, fixtures, func(api *v1alpha1.ApiV4Definition) {
@@ -136,8 +150,9 @@ var _ = Describe("Validate secret templates against a context that reads its cre
 	})
 })
 
-// apiWithRewrittenValues applies an API whose listener path has no slashes and whose CORS header is in mixed case.
-func apiWithRewrittenValues() *fixture.Objects {
+// apiWithRewrittenValues applies an API whose listener path has no slashes and whose CORS header is in mixed case,
+// edited by each of edits first.
+func apiWithRewrittenValues(edits ...func(*v1alpha1.ApiV4Definition)) *fixture.Objects {
 	GinkgoHelper()
 	fixtures := fixture.Builder().
 		WithAPIv4(constants.ApiV4WithContextFile).
@@ -151,6 +166,9 @@ func apiWithRewrittenValues() *fixture.Objects {
 		"cors": {"enabled": true, "allowOrigin": ["https://app.example.com"], "allowHeaders": ["Content-Type"]}
 	}`), listener)).To(Succeed())
 	fixtures.APIv4.Spec.Listeners = []*v4.GenericListener{listener}
+	for _, edit := range edits {
+		edit(fixtures.APIv4)
+	}
 	return fixtures.Apply()
 }
 
