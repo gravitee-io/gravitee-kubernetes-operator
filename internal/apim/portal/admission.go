@@ -53,6 +53,13 @@ func StoredRemote(old *v1alpha1.Portal, _ sdk.Portal) (sdk.Portal, bool, error) 
 	return state.Spec(), true, nil
 }
 
+// RemoteUnchanged tells whether remote is what APIM answered at the operator's last write, from the hash the status of
+// old keeps.
+func RemoteUnchanged(old *v1alpha1.Portal, remoteSpec sdk.Portal) bool {
+	_, stored := old.GetRemotePayload()
+	return remote.Unchanged(stored, remoteSpec)
+}
+
 // GetRemote fetches the portal from APIM as the payload a PUT would send, for drift detection.
 func GetRemote(ctx context.Context, client *apim.SDKClient, dto sdk.Portal) (sdk.Portal, error) {
 	state, err := GetState(ctx, client, dto)

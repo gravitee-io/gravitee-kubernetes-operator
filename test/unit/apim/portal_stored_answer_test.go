@@ -231,3 +231,39 @@ var _ = Describe("Portal stored answer", func() {
 		})
 	})
 })
+
+var _ = Describe("apimportal.RemoteUnchanged", func() {
+	// fetched returns APIM's current state of the portal, as the webhook maps it.
+	fetched := func(edit func(*sdk.PortalState)) sdk.Portal {
+		GinkgoHelper()
+		var state sdk.PortalState
+		Expect(json.Unmarshal([]byte(portalAnswer), &state)).To(Succeed())
+		if edit != nil {
+			edit(&state)
+		}
+		return state.Spec()
+	}
+	// withHashOnly returns the portal with only the hash of APIM's answer to its last write in its status.
+	withHashOnly := func() *v1alpha1.Portal {
+		GinkgoHelper()
+		hash, err := remote.Hash(fetched(nil))
+		Expect(err).ToNot(HaveOccurred())
+		prtl := portalOnDeprecatedNavigation()
+		prtl.SetRemotePayload("", hash)
+		return prtl
+	}
+
+	It("is true when APIM holds what it answered at the last write", func() {
+		Expect(apimportal.RemoteUnchanged(withHashOnly(), fetched(nil))).To(BeTrue())
+	})
+
+	It("is false when APIM changed since the last write", func() {
+		changed := fetched(func(s *sdk.PortalState) { s.Name = "Changed in the console" })
+
+		Expect(apimportal.RemoteUnchanged(withHashOnly(), changed)).To(BeFalse())
+	})
+
+	It("is false when the status keeps no hash", func() {
+		Expect(apimportal.RemoteUnchanged(portalOnDeprecatedNavigation(), fetched(nil))).To(BeFalse())
+	})
+})
