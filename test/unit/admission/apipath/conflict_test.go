@@ -204,7 +204,7 @@ var _ = Describe("ValidateNoConflictingPath", func() {
 
 		It("refuses the API when the conflict cannot be checked", func() {
 			cluster(v2API("ns", "existing", virtualHost("", "/v1")))
-			server.failing = true
+			server.fail()
 
 			err := base.ValidateNoConflictingPath(ctx, incoming())
 
@@ -221,10 +221,10 @@ var _ = Describe("ValidateNoConflictingPath", func() {
 		)
 
 		Expect(base.ValidateNoConflictingPath(ctx, v2API("ns", "api", virtualHost("", "/c")))).To(BeNil())
-		Expect(server.reads).To(BeEmpty())
+		Expect(server.readPaths()).To(BeEmpty())
 
 		Expect(base.ValidateNoConflictingPath(ctx, v2API("ns", "api", virtualHost("", "/a")))).ToNot(BeNil())
-		Expect(server.reads).To(ConsistOf("/apis/gravitee.io/v1alpha1/namespaces/ns/apidefinitions/existing"))
+		Expect(server.readPaths()).To(ConsistOf("/apis/gravitee.io/v1alpha1/namespaces/ns/apidefinitions/existing"))
 	})
 
 	It("returns a severe error when the index is missing", func() {
