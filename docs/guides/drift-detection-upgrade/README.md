@@ -2,9 +2,9 @@
 
 ## What changes
 
-From this version, GKO keeps APIM's answer to its last write in the status of each `ApiV4Definition`. Drift detection
-compares with that answer, so values APIM rewrites on save (path slashes, CORS header case, defaults) no longer read as
-changes made in the console.
+From this version, GKO keeps APIM's answer to its last write in the status of each `ApiV4Definition` and `Portal`.
+Drift detection compares with that answer, so values APIM rewrites on save (path slashes, CORS header case, defaults)
+no longer read as changes made in the console.
 
 ## Resources synced before the upgrade
 
