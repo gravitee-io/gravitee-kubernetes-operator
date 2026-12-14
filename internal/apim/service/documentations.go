@@ -100,10 +100,7 @@ func (svc *Documentations) GetByHRID(parent DocumentationParent, docHrid string)
 // the owning portal or API, computing the parent HRID from the resolved object.
 func (svc *Documentations) documentationsTarget(parent DocumentationParent) *gohttp.URL {
 	if parent.API != nil {
-		apiRef := refs.NewNamespacedNameFromObject(parent.API)
-		return svc.AutomationTarget("apis").
-			WithPath(apiRef.HRID()).
-			WithPath("documentations")
+		return apiNavigationTarget(svc.Client, parent.API, "documentations")
 	}
 	portalHrid := refs.NewNamespacedNameFromObject(parent.Portal).HRID()
 	return svc.AutomationTarget("portals").
