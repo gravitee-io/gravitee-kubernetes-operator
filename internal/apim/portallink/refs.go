@@ -37,6 +37,7 @@ func ResolveRefs(ctx context.Context, obj *v1alpha1.PortalLink, _ string) error 
 	if err != nil || !parent.HasContext() {
 		return err
 	}
+	obj.Resolved = navigation.LegacyAPI(parent, obj.Spec.API, obj.GetNamespace())
 	if err = navigation.ResolveContext(ctx, parent); err != nil || obj.IsBeingDeleted() {
 		return err
 	}
@@ -51,4 +52,11 @@ func parentRefs(obj *v1alpha1.PortalLink) navigation.ParentRefs {
 		Portal:    obj.Spec.Portal,
 		API:       obj.Spec.API,
 	}
+}
+
+// ResolveLegacyAPI records the id of the link's API when it was created before the Automation API, for admission,
+// which reports the references itself: an API that cannot be read is left to those checks.
+func ResolveLegacyAPI(ctx context.Context, obj *v1alpha1.PortalLink, ns string) error {
+	obj.Resolved = navigation.ResolveLegacyAPIs(ctx, ns, obj.Spec.API)
+	return nil
 }

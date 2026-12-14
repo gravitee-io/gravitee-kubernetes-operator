@@ -29,10 +29,12 @@ import (
 var ErrNotExactlyOneParent = errors.New("exactly one of portalRef / apiRef must be set")
 
 // Parent is the HRID of the portal or the API a link or documentation page belongs to: exactly one is
-// set. It goes in the request path, never in the payload.
+// set. It goes in the request path, never in the payload. ApiHridContainsUUID marks an ApiHrid that holds the id
+// of an API created before the Automation API.
 type Parent struct {
-	PortalHrid string
-	ApiHrid    string
+	PortalHrid          string
+	ApiHrid             string
+	ApiHridContainsUUID bool
 }
 
 // IsAPI reports a resource that belongs to an API.
@@ -50,6 +52,23 @@ func ParentFromRefs(portalRef, apiRef *refs.NamespacedName, ns string) (Parent, 
 		return Parent{ApiHrid: hridOf(*apiRef, ns)}, nil
 	}
 	return Parent{PortalHrid: hridOf(*portalRef, ns)}, nil
+}
+
+// WithLegacyAPI addresses an API parent created before the Automation API by its id.
+func (p Parent) WithLegacyAPI(resolved v1alpha1.PortalNavigationResolved) Parent {
+	if p.IsAPI() {
+		p.ApiHrid, p.ApiHridContainsUUID = LegacyAPIID(resolved, p.ApiHrid)
+	}
+	return p
+}
+
+// HridContainsApiUUID is the query parameter of an API parent's page and link calls: set only for an API created
+// before the Automation API.
+func (p Parent) HridContainsApiUUID() *bool {
+	if !p.ApiHridContainsUUID {
+		return nil
+	}
+	return new(true)
 }
 
 func hridOf(ref refs.NamespacedName, ns string) string {

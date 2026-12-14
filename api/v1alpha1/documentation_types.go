@@ -100,6 +100,8 @@ type Documentation struct {
 	metav1.ObjectMeta `json:"metadata,omitempty"`
 	Spec              DocumentationSpec   `json:"spec,omitempty"`
 	Status            DocumentationStatus `json:"status,omitempty"`
+
+	Resolved PortalNavigationResolved `json:"-"`
 }
 
 // DocumentationList contains a list of Documentation resources.
