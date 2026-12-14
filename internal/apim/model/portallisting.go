@@ -22,9 +22,11 @@ type PortalListingDTO struct {
 }
 
 type PortalListingApiEntryDTO struct {
-	ApiHrid  string `json:"apiHrid,omitempty"`
-	Location string `json:"location,omitempty"`
-	Order    *int32 `json:"order,omitempty"`
+	ApiHrid string `json:"apiHrid,omitempty"`
+	// ApiHridContainsUUID marks an ApiHrid that holds the id of an API created before the Automation API
+	ApiHridContainsUUID bool   `json:"apiHridContainsUUID,omitempty"`
+	Location            string `json:"location,omitempty"`
+	Order               *int32 `json:"order,omitempty"`
 }
 
 type PortalListingState struct {

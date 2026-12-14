@@ -164,7 +164,7 @@ func validateDryRun(ctx context.Context, listing *v1alpha1.PortalListing) *error
 		return errs
 	}
 
-	status, err := apimClient.Listings.DryRunCreateOrUpdate(cp, prtl)
+	status, err := apimClient.Listings.DryRunCreateOrUpdate(cp, prtl, dynamic.ResolveListedAPIs(ctx, listing)...)
 	if err != nil {
 		errs.AddSevere(err.Error())
 		return errs
