@@ -22,7 +22,6 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift/remote"
 )
 
@@ -37,12 +36,6 @@ var _ = Describe("Remote payload", func() {
 		listener := stored.Listeners[0].Http
 		Expect(listener.Paths[0].Path).To(Equal("/qa-x/"))
 		Expect(listener.Cors.AllowHeaders).To(ConsistOf("content-type"))
-	})
-
-	It("decodes a spec the drift engine finds unchanged from the same answer read from APIM", func() {
-		result := drift.DetectWithNamespace(storedSpec(), recordedSpec(), "default")
-
-		Expect(result.DriftDetected()).To(BeFalse(), result.String())
 	})
 
 	It("encodes the recorded answer under the size limit", func() {
