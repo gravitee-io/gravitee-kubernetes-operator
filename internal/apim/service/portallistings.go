@@ -22,6 +22,7 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/client"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/model"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
 )
 
@@ -33,24 +34,29 @@ func NewListings(client *client.Client) *Listings {
 	return &Listings{Client: client}
 }
 
+// CreateOrUpdate writes the listing. apis are the listed APIs GKO could read: an entry whose API is one of them and
+// was created before the Automation API is sent by the API's id.
 func (svc *Listings) CreateOrUpdate(
 	listing *v1alpha1.PortalListing,
 	prtl *v1alpha1.Portal,
+	apis ...core.ApiDefinitionObject,
 ) (portallisting.Status, error) {
-	return svc.createOrUpdate(listing, prtl, false)
+	return svc.createOrUpdate(listing, prtl, false, apis)
 }
 
 func (svc *Listings) DryRunCreateOrUpdate(
 	listing *v1alpha1.PortalListing,
 	prtl *v1alpha1.Portal,
+	apis ...core.ApiDefinitionObject,
 ) (portallisting.Status, error) {
-	return svc.createOrUpdate(listing, prtl, true)
+	return svc.createOrUpdate(listing, prtl, true, apis)
 }
 
 func (svc *Listings) createOrUpdate(
 	listing *v1alpha1.PortalListing,
 	prtl *v1alpha1.Portal,
 	dryRun bool,
+	apis []core.ApiDefinitionObject,
 ) (portallisting.Status, error) {
 	portalHrid := refs.NewNamespacedNameFromObject(prtl).HRID()
 	url := svc.AutomationTarget("portals").
@@ -58,7 +64,7 @@ func (svc *Listings) createOrUpdate(
 		WithPath("listings").
 		WithQueryParam("dryRun", strconv.FormatBool(dryRun))
 
-	dto := toPortalListingDTO(listing)
+	dto := toPortalListingDTO(listing, apis...)
 	importStatus := &portallisting.Status{}
 
 	if err := svc.HTTP.Put(url.String(), dto, &importStatus); err != nil {
@@ -93,7 +99,10 @@ func (svc *Listings) GetByHRID(portalHrid, listingHrid string) (*model.PortalLis
 	return listing, nil
 }
 
-func toPortalListingDTO(listing *v1alpha1.PortalListing) *model.PortalListingDTO {
+// toPortalListingDTO maps the listing. apis are the listed APIs GKO could read: an entry whose API is one of them and was
+// created before the Automation API names the API by its id (GKO-3517).
+func toPortalListingDTO(listing *v1alpha1.PortalListing, apis ...core.ApiDefinitionObject) *model.PortalListingDTO {
+	legacyIDs := legacyAPIIDs(apis)
 	dto := &model.PortalListingDTO{
 		HRID: refs.NewNamespacedNameFromObject(listing).HRID(),
 		APIs: make([]model.PortalListingApiEntryDTO, 0, len(listing.Spec.APIs)),
@@ -106,10 +115,16 @@ func toPortalListingDTO(listing *v1alpha1.PortalListing) *model.PortalListingDTO
 			ns = listing.Namespace
 		}
 		apiRef := refs.NewNamespacedName(ns, entry.Ref.Name)
+		apiHrid := apiRef.HRID()
+		apiID, containsUUID := legacyIDs[apiHrid]
+		if containsUUID {
+			apiHrid = apiID
+		}
 		dto.APIs = append(dto.APIs, model.PortalListingApiEntryDTO{
-			ApiHrid:  apiRef.HRID(),
-			Location: entry.Location,
-			Order:    entry.Order,
+			ApiHrid:             apiHrid,
+			ApiHridContainsUUID: containsUUID,
+			Location:            entry.Location,
+			Order:               entry.Order,
 		})
 	}
 
