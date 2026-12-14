@@ -16,6 +16,8 @@ package search
 
 import (
 	"context"
+	"fmt"
+	"net/http"
 	"path/filepath"
 	"sort"
 
@@ -25,6 +27,7 @@ import (
 	"k8s.io/apimachinery/pkg/util/errors"
 	"sigs.k8s.io/controller-runtime/pkg/cache"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/healthz"
 )
 
 const (
@@ -57,6 +60,25 @@ func indexContextPaths[T core.ApiDefinitionObject](api T, fields *[]string) {
 		}
 		seen[key] = true
 		*fields = append(*fields, key)
+	}
+}
+
+// ContextPathsReady is a readiness check that fails until c holds every ApiDefinition and ApiV4Definition.
+// Until then FindAPIsByContextPath fails or blocks, and admission refuses the API; the manager serves the
+// webhooks before it starts the cache. The check covers these two kinds only: an unrelated informer that
+// cannot sync must not take the webhooks down.
+func ContextPathsReady(c cache.Cache) healthz.Checker {
+	return func(req *http.Request) error {
+		for _, api := range []client.Object{&v1alpha1.ApiDefinition{}, &v1alpha1.ApiV4Definition{}} {
+			informer, err := c.GetInformer(req.Context(), api, cache.BlockUntilSynced(false))
+			if err != nil {
+				return fmt.Errorf("cannot get the informer of %T: %w", api, err)
+			}
+			if !informer.HasSynced() {
+				return fmt.Errorf("the cache of %T is not synced", api)
+			}
+		}
+		return nil
 	}
 }
 
