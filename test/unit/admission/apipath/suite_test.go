@@ -22,6 +22,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 
@@ -126,6 +127,20 @@ func (s *apiServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_ = json.Unmarshal(b, &body)
 	body["apiVersion"], body["kind"] = "gravitee.io/v1alpha1", "Any"
 	_ = json.NewEncoder(w).Encode(body)
+}
+
+// fail makes every read of the API server return a 500, until the next call to stored or cluster.
+func (s *apiServer) fail() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.failing = true
+}
+
+// readPaths returns the paths read since the last call to stored or cluster.
+func (s *apiServer) readPaths() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.reads)
 }
 
 // stored makes objects what the API server holds, where it differs from the cache.
