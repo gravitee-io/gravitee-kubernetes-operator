@@ -99,10 +99,7 @@ func (svc *Links) GetByHRID(parent LinkParent, linkHrid string) (*model.PortalLi
 // or API, computing the parent HRID from the resolved object.
 func (svc *Links) linksTarget(parent LinkParent) *gohttp.URL {
 	if parent.API != nil {
-		apiRef := refs.NewNamespacedName(parent.API.GetNamespace(), parent.API.GetName())
-		return svc.AutomationTarget("apis").
-			WithPath(apiRef.HRID()).
-			WithPath("links")
+		return apiNavigationTarget(svc.Client, parent.API, "links")
 	}
 	portalHrid := refs.NewNamespacedNameFromObject(parent.Portal).HRID()
 	return svc.AutomationTarget("portals").

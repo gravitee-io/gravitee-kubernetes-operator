@@ -130,3 +130,17 @@ func getResource(gvr schema.GroupVersionResource, ns string) dynamic.ResourceInt
 	}
 	return GetClient().Resource(gvr).Namespace(ns)
 }
+
+// ResolveListedAPIs reads the APIs a listing names. An API that cannot be read is left out: the listing names it by
+// its hrid, and the checks that read the reference, or APIM, report it.
+func ResolveListedAPIs(ctx context.Context, listing *v1alpha1.PortalListing) []core.ApiDefinitionObject {
+	apis := make([]core.ApiDefinitionObject, 0, len(listing.Spec.APIs))
+	for i := range listing.Spec.APIs {
+		// Resolving writes the namespace into the reference: resolve a copy, the listing's own stays as written
+		ref := listing.Spec.APIs[i].Ref
+		if api, err := ResolveAPI(ctx, &ref, listing.GetNamespace()); err == nil {
+			apis = append(apis, api)
+		}
+	}
+	return apis
+}
