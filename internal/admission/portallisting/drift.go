@@ -49,6 +49,8 @@ func mergeDriftValidation(
 		return
 	}
 
+	// Both versions map the APIs created before the Automation API to their ids, as the remote holds them
+	apis := append(dynamic.ResolveListedAPIs(ctx, oldListing), dynamic.ResolveListedAPIs(ctx, newListing)...)
 	errs.MergeWith(drift.ValidateDriftWithContext(ctx, oldListing, newListing,
 		func(ctx context.Context) (*apim.APIM, error) {
 			return apim.FromContextRef(ctx, prtl.ContextRef(), prtl.GetNamespace())
@@ -56,7 +58,7 @@ func mergeDriftValidation(
 		resolveRefs,
 		getRemotePortalListing(prtl),
 		drift.MapDTO(func(listing *v1alpha1.PortalListing) model.PortalListingDTO {
-			return *service.ToPortalListingDTO(listing)
+			return *service.ToPortalListingDTO(listing, apis...)
 		}),
 	))
 }

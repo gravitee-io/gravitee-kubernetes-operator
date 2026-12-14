@@ -15,6 +15,8 @@
 package apim
 
 import (
+	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/api/base"
+	v4 "github.com/gravitee-io/gravitee-kubernetes-operator/api/model/api/v4"
 	nav "github.com/gravitee-io/gravitee-kubernetes-operator/api/model/navigation"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/model"
@@ -22,6 +24,7 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 var _ = Describe("PortalListing Drift detection", func() {
@@ -40,7 +43,7 @@ var _ = Describe("PortalListing Drift detection", func() {
 		),
 		Entry("equal struct from CRD mapping",
 			completePortalListingDTO(),
-			*service.ToPortalListingDTO(completePortalListingCRD()),
+			*service.ToPortalListingDTO(completePortalListingCRD(), apiCreatedBeforeTheAutomationAPI()),
 		),
 		Entry("unset visibility equivalent to any remote visibility resolved by APIM",
 			model.PortalListingDTO{
@@ -66,18 +69,46 @@ var _ = Describe("PortalListing Drift detection", func() {
 
 	Describe("All properties regression test", func() {
 		It("ensure no new property isn't tested are tested", func() {
-			expectedEquivalentNotHavingAnyZeroValue(completePortalListingDTO(), completePortalListingDTO())
+			// Only the entry of an API created before the Automation API sets every property
+			expectedEquivalentNotHavingAnyZeroValue(preAutomationAPIListingDTO(), preAutomationAPIListingDTO())
 		})
 	})
 })
 
+// completePortalListingDTO lists an API created with the Automation API, named by its hrid, and one created before
+// it, named by its id (GKO-3517).
 func completePortalListingDTO() model.PortalListingDTO {
 	GinkgoHelper()
-	return loadFixture[model.PortalListingDTO]("portal_listing_dto.json")
+	dto := loadFixture[model.PortalListingDTO]("portal_listing_dto.json")
+	byID := dto.APIs[0]
+	byID.ApiHrid, byID.ApiHridContainsUUID = preAutomationAPIID, true
+	dto.APIs = append(dto.APIs, byID)
+	return dto
+}
+
+func preAutomationAPIListingDTO() model.PortalListingDTO {
+	GinkgoHelper()
+	dto := completePortalListingDTO()
+	dto.APIs = dto.APIs[1:]
+	return dto
+}
+
+const preAutomationAPIID = "4210cd97-0d6b-4a3e-8f4c-5c6f0c1d2e3f"
+
+// apiCreatedBeforeTheAutomationAPI is the API of the CRD fixture's second entry, with an id and no
+// AutomationAPIManaged condition.
+func apiCreatedBeforeTheAutomationAPI() *v1alpha1.ApiV4Definition {
+	api := &v1alpha1.ApiV4Definition{ObjectMeta: metav1.ObjectMeta{Name: "pre-automation-api", Namespace: "default"}}
+	api.Spec.V4BaseApi = &v4.V4BaseApi{ApiBase: &base.ApiBase{}}
+	api.Status.ID = preAutomationAPIID
+	return api
 }
 
 func completePortalListingCRD() *v1alpha1.PortalListing {
 	GinkgoHelper()
-	fixture := loadFixture[v1alpha1.PortalListing]("portal_listing_crd.json")
-	return &fixture
+	listing := loadFixture[v1alpha1.PortalListing]("portal_listing_crd.json")
+	preAutomationAPI := listing.Spec.APIs[0]
+	preAutomationAPI.Ref.Name = "pre-automation-api"
+	listing.Spec.APIs = append(listing.Spec.APIs, preAutomationAPI)
+	return &listing
 }

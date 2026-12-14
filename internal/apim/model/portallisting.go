@@ -25,9 +25,11 @@ type PortalListingDTO struct {
 }
 
 type PortalListingApiEntryDTO struct {
-	ApiHrid  string `json:"apiHrid,omitempty"`
-	Location string `json:"location,omitempty"`
-	Order    *int32 `json:"order,omitempty"`
+	ApiHrid string `json:"apiHrid,omitempty"`
+	// ApiHridContainsUUID marks an ApiHrid that holds the id of an API created before the Automation API
+	ApiHridContainsUUID bool   `json:"apiHridContainsUUID,omitempty"`
+	Location            string `json:"location,omitempty"`
+	Order               *int32 `json:"order,omitempty"`
 	// Unset is omitted so that APIM resolves the visibility from the parent folder,
 	// which lives in the referenced Portal or API — out of reach of this mapper — so
 	// every value APIM may resolve to is accepted while the CRD declares none.
