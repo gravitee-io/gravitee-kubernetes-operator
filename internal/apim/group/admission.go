@@ -77,6 +77,13 @@ func StoredRemote(old *v1alpha1.Group, dto DTO) (DTO, bool, error) {
 	return RemoteDTO(dto, state), true, nil
 }
 
+// RemoteUnchanged tells whether remote is what APIM answered at the operator's last write, from the hash the status of
+// old keeps.
+func RemoteUnchanged(old *v1alpha1.Group, remoteDTO DTO) bool {
+	_, stored := old.GetRemotePayload()
+	return remote.Unchanged(stored, remoteDTO.Group)
+}
+
 // RemoteDTO is the DTO of the fetched state, carrying the flags of the CR's dto.
 func RemoteDTO(dto DTO, state sdk.GroupState) DTO {
 	// Spec is a shallow copy of the state: only reassign its fields, never mutate shared slices or maps.

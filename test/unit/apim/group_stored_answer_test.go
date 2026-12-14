@@ -166,3 +166,40 @@ var _ = Describe("apimgroup.DriftSpecs", func() {
 		Expect(report.String()).To(ContainSubstring("console-added"))
 	})
 })
+
+var _ = Describe("apimgroup.RemoteUnchanged", func() {
+	lastWrite := `{"hrid": "default-developers", "name": "Developers", "notifyMembers": true}`
+
+	// fetched returns APIM's current state of the group, as the webhook maps it.
+	fetched := func(state string) apimgroup.DTO {
+		GinkgoHelper()
+		var s sdk.GroupState
+		Expect(json.Unmarshal([]byte(state), &s)).To(Succeed())
+		return apimgroup.RemoteDTO(toDTO(developers()), s)
+	}
+	// withHashOnly returns the group with only the hash of APIM's answer to its last write in its status.
+	withHashOnly := func() *v1alpha1.Group {
+		GinkgoHelper()
+		var s sdk.GroupState
+		Expect(json.Unmarshal([]byte(lastWrite), &s)).To(Succeed())
+		hash, err := remote.Hash(s.Spec())
+		Expect(err).ToNot(HaveOccurred())
+		grp := developers()
+		grp.SetRemotePayload("", hash)
+		return grp
+	}
+
+	It("is true when APIM holds what it answered at the last write", func() {
+		Expect(apimgroup.RemoteUnchanged(withHashOnly(), fetched(lastWrite))).To(BeTrue())
+	})
+
+	It("is false when APIM changed since the last write", func() {
+		changed := `{"hrid": "default-developers", "name": "Changed in the console", "notifyMembers": true}`
+
+		Expect(apimgroup.RemoteUnchanged(withHashOnly(), fetched(changed))).To(BeFalse())
+	})
+
+	It("is false when the status keeps no hash", func() {
+		Expect(apimgroup.RemoteUnchanged(developers(), fetched(lastWrite))).To(BeFalse())
+	})
+})

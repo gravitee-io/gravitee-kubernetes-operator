@@ -37,13 +37,14 @@ type AdmissionCtrl struct {
 func NewAdmissionCtrl() AdmissionCtrl {
 	return AdmissionCtrl{
 		Lifecycle: lifecycle.NewAdmissionLifecycle(Lifecycle{
-			ClientFactory:  apimgroup.CreateAPIMClient,
-			PreCheck:       warnIgnoredMembers,
-			ToDTO:          apimgroup.ToDTO,
-			DryRun:         apimgroup.DryRun,
-			PayloadChanged: apimgroup.PayloadChanged,
-			GetRemote:      apimgroup.GetRemote,
-			StoredRemote:   apimgroup.StoredRemote,
+			ClientFactory:   apimgroup.CreateAPIMClient,
+			PreCheck:        warnIgnoredMembers,
+			ToDTO:           apimgroup.ToDTO,
+			DryRun:          apimgroup.DryRun,
+			PayloadChanged:  apimgroup.PayloadChanged,
+			GetRemote:       apimgroup.GetRemote,
+			StoredRemote:    apimgroup.StoredRemote,
+			RemoteUnchanged: apimgroup.RemoteUnchanged,
 			DriftSpecs: func(stored, newer, remote apimgroup.DTO, namespace string) (any, any, any) {
 				return apimgroup.DriftSpecs(stored, newer, remote, namespace)
 			},
