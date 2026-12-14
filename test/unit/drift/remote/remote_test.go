@@ -62,6 +62,16 @@ var _ = Describe("Remote payload", func() {
 		Expect(remote.IsCurrentVersion("v0:sha256:00")).To(BeFalse())
 	})
 
+	It("tells a spec APIM did not change since the hash of the last write", func() {
+		changed := recordedSpec()
+		changed.Description = new("Changed in the console")
+
+		Expect(remote.Unchanged(hashOf(storedSpec()), recordedSpec())).To(BeTrue())
+		Expect(remote.Unchanged(hashOf(storedSpec()), changed)).To(BeFalse())
+		Expect(remote.Unchanged("", recordedSpec())).To(BeFalse())
+		Expect(remote.Unchanged("v0:sha256:00", recordedSpec())).To(BeFalse())
+	})
+
 	It("fails on a payload it did not encode", func() {
 		var stored sdk.ApiV4State
 		Expect(remote.Decode("not a payload", &stored)).ToNot(Succeed())

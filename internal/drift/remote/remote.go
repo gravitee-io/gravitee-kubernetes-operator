@@ -85,6 +85,15 @@ func Hash(spec any) (string, error) {
 	return Version + ":sha256:" + hex.EncodeToString(sum[:]), nil
 }
 
+// Unchanged tells whether spec is what the stored hash was taken from, the spec APIM answered at the last write.
+func Unchanged(storedHash string, spec any) bool {
+	if !IsCurrentVersion(storedHash) {
+		return false
+	}
+	hash, err := Hash(spec)
+	return err == nil && hash == storedHash
+}
+
 // IsCurrentVersion tells whether a stored hash comes from this version of Encode.
 func IsCurrentVersion(hash string) bool {
 	return strings.HasPrefix(hash, Version+":")

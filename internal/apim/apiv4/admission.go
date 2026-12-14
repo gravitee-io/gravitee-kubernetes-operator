@@ -82,11 +82,7 @@ func StoredRemote(old *v1alpha1.ApiV4Definition, dto DTO) (DTO, bool, error) {
 // old keeps: the spec hashes the same when APIM did not change it.
 func RemoteUnchanged(old *v1alpha1.ApiV4Definition, remoteDTO DTO) bool {
 	_, stored := old.GetRemotePayload()
-	if !remote.IsCurrentVersion(stored) {
-		return false
-	}
-	hash, err := remote.Hash(remoteDTO.ApiV4)
-	return err == nil && hash == stored
+	return remote.Unchanged(stored, remoteDTO.ApiV4)
 }
 
 // RemoteDTO is the DTO of the fetched state, carrying the flags of the CR's dto. Under ignore-groups it carries
