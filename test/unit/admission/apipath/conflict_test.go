@@ -22,6 +22,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
+	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/admission/api/base"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/env"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
@@ -168,6 +169,62 @@ var _ = Describe("ValidateNoConflictingPath", func() {
 		err := base.ValidateNoConflictingPath(ctx, v2API("ns", "api", virtualHost("", "/a%zz")))
 
 		Expect(err).To(Equal(errors.NewSevere("path [/a%zz] is invalid")))
+	})
+
+	When("the cache trails the API server", func() {
+		incoming := func() *v1alpha1.ApiDefinition { return v2API("ns", "api", virtualHost("", "/v1")) }
+
+		It("admits a path the other API has left", func() {
+			cluster(v4API("ns", "existing", httpListener(listenerPath("", "/v1"))))
+			stored(v4API("ns", "existing", httpListener(listenerPath("", "/v2"))))
+
+			Expect(base.ValidateNoConflictingPath(ctx, incoming())).To(BeNil())
+		})
+
+		It("admits the path of a deleted API", func() {
+			cluster(v2API("ns", "existing", virtualHost("", "/v1")))
+			stored()
+
+			Expect(base.ValidateNoConflictingPath(ctx, incoming())).To(BeNil())
+		})
+
+		It("reports the next API still holding the path", func() {
+			cluster(
+				v2API("ns", "a-moved", virtualHost("", "/v1")),
+				v2API("ns", "b-holds", virtualHost("", "/v1")),
+			)
+			stored(
+				v2API("ns", "a-moved", virtualHost("", "/v2")),
+				v2API("ns", "b-holds", virtualHost("", "/v1")),
+			)
+
+			Expect(base.ValidateNoConflictingPath(ctx, incoming())).
+				To(Equal(errors.NewSeveref(conflictMessage, "/v1", "ns/b-holds")))
+		})
+
+		It("refuses the API when the conflict cannot be checked", func() {
+			cluster(v2API("ns", "existing", virtualHost("", "/v1")))
+			server.failing = true
+
+			err := base.ValidateNoConflictingPath(ctx, incoming())
+
+			Expect(err).ToNot(BeNil())
+			Expect(err.Severity).To(Equal(errors.Severe))
+			Expect(err.Error()).To(ContainSubstring("cannot check context path [/v1] against API [ns/existing]"))
+		})
+	})
+
+	It("reads the API server once per conflict, and not at all without one", func() {
+		cluster(
+			v2API("ns", "existing", virtualHost("", "/a")),
+			v2API("ns", "unrelated", virtualHost("", "/b")),
+		)
+
+		Expect(base.ValidateNoConflictingPath(ctx, v2API("ns", "api", virtualHost("", "/c")))).To(BeNil())
+		Expect(server.reads).To(BeEmpty())
+
+		Expect(base.ValidateNoConflictingPath(ctx, v2API("ns", "api", virtualHost("", "/a")))).ToNot(BeNil())
+		Expect(server.reads).To(ConsistOf("/apis/gravitee.io/v1alpha1/namespaces/ns/apidefinitions/existing"))
 	})
 
 	It("returns a severe error when the index is missing", func() {
