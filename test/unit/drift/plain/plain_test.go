@@ -168,4 +168,51 @@ var _ = Describe("Plain drift", func() {
 
 		Expect(report.Redact([]string{"s3cr3t"}).String()).ToNot(ContainSubstring("s3cr3t"))
 	})
+
+	Describe("a list paired by identity", func() {
+		byHrid := plain.ListKey{Path: "plans", Key: plain.Fields("hrid")}
+		free := plan{Hrid: "a-free", Name: "Free"}
+		gold := plan{Hrid: "c-gold", Name: "Gold"}
+		renamed := plan{Hrid: "c-gold", Name: "Renamed in the console"}
+		silver := plan{Hrid: "b-silver", Name: "Silver"}
+		withPlans := func(plans ...plan) api { return api{Plans: plans} }
+
+		It("names a value inside the list by the identity of its item", func() {
+			report, err := plain.Compare(withPlans(free, gold), withPlans(free, gold), withPlans(free, renamed), byHrid)
+
+			Expect(err).ToNot(HaveOccurred())
+			Expect(report.String()).To(Equal("--- GKO\n+++ Remote\n@@\n" +
+				"-plans[c-gold].name: Gold\n+plans[c-gold].name: Renamed in the console\n"))
+		})
+
+		It("compares the item APIM changed though the resource added one before it", func() {
+			report, err := plain.Compare(withPlans(free, gold), withPlans(free, silver, gold), withPlans(free, renamed), byHrid)
+
+			Expect(err).ToNot(HaveOccurred())
+			Expect(report.String()).To(ContainSubstring("+plans[c-gold].name: Renamed in the console"))
+		})
+
+		It("finds none when the resource holds the change and removed another item", func() {
+			report, err := plain.Compare(withPlans(free, gold), withPlans(renamed), withPlans(free, renamed), byHrid)
+
+			Expect(err).ToNot(HaveOccurred())
+			Expect(report.Drifted()).To(BeFalse())
+		})
+
+		It("reports an item APIM gained that the resource does not list", func() {
+			report, err := plain.Compare(withPlans(free), withPlans(free), withPlans(free, gold), byHrid)
+
+			Expect(err).ToNot(HaveOccurred())
+			Expect(report.String()).To(ContainSubstring("+plans[c-gold].name: Gold"))
+		})
+
+		It("pairs by position when two items share an identity", func() {
+			twin := plan{Hrid: "a-free", Name: "Twin"}
+
+			report, err := plain.Compare(withPlans(free, twin), withPlans(free, twin), withPlans(free, renamed), byHrid)
+
+			Expect(err).ToNot(HaveOccurred())
+			Expect(report.String()).To(ContainSubstring("plans[1].name"))
+		})
+	})
 })

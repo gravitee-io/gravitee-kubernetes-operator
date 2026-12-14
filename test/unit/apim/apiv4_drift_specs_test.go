@@ -21,6 +21,7 @@ import (
 	. "github.com/onsi/gomega"
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/apiv4"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift/plain"
 )
 
 // apiV4DTO is a DTO whose spec the test fills; stored, new and remote start from it.
@@ -29,18 +30,42 @@ func apiV4DTO(spec sdk.ApiV4) apiv4.DTO {
 }
 
 var _ = Describe("apiv4.DriftSpecs", func() {
-	It("orders plans and pages by hrid on every side, so that they pair by identity", func() {
-		dto := apiV4DTO(sdk.ApiV4{
-			Plans: []sdk.PlanV4{{Hrid: "b"}, {Hrid: "a"}},
-			Pages: []sdk.PageV4{{Hrid: "y"}, {Hrid: "x"}},
+	// compare runs the stored-answer comparison the webhook runs, rules and identity keys included.
+	compare := func(stored, newer, remote sdk.ApiV4) plain.Report {
+		GinkgoHelper()
+		s, n, r := apiv4.DriftSpecs(apiV4DTO(stored), apiV4DTO(newer), apiV4DTO(remote), "ns")
+		report, err := plain.Compare(s, n, r, apiv4.DriftKeys...)
+		Expect(err).ToNot(HaveOccurred())
+		return report
+	}
+
+	Describe("plans pair by hrid, whatever their positions", func() {
+		free := sdk.PlanV4{Hrid: "a-free", Name: "Free", Description: new("No key")}
+		gold := sdk.PlanV4{Hrid: "c-gold", Name: "Gold", Description: new("Paid tier")}
+		goldInConsole := gold
+		goldInConsole.Description = new("Changed in the console")
+		silver := sdk.PlanV4{Hrid: "b-silver", Name: "Silver"}
+
+		It("refuses a console change to a plan when the resource adds a plan before it", func() {
+			report := compare(
+				sdk.ApiV4{Plans: []sdk.PlanV4{free, gold}},
+				sdk.ApiV4{Plans: []sdk.PlanV4{free, silver, gold}},
+				sdk.ApiV4{Plans: []sdk.PlanV4{free, goldInConsole}},
+			)
+
+			Expect(report.String()).To(Equal("--- GKO\n+++ Remote\n@@\n" +
+				"-plans[c-gold].description: Paid tier\n+plans[c-gold].description: Changed in the console\n"))
 		})
 
-		stored, newer, remote := apiv4.DriftSpecs(dto, dto, dto, "ns")
+		It("admits a resource that adds a plan and holds the console change", func() {
+			report := compare(
+				sdk.ApiV4{Plans: []sdk.PlanV4{free, gold}},
+				sdk.ApiV4{Plans: []sdk.PlanV4{free, silver, goldInConsole}},
+				sdk.ApiV4{Plans: []sdk.PlanV4{free, goldInConsole}},
+			)
 
-		for _, spec := range []sdk.ApiV4{stored, newer, remote} {
-			Expect(spec.Plans).To(HaveExactElements(HaveField("Hrid", "a"), HaveField("Hrid", "b")))
-			Expect(spec.Pages).To(HaveExactElements(HaveField("Hrid", "x"), HaveField("Hrid", "y")))
-		}
+			Expect(report.Drifted()).To(BeFalse())
+		})
 	})
 
 	It("leaves out the properties APIM's dynamic properties service writes", func() {
@@ -65,7 +90,7 @@ var _ = Describe("apiv4.DriftSpecs", func() {
 		Expect(remote.Metadata).To(ConsistOf(HaveField("Name", "team")))
 	})
 
-	It("leaves out the members, categories and groups only the resource lists: APIM drops the unknown ones", func() {
+	It("leaves out the members, categories and groups neither the stored answer nor APIM holds: APIM drops the unknown ones", func() {
 		inAPIM := apiV4DTO(sdk.ApiV4{
 			Members:    []sdk.Member{{Source: "memory", SourceId: "known"}},
 			Categories: []string{"known"},
@@ -84,6 +109,26 @@ var _ = Describe("apiv4.DriftSpecs", func() {
 		Expect(spec.Groups).To(ConsistOf("known"))
 	})
 
+	It("refuses an update after the console removed a member, a category and a group the resource lists", func() {
+		alice := sdk.Member{Source: "memory", SourceId: "alice", Role: "USER"}
+		bob := sdk.Member{Source: "memory", SourceId: "bob", Role: "USER"}
+		resource := sdk.ApiV4{
+			Members: []sdk.Member{alice, bob}, Categories: []string{"finance", "orders"}, Groups: []string{"ns-dev", "ns-ops"},
+		}
+
+		report := compare(
+			resource,
+			resource,
+			sdk.ApiV4{Members: []sdk.Member{alice}, Categories: []string{"orders"}, Groups: []string{"ns-dev"}},
+		)
+
+		Expect(report.String()).To(SatisfyAll(
+			ContainSubstring("-members[memory:bob].sourceId: bob"),
+			ContainSubstring("-categories:\n-- finance\n-- orders\n+categories:\n+- orders"),
+			ContainSubstring("-groups:\n-- dev\n-- ops\n+groups:\n+- dev"),
+		))
+	})
+
 	It("compares groups without the namespace prefix, as a set", func() {
 		inAPIM := apiV4DTO(sdk.ApiV4{Groups: []string{"b", "a"}})
 		newer := apiV4DTO(sdk.ApiV4{Groups: []string{"ns-a", "ns-b"}})
@@ -94,22 +139,36 @@ var _ = Describe("apiv4.DriftSpecs", func() {
 		Expect(remote.Groups).To(Equal([]string{"a", "b"}))
 	})
 
-	It("orders labels, tags, metadata and properties on every side: their order means nothing to APIM", func() {
+	It("orders categories, labels and tags on every side: they are sets to APIM", func() {
 		dto := apiV4DTO(sdk.ApiV4{
+			Categories: []string{"orders", "finance"},
 			Labels:     []string{"internal", "beta"},
 			Tags:       []string{"public", "eu"},
-			Metadata:   []sdk.Metadata{{Name: "team"}, {Name: "owner"}},
-			Properties: []sdk.Property{{Key: "b"}, {Key: "a"}},
 		})
 
 		stored, newer, remote := apiv4.DriftSpecs(dto, dto, dto, "ns")
 
 		for _, spec := range []sdk.ApiV4{stored, newer, remote} {
+			Expect(spec.Categories).To(Equal([]string{"finance", "orders"}))
 			Expect(spec.Labels).To(Equal([]string{"beta", "internal"}))
 			Expect(spec.Tags).To(Equal([]string{"eu", "public"}))
-			Expect(spec.Metadata).To(HaveExactElements(HaveField("Name", "owner"), HaveField("Name", "team")))
-			Expect(spec.Properties).To(HaveExactElements(HaveField("Key", "a"), HaveField("Key", "b")))
 		}
+	})
+
+	It("pairs metadata by name and properties by key: their order means nothing to APIM", func() {
+		resource := sdk.ApiV4{
+			Metadata:   []sdk.Metadata{{Name: "team", Value: new("orders")}, {Name: "owner", Value: new("ops")}},
+			Properties: []sdk.Property{{Key: "b", Value: "2"}, {Key: "a", Value: "1"}},
+		}
+		inAPIM := sdk.ApiV4{
+			Metadata:   []sdk.Metadata{{Name: "owner", Value: new("ops")}, {Name: "team", Value: new("orders")}},
+			Properties: []sdk.Property{{Key: "a", Value: "1"}, {Key: "b", Value: "2"}},
+		}
+		changed := inAPIM
+		changed.Metadata = []sdk.Metadata{{Name: "owner", Value: new("ops")}, {Name: "team", Value: new("console")}}
+
+		Expect(compare(inAPIM, resource, changed).String()).To(Equal("--- GKO\n+++ Remote\n@@\n" +
+			"-metadata[team].value: orders\n+metadata[team].value: console\n"))
 	})
 
 	It("leaves the DTOs it was given unchanged", func() {

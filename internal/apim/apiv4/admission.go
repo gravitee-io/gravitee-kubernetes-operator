@@ -98,9 +98,6 @@ func RemoteDTO(dto DTO, state sdk.ApiV4State) DTO {
 		Synced:                 dto.Synced,
 		Gateway:                dto.Gateway,
 	}
-	if dto.PlanOrder != nil {
-		remote.PlanOrder = planRanks(remote.Plans)
-	}
 	if dto.IgnoreGroups {
 		remote.Groups = dto.Groups
 	}

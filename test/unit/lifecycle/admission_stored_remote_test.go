@@ -116,18 +116,19 @@ var _ = Describe("AdmissionLifecycle drift with a stored answer", func() {
 		Expect(errs.Severe).To(ConsistOf(HaveField("Message", ContainSubstring("changed in the console"))))
 	})
 
-	It("compares with the previous version of the resource when no answer is stored", func() {
-		a := comparing(testDTO{}, testDTO{Key: "g1", Name: "G1"})
+	It("admits an update with a warning when no answer is stored: the next sync stores one", func() {
+		a := comparing(testDTO{}, testDTO{Key: "g1", Name: "changed in the console"})
 		a.StoredRemote = func(*v1alpha1.Group, testDTO) (testDTO, bool, error) { return testDTO{}, false, nil }
 		g := synced(newGroup("g1", "ns"))
 
 		errs := a.ValidateUpdate(ctx, g, g.DeepCopy())
 
-		Expect(errs.Severe).To(ConsistOf(HaveField("Message", ContainSubstring("drift detected"))))
+		Expect(errs.IsSevere()).To(BeFalse())
+		Expect(errs.Warning).To(ContainElement(HaveField("Message", ContainSubstring("no answer from APIM is stored"))))
 	})
 
-	It("compares with the previous version of the resource, with a warning, when the stored answer cannot be read", func() {
-		a := comparing(testDTO{}, testDTO{Key: "g1", Name: "g1"})
+	It("admits an update with a warning when the stored answer cannot be read", func() {
+		a := comparing(testDTO{}, testDTO{Key: "g1", Name: "changed in the console"})
 		a.StoredRemote = func(*v1alpha1.Group, testDTO) (testDTO, bool, error) {
 			return testDTO{}, false, errors.New("unable to decode the stored payload")
 		}

@@ -24,6 +24,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift/plain"
 	gerrors "github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
 )
 
@@ -206,8 +207,9 @@ type AdmissionLifecycle[T core.ContextAwareObject, D store.Identifiable, C core.
 
 	// StoredRemote is set for a resource whose status keeps APIM's answer (ResourceLifecycle.StoredAnswer). Drift
 	// compares that answer with the remote instead of the previous version of the resource, so values APIM rewrote
-	// at the last write are not taken for changes made in APIM. With drift detection on, a secret template is
-	// refused: that answer would hold the secret's value. Nil skips both.
+	// at the last write are not taken for changes made in APIM. With no answer stored, drift is skipped with a
+	// warning: the next write stores one. With drift detection on, a secret template is refused: that answer would
+	// hold the secret's value. Nil skips both and compares with the previous version of the resource.
 	StoredRemote StoredRemoteFunc[T, D]
 
 	// RemoteUnchanged tells whether remote is what APIM answered at the operator's last write, from the hash the
@@ -219,8 +221,13 @@ type AdmissionLifecycle[T core.ContextAwareObject, D store.Identifiable, C core.
 	// Nil compares the DTOs as they are.
 	DriftSpecs func(stored, newer, remote D, namespace string) (any, any, any)
 
-	// DriftDTO normalises the old, new and remote DTOs before drift compares them, for rules that apply to the
-	// comparison only. Nil compares the DTOs as ToDTO and GetRemote return them.
+	// DriftKeys names the lists of objects drift pairs by identity when it compares a stored answer (plain.ListKey).
+	// The other lists pair by position.
+	DriftKeys []plain.ListKey
+
+	// DriftDTO normalises the old, new and remote DTOs before drift compares them with the previous version of the
+	// resource (no StoredRemote), for rules that apply to the comparison only. Nil compares the DTOs as ToDTO and
+	// GetRemote return them.
 	DriftDTO DriftDTOFunc[D]
 
 	// DeferDrift skips drift while the stored object is not what the remote holds (its last apply was refused) or

@@ -53,7 +53,7 @@ func NewAdmissionCtrl() AdmissionCtrl {
 			DriftSpecs: func(stored, newer, remote apiv4.DTO, namespace string) (any, any, any) {
 				return apiv4.DriftSpecs(stored, newer, remote, namespace)
 			},
-			DriftDTO:    apiv4.DriftDTO,
+			DriftKeys:   apiv4.DriftKeys,
 			DeleteCheck: deleteCheck,
 			// The v4 admission messages are the ones the webhook reported before the lifecycle.
 			UnprefixedResolveErrors: true,

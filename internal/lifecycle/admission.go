@@ -252,11 +252,6 @@ func (a AdmissionLifecycle[T, D, C]) detectDrift(
 		}
 	}
 
-	oldCopy, ok := oldObj.DeepCopyObject().(T)
-	if !ok {
-		errs.AddSeveref("lifecycle: DeepCopyObject is not %T", oldObj)
-		return
-	}
 	newCopy, ok := newObj.DeepCopyObject().(T)
 	if !ok {
 		errs.AddSeveref("lifecycle: DeepCopyObject is not %T", newObj)
@@ -279,23 +274,16 @@ func (a AdmissionLifecycle[T, D, C]) detectDrift(
 		return
 	}
 
-	if a.StoredRemote != nil && syncPending(oldObj) {
-		errs.AddWarning("drift detection skipped: the previous version of this resource is not synced yet")
-		return
-	}
-	if a.RemoteUnchanged != nil && a.RemoteUnchanged(oldObj, remote) {
-		return
-	}
-	if stored, ok := a.storedRemote(oldObj, newDTO, errs); ok {
-		s, n, r := any(stored), any(newDTO), any(remote)
-		if a.DriftSpecs != nil {
-			s, n, r = a.DriftSpecs(stored, newDTO, remote, newCopy.GetNamespace())
-		}
-		admissiondrift.CompareSinceLastWrite(newCopy, s, n, r, secrets(), errs)
+	if a.StoredRemote != nil {
+		a.compareSinceLastWrite(oldObj, newCopy, newDTO, remote, secrets(), errs)
 		return
 	}
 
-	// Only the comparison with the previous version needs it compiled and resolved.
+	oldCopy, ok := oldObj.DeepCopyObject().(T)
+	if !ok {
+		errs.AddSeveref("lifecycle: DeepCopyObject is not %T", oldObj)
+		return
+	}
 	if !admissiondrift.CompileTemplates(ctx, oldCopy, errs) {
 		return
 	}
@@ -321,17 +309,34 @@ func syncPending[T core.ContextAwareObject](obj T) bool {
 	return accepted != nil && accepted.ObservedGeneration < obj.GetGeneration()
 }
 
-func (a AdmissionLifecycle[T, D, C]) storedRemote(oldObj T, dto D, errs *errors.AdmissionErrors) (D, bool) {
-	var zero D
-	if a.StoredRemote == nil {
-		return zero, false
+// compareSinceLastWrite compares the remote with APIM's answer at the operator's last write, which the status of
+// oldObj keeps, and newDTO with the remote on the paths that changed since. Without such an answer it warns and
+// admits: the next write stores one.
+func (a AdmissionLifecycle[T, D, C]) compareSinceLastWrite(
+	oldObj, newCopy T, newDTO, remote D, secrets []string, errs *errors.AdmissionErrors,
+) {
+	if syncPending(oldObj) {
+		errs.AddWarning("drift detection skipped: the previous version of this resource is not synced yet")
+		return
 	}
-	stored, ok, err := a.StoredRemote(oldObj, dto)
+	if a.RemoteUnchanged != nil && a.RemoteUnchanged(oldObj, remote) {
+		return
+	}
+	stored, ok, err := a.StoredRemote(oldObj, newDTO)
 	if err != nil {
-		errs.AddWarningf("drift detection compares with the previous version of the resource: %s", err)
-		return zero, false
+		errs.AddWarningf("drift detection skipped: the answer APIM gave at the last write cannot be read: %s", err)
+		return
 	}
-	return stored, ok
+	if !ok {
+		errs.AddWarning("drift detection skipped: no answer from APIM is stored for this resource yet, the next sync " +
+			"stores it")
+		return
+	}
+	s, n, r := any(stored), any(newDTO), any(remote)
+	if a.DriftSpecs != nil {
+		s, n, r = a.DriftSpecs(stored, newDTO, remote, newCopy.GetNamespace())
+	}
+	admissiondrift.CompareSinceLastWrite(newCopy, s, n, r, a.DriftKeys, secrets, errs)
 }
 
 func (a AdmissionLifecycle[T, D, C]) resolveRefs(ctx context.Context, obj T) error {

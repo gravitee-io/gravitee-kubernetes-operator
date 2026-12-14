@@ -17,7 +17,6 @@ package apiv4
 
 import (
 	"context"
-	"slices"
 
 	sdk "github.com/gravitee-io/gravitee-automation-sdk/apim-sdk/pkg/sdk"
 
@@ -51,13 +50,6 @@ type DTO struct {
 	// LastSync is the organization and environment the status says the API was last synced to: the plan ids
 	// taken from status.plans belong there, and put sends them only there.
 	LastSync base.ApiStatus `json:"-" drift:"ignore"`
-	// PlanOrder is the rank of each plan (hrid to its order, from 1) in the list APIM stores, drift only: APIM
-	// orders plans by position and the SDK plan has no order. It is only set, and compared, when every plan has
-	// an order and is published (APIM renumbers published plans only).
-	PlanOrder map[string]PlanRank `json:"-"`
-	// DriftListeners holds the listeners as DriftDTO compares them: unstructured, as GKO always compared them.
-	// Drift only: the payload is ApiV4.Listeners, which DriftDTO empties.
-	DriftListeners []*model.APIV4GenericListenerDTO `json:"listeners,omitempty"`
 	// Gateway is the API, IDs populated, whose gateway ConfigMap the upsert writes. It is nil for an API that syncs
 	// from management: as before the SDK, the reconcile leaves its ConfigMap alone (the admission webhook deletes
 	// it, best effort, on the switch to management).
@@ -82,9 +74,6 @@ func ToDTO(obj *v1alpha1.ApiV4Definition) (DTO, error) {
 		Synced:       obj.Status.ID != "",
 		LastSync:     base.ApiStatus{OrgID: obj.Status.OrgID, EnvID: obj.Status.EnvID},
 	}
-	if len(payload.Plans) > 0 && !slices.ContainsFunc(payload.Plans, orderNotComparable) {
-		dto.PlanOrder = planRanks(dto.Plans)
-	}
 	if cp.HasContext() && cp.Spec.ID != "" {
 		dto.Hrid = cp.Spec.ID
 		dto.HridContainsUUID = true
@@ -95,26 +84,6 @@ func ToDTO(obj *v1alpha1.ApiV4Definition) (DTO, error) {
 		dto.Gateway = cp
 	}
 	return dto, nil
-}
-
-func orderNotComparable(plan *model.APIV4PlanDTO) bool {
-	published := plan.Status == "" || plan.Status == base.PublishedPlanStatus
-	return plan.Order == nil || !published
-}
-
-// PlanRank is the order of a plan, as APIM stores it.
-type PlanRank struct {
-	Order int `json:"order"`
-}
-
-// planRanks gives each plan its position in plans, from 1: the order APIM stores for a plan list it receives,
-// and lists them in on GET.
-func planRanks(plans []sdk.PlanV4) map[string]PlanRank {
-	ranks := make(map[string]PlanRank, len(plans))
-	for i, plan := range plans {
-		ranks[plan.Hrid] = PlanRank{Order: i + 1}
-	}
-	return ranks
 }
 
 func deleteIdentity(obj *v1alpha1.ApiV4Definition) (string, bool) {

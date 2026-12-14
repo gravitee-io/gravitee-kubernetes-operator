@@ -65,10 +65,12 @@ func CompareWithRemote(obj client.Object, oldDTO, newDTO, remote any, secrets []
 }
 
 // CompareSinceLastWrite applies the drift policy when APIM changed a value since the operator's last write that the
-// resource does not hold (see plain.Compare): stored is APIM's answer at that write. Values holding one of the given
-// secrets are never printed.
-func CompareSinceLastWrite(obj client.Object, stored, newer, remote any, secrets []string, errs *errors.AdmissionErrors) {
-	report, err := plain.Compare(stored, newer, remote)
+// resource does not hold (see plain.Compare): stored is APIM's answer at that write, and keys the lists paired by
+// identity. Values holding one of the given secrets are never printed.
+func CompareSinceLastWrite(
+	obj client.Object, stored, newer, remote any, keys []plain.ListKey, secrets []string, errs *errors.AdmissionErrors,
+) {
+	report, err := plain.Compare(stored, newer, remote, keys...)
 	if err != nil {
 		errs.AddSeveref("could not compare the resource with APIM: %s", err)
 		return
