@@ -48,6 +48,7 @@ func NewAdmissionCtrl() AdmissionCtrl {
 			DriftSpecs: func(stored, newer, remote apimgroup.DTO, namespace string) (any, any, any) {
 				return apimgroup.DriftSpecs(stored, newer, remote, namespace)
 			},
+			DriftKeys: apimgroup.DriftKeys,
 		}),
 	}
 }

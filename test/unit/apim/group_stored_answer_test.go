@@ -129,7 +129,7 @@ var _ = Describe("apimgroup.DriftSpecs", func() {
 	compare := func(stored, newer, inAPIM apimgroup.DTO) plain.Report {
 		GinkgoHelper()
 		s, n, r := apimgroup.DriftSpecs(stored, newer, inAPIM, "default")
-		report, err := plain.Compare(s, n, r)
+		report, err := plain.Compare(s, n, r, apimgroup.DriftKeys...)
 		Expect(err).ToNot(HaveOccurred())
 		return report
 	}
@@ -154,6 +154,25 @@ var _ = Describe("apimgroup.DriftSpecs", func() {
 		inAPIM := withMembers(member("a"))
 
 		Expect(compare(stored, stored, inAPIM).Drifted()).To(BeTrue())
+	})
+
+	It("admits a resource that removes a member and adds the one added in the console", func() {
+		stored := withMembers(member("alice"), member("bob"))
+		inAPIM := withMembers(member("alice"), member("bob"), member("carol"))
+		newer := withMembers(member("bob"), member("carol"))
+
+		Expect(compare(stored, newer, inAPIM).Drifted()).To(BeFalse())
+	})
+
+	It("names the member whose role the console changed, though the resource removed another one", func() {
+		owner := member("bob")
+		owner.Roles = map[string]string{"API": "OWNER"}
+		stored := withMembers(member("alice"), member("bob"))
+		inAPIM := withMembers(member("alice"), owner)
+
+		Expect(compare(stored, withMembers(member("bob")), inAPIM).String()).To(Equal("--- GKO\n+++ Remote\n@@\n" +
+			"-members[memory:bob].roles.API: USER\n+members[memory:bob].roles.API: OWNER\n"))
+		Expect(compare(stored, withMembers(owner), inAPIM).Drifted()).To(BeFalse())
 	})
 
 	It("still refuses a member added in the console that the resource does not list", func() {
