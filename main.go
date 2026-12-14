@@ -156,6 +156,11 @@ func main() {
 		}
 	}
 
+	if err = mgr.AddReadyzCheck("api-context-paths", search.ContextPathsReady(mgr.GetCache())); err != nil {
+		log.Global.Error(err, cannotStartError)
+		os.Exit(1)
+	}
+
 	if err = search.InitCache(context.Background(), mgr.GetCache()); err != nil {
 		log.Global.Error(err, cannotStartError)
 		os.Exit(1)
