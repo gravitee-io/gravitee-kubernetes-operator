@@ -21,7 +21,9 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
@@ -69,6 +71,49 @@ var _ = Describe("AdmissionLifecycle drift with a stored answer", func() {
 		errs := a.ValidateUpdate(ctx, g, g.DeepCopy())
 
 		Expect(errs.IsSevere()).To(BeFalse())
+	})
+
+	It("admits an update without comparing fields when APIM still holds its answer to the last write", func() {
+		a := comparing(testDTO{Key: "g1", Name: "G1"}, testDTO{Key: "g1", Name: "G1"})
+		a.RemoteUnchanged = func(*v1alpha1.Group, testDTO) bool { return true }
+		compared := false
+		a.StoredRemote = func(*v1alpha1.Group, testDTO) (testDTO, bool, error) {
+			compared = true
+			return testDTO{Key: "g1", Name: "G1"}, true, nil
+		}
+		g := synced(newGroup("g1", "ns"))
+
+		errs := a.ValidateUpdate(ctx, g, g.DeepCopy())
+
+		Expect(errs.IsSevere()).To(BeFalse())
+		Expect(compared).To(BeFalse())
+	})
+
+	It("compares fields when APIM changed since the last write", func() {
+		a := comparing(testDTO{Key: "g1", Name: "G1"}, testDTO{Key: "g1", Name: "changed in the console"})
+		a.RemoteUnchanged = func(*v1alpha1.Group, testDTO) bool { return false }
+		g := synced(newGroup("g1", "ns"))
+
+		errs := a.ValidateUpdate(ctx, g, g.DeepCopy())
+
+		Expect(errs.Severe).To(ConsistOf(HaveField("Message", ContainSubstring("changed in the console"))))
+	})
+
+	It("compares with the stored answer even when the previous version no longer resolves: it is not needed", func() {
+		a := comparing(testDTO{Key: "g1", Name: "G1"}, testDTO{Key: "g1", Name: "changed in the console"})
+		a.ResolveRefs = func(_ context.Context, g *v1alpha1.Group, _ string) error {
+			if g.GetAnnotations()["test/previous"] == "true" {
+				return apierrors.NewNotFound(schema.GroupResource{Resource: "configmaps"}, "removed-since")
+			}
+			return nil
+		}
+		old := synced(newGroup("g1", "ns"))
+		updated := old.DeepCopy()
+		old.SetAnnotations(map[string]string{"test/previous": "true"})
+
+		errs := a.ValidateUpdate(ctx, old, updated)
+
+		Expect(errs.Severe).To(ConsistOf(HaveField("Message", ContainSubstring("changed in the console"))))
 	})
 
 	It("compares with the previous version of the resource when no answer is stored", func() {

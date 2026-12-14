@@ -264,26 +264,13 @@ func (a AdmissionLifecycle[T, D, C]) detectDrift(
 	}
 
 	ctx, secrets := template.WithSecretRecorder(ctx)
-	if !admissiondrift.CompileTemplates(ctx, oldCopy, errs) {
-		return
-	}
-	if err := a.resolveRefs(ctx, oldCopy); err != nil {
-		admissiondrift.ReportUnresolvedOldVersion(err, errs)
-		return
-	}
 	if err := a.resolveRefs(ctx, newCopy); err != nil {
 		errs.AddSeveref("could not resolve references for new CRD: %s", err.Error())
 		return
 	}
-
 	newDTO, err := a.ToDTO(newCopy)
 	if err != nil {
 		errs.AddSeveref("could not map the resource: %s", err.Error())
-		return
-	}
-	oldDTO, err := a.ToDTO(oldCopy)
-	if err != nil {
-		errs.AddSeveref("could not map the previous resource: %s", err.Error())
 		return
 	}
 	remote, err := a.GetRemote(ctx, apiClient, newDTO)
@@ -296,6 +283,9 @@ func (a AdmissionLifecycle[T, D, C]) detectDrift(
 		errs.AddWarning("drift detection skipped: the previous version of this resource is not synced yet")
 		return
 	}
+	if a.RemoteUnchanged != nil && a.RemoteUnchanged(oldObj, remote) {
+		return
+	}
 	if stored, ok := a.storedRemote(oldObj, newDTO, errs); ok {
 		s, n, r := any(stored), any(newDTO), any(remote)
 		if a.DriftSpecs != nil {
@@ -305,6 +295,19 @@ func (a AdmissionLifecycle[T, D, C]) detectDrift(
 		return
 	}
 
+	// Only the comparison with the previous version needs it compiled and resolved.
+	if !admissiondrift.CompileTemplates(ctx, oldCopy, errs) {
+		return
+	}
+	if err := a.resolveRefs(ctx, oldCopy); err != nil {
+		admissiondrift.ReportUnresolvedOldVersion(err, errs)
+		return
+	}
+	oldDTO, err := a.ToDTO(oldCopy)
+	if err != nil {
+		errs.AddSeveref("could not map the previous resource: %s", err.Error())
+		return
+	}
 	if a.DriftDTO != nil {
 		oldDTO, newDTO, remote = a.DriftDTO(oldDTO), a.DriftDTO(newDTO), a.DriftDTO(remote)
 	}

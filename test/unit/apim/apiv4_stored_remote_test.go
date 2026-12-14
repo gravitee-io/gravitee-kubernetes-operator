@@ -91,3 +91,44 @@ var _ = Describe("apiv4.StoredRemote", func() {
 		Expect(err).To(HaveOccurred())
 	})
 })
+
+var _ = Describe("apiv4.RemoteUnchanged", func() {
+	// fetched returns APIM's current state of the API, as the webhook maps it.
+	fetched := func(edit func(*sdk.ApiV4State)) apiv4.DTO {
+		GinkgoHelper()
+		var state sdk.ApiV4State
+		Expect(json.Unmarshal([]byte(apiV4State), &state)).To(Succeed())
+		if edit != nil {
+			edit(&state)
+		}
+		return apiv4.RemoteDTO(toAPIV4DTO(apiV4ForSDK()), state)
+	}
+	// withHashOnly returns an API whose status keeps only the hash of the answer to its last write.
+	withHashOnly := func() *v1alpha1.ApiV4Definition {
+		GinkgoHelper()
+		var state sdk.ApiV4State
+		Expect(json.Unmarshal([]byte(apiV4State), &state)).To(Succeed())
+		hash, err := remote.Hash(state.Spec())
+		Expect(err).ToNot(HaveOccurred())
+		api := apiV4ForSDK()
+		api.SetRemotePayload("", hash)
+		return api
+	}
+
+	It("is true when APIM holds what it answered at the last write", func() {
+		Expect(apiv4.RemoteUnchanged(withHashOnly(), fetched(nil))).To(BeTrue())
+	})
+
+	It("is false when APIM changed since the last write", func() {
+		changed := fetched(func(s *sdk.ApiV4State) {
+			description := "changed in the console"
+			s.Description = &description
+		})
+
+		Expect(apiv4.RemoteUnchanged(withHashOnly(), changed)).To(BeFalse())
+	})
+
+	It("is false when the status keeps no hash", func() {
+		Expect(apiv4.RemoteUnchanged(apiV4ForSDK(), fetched(nil))).To(BeFalse())
+	})
+})

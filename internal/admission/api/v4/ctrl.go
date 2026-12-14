@@ -41,14 +41,15 @@ type AdmissionCtrl struct {
 func NewAdmissionCtrl() AdmissionCtrl {
 	return AdmissionCtrl{
 		Lifecycle: lifecycle.NewAdmissionLifecycle(Lifecycle{
-			ResolveRefs:    apiv4.ResolveRefsForAdmission,
-			ClientFactory:  admissionClient,
-			PreCheck:       preCheck,
-			ToDTO:          apiv4.ToDTO,
-			DryRun:         apiv4.DryRun,
-			PayloadChanged: everyUpdate,
-			GetRemote:      apiv4.GetRemote,
-			StoredRemote:   apiv4.StoredRemote,
+			ResolveRefs:     apiv4.ResolveRefsForAdmission,
+			ClientFactory:   admissionClient,
+			PreCheck:        preCheck,
+			ToDTO:           apiv4.ToDTO,
+			DryRun:          apiv4.DryRun,
+			PayloadChanged:  everyUpdate,
+			GetRemote:       apiv4.GetRemote,
+			StoredRemote:    apiv4.StoredRemote,
+			RemoteUnchanged: apiv4.RemoteUnchanged,
 			DriftSpecs: func(stored, newer, remote apiv4.DTO, namespace string) (any, any, any) {
 				return apiv4.DriftSpecs(stored, newer, remote, namespace)
 			},

@@ -210,6 +210,10 @@ type AdmissionLifecycle[T core.ContextAwareObject, D store.Identifiable, C core.
 	// refused: that answer would hold the secret's value. Nil skips both.
 	StoredRemote StoredRemoteFunc[T, D]
 
+	// RemoteUnchanged tells whether remote is what APIM answered at the operator's last write, from the hash the
+	// status of old keeps. The update is then admitted without comparing fields. Nil always compares.
+	RemoteUnchanged func(old T, remote D) bool
+
 	// DriftSpecs runs in place of DriftDTO when drift compares a stored answer: it returns the values to compare
 	// (the stored answer, the resource's, APIM's current one) once the rules saying what not to compare are applied.
 	// Nil compares the DTOs as they are.
