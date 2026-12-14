@@ -71,21 +71,27 @@ func findCachedConflict(ctx context.Context, api core.ApiDefinitionObject) (Conf
 			)
 		}
 
-		existing, err := search.FindAPIsByContextPath(ctx, lookupNs, apiPath)
-		if err != nil {
-			return Conflict{}, errors.NewSevere(err.Error())
+		if conflict, err := findConflictOnPath(ctx, api, lookupNs, apiPath); err != nil || !conflict.IsZero() {
+			return conflict, err
 		}
-		for _, other := range existing {
-			if other.GetName() == api.GetName() && other.GetNamespace() == api.GetNamespace() {
-				continue
-			}
-			conflict, err := storedConflict(ctx, other, apiPath)
-			if err != nil {
-				return Conflict{}, err
-			}
-			if !conflict.IsZero() {
-				return conflict, nil
-			}
+	}
+	return Conflict{}, nil
+}
+
+// findConflictOnPath returns the first API of lookupNs, other than api itself, that holds path.
+func findConflictOnPath(
+	ctx context.Context, api core.ApiDefinitionObject, lookupNs, path string,
+) (Conflict, error) {
+	existing, err := search.FindAPIsByContextPath(ctx, lookupNs, path)
+	if err != nil {
+		return Conflict{}, errors.NewSevere(err.Error())
+	}
+	for _, other := range existing {
+		if other.GetName() == api.GetName() && other.GetNamespace() == api.GetNamespace() {
+			continue
+		}
+		if conflict, err := storedConflict(ctx, other, path); err != nil || !conflict.IsZero() {
+			return conflict, err
 		}
 	}
 	return Conflict{}, nil
