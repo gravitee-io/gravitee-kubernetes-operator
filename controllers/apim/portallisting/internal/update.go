@@ -47,7 +47,7 @@ func CreateOrUpdate(ctx context.Context, listing *v1alpha1.PortalListing) error 
 		return err
 	}
 
-	status, err := apimClient.Listings.CreateOrUpdate(listing, prtl)
+	status, err := apimClient.Listings.CreateOrUpdate(listing, prtl, dynamic.ResolveListedAPIs(ctx, listing)...)
 	if err != nil {
 		return gerrors.NewControlPlaneError(err)
 	}
