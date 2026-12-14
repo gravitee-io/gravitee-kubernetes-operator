@@ -25,6 +25,7 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s/dynamic"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/search"
+	kerrors "k8s.io/apimachinery/pkg/api/errors"
 	metaV1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
@@ -55,7 +56,8 @@ func ValidateNoConflictingPath(ctx context.Context, api core.ApiDefinitionObject
 }
 
 // findCachedConflict looks each context path of api up in the manager's cache index, in place of the
-// LIST of every API FindConflictingPath runs.
+// LIST of every API FindConflictingPath runs. The cache trails the API server, so an API it returns is
+// read again before it counts as a conflict: it may have been deleted or moved to another path since.
 func findCachedConflict(ctx context.Context, api core.ApiDefinitionObject) (Conflict, error) {
 	lookupNs := api.GetNamespace()
 	if env.Config.CheckApiContextPathConflictInCluster {
@@ -77,26 +79,41 @@ func findCachedConflict(ctx context.Context, api core.ApiDefinitionObject) (Conf
 			if other.GetName() == api.GetName() && other.GetNamespace() == api.GetNamespace() {
 				continue
 			}
-			return Conflict{
-				ID:                other.GetNamespace() + "/" + other.GetName(),
-				Path:              matchingPath(other, apiPath),
-				CreationTimestamp: other.GetCreationTimestamp(),
-				Tags:              other.GetTags(),
-			}, nil
+			conflict, err := storedConflict(ctx, other, apiPath)
+			if err != nil {
+				return Conflict{}, err
+			}
+			if !conflict.IsZero() {
+				return conflict, nil
+			}
 		}
 	}
 	return Conflict{}, nil
 }
 
-// matchingPath returns the first context path of api, as written, whose key is the key of path.
-func matchingPath(api core.ApiDefinitionObject, path string) string {
+// storedConflict reads cached from the API server and returns the conflict on path, with the path as that
+// API writes it. It returns no conflict when the API is gone or no longer holds the path.
+func storedConflict(ctx context.Context, cached core.ApiDefinitionObject, path string) (Conflict, error) {
+	id := cached.GetNamespace() + "/" + cached.GetName()
+	stored, err := dynamic.GetStoredAPI(ctx, cached)
+	if kerrors.IsNotFound(err) {
+		return Conflict{}, nil
+	}
+	if err != nil {
+		return Conflict{}, errors.NewSeveref("cannot check context path [%s] against API [%s]: %s", path, id, err)
+	}
 	key := search.ContextPathKey(path)
-	for _, p := range api.GetContextPaths() {
+	for _, p := range stored.GetContextPaths() {
 		if search.ContextPathKey(p) == key {
-			return p
+			return Conflict{
+				ID:                id,
+				Path:              p,
+				CreationTimestamp: stored.GetCreationTimestamp(),
+				Tags:              stored.GetTags(),
+			}, nil
 		}
 	}
-	return path
+	return Conflict{}, nil
 }
 
 // FindConflictingPath lists every API in scope and compares their context paths with those of api. The
