@@ -18,6 +18,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"sync"
 	"testing"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -29,6 +34,7 @@ import (
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s/dynamic"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/search"
 )
 
@@ -61,9 +67,82 @@ func newScheme() *runtime.Scheme {
 	return scheme
 }
 
-// cluster registers a fake client holding objects, indexed by context path with the index functions
-// InitCache registers.
+// apiServer answers the reads that bypass the cache. KUBECONFIG points the operator's uncached client at it.
+type apiServer struct {
+	mu      sync.Mutex
+	objects map[string]client.Object
+	failing bool
+	reads   []string
+}
+
+var server = &apiServer{}
+
+var _ = BeforeSuite(func() {
+	listener := httptest.NewServer(server)
+	DeferCleanup(listener.Close)
+
+	kubeconfig := filepath.Join(GinkgoT().TempDir(), "kubeconfig")
+	Expect(os.WriteFile(kubeconfig, []byte(fmt.Sprintf(`
+apiVersion: v1
+kind: Config
+current-context: unit
+clusters: [{name: unit, cluster: {server: %q}}]
+contexts: [{name: unit, context: {cluster: unit}}]
+`, listener.URL)), 0o600)).To(Succeed())
+	GinkgoT().Setenv("KUBECONFIG", kubeconfig)
+
+	// The client is built once, on first use: build it while KUBECONFIG is set.
+	dynamic.GetClient()
+})
+
+func resourcePath(obj client.Object) string {
+	resource := "apidefinitions"
+	if _, ok := obj.(*v1alpha1.ApiV4Definition); ok {
+		resource = "apiv4definitions"
+	}
+	return fmt.Sprintf("/apis/gravitee.io/v1alpha1/namespaces/%s/%s/%s", obj.GetNamespace(), resource, obj.GetName())
+}
+
+func (s *apiServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.reads = append(s.reads, r.URL.Path)
+
+	w.Header().Set("Content-Type", "application/json")
+	if s.failing {
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = w.Write([]byte(`{"kind":"Status","apiVersion":"v1","status":"Failure","message":"etcd is down","code":500}`))
+		return
+	}
+	obj, ok := s.objects[r.URL.Path]
+	if !ok {
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"kind":"Status","apiVersion":"v1","status":"Failure","reason":"NotFound","code":404}`))
+		return
+	}
+
+	b, _ := json.Marshal(obj)
+	body := map[string]any{}
+	_ = json.Unmarshal(b, &body)
+	body["apiVersion"], body["kind"] = "gravitee.io/v1alpha1", "Any"
+	_ = json.NewEncoder(w).Encode(body)
+}
+
+// stored makes objects what the API server holds, where it differs from the cache.
+func stored(objects ...client.Object) {
+	server.mu.Lock()
+	defer server.mu.Unlock()
+	server.failing, server.reads = false, nil
+	server.objects = map[string]client.Object{}
+	for _, obj := range objects {
+		server.objects[resourcePath(obj)] = obj
+	}
+}
+
+// cluster makes objects what both the API server and the cache hold. The cache is a fake client indexed by
+// context path with the index functions InitCache registers.
 func cluster(objects ...client.Object) {
+	stored(objects...)
 	idx := indexers()
 	v2Field := search.ApiContextPathField.String()
 	v4Field := search.ApiV4ContextPathField.String()
