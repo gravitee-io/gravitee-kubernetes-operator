@@ -99,6 +99,8 @@ type PortalLink struct {
 	metav1.ObjectMeta `json:"metadata,omitempty"`
 	Spec              PortalLinkSpec   `json:"spec,omitempty"`
 	Status            PortalLinkStatus `json:"status,omitempty"`
+
+	Resolved PortalNavigationResolved `json:"-"`
 }
 
 // PortalLinkList contains a list of PortalLink resources.

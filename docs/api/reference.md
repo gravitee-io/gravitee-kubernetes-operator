@@ -1735,6 +1735,8 @@ _Appears in:_
 | `errors` _[Errors](#errors)_ | When the portal listing has been created regardless of errors, this field<br />is used to persist the error message encountered during admission |  |  |
 
 
+
+
 #### PortalSpec
 
 

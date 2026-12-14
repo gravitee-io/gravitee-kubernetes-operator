@@ -23,6 +23,7 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/utils"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/navigation"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s/dynamic"
 )
 
@@ -34,16 +35,19 @@ type DTO struct {
 }
 
 // ToDTO maps a PortalListing CRD to the Automation API payload, entry by entry. An API ref without
-// namespace points to the listing's namespace, as resolving it would. The APIs are not resolved here.
+// namespace points to the listing's namespace, as resolving it would. The APIs are not resolved here: an
+// API created before the Automation API is sent by the id ResolveRefs recorded.
 func ToDTO(obj *v1alpha1.PortalListing) (DTO, error) {
 	apis := make([]sdk.PortalListingApiEntry, 0, len(obj.Spec.APIs))
 	for i := range obj.Spec.APIs {
 		entry := &obj.Spec.APIs[i]
+		apiHrid, legacy := navigation.LegacyAPIID(obj.Resolved, hridOf(entry.Ref, obj.GetNamespace()))
 		apis = append(apis, sdk.PortalListingApiEntry{
-			ApiHrid:    hridOf(entry.Ref, obj.GetNamespace()),
-			Location:   entry.Location,
-			Order:      toIntPtr(entry.Order),
-			Visibility: toVisibility(entry.Visibility),
+			ApiHrid:             apiHrid,
+			ApiHridContainsUUID: trueOrNil(legacy),
+			Location:            entry.Location,
+			Order:               toIntPtr(entry.Order),
+			Visibility:          toVisibility(entry.Visibility),
 		})
 	}
 	return DTO{
@@ -60,6 +64,13 @@ func hridOf(ref refs.NamespacedName, ns string) string {
 		ref.SetNamespace(ns)
 	}
 	return ref.HRID()
+}
+
+func trueOrNil(v bool) *bool {
+	if !v {
+		return nil
+	}
+	return new(true)
 }
 
 func toIntPtr(v *int32) *int {
