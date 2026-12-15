@@ -32,6 +32,7 @@ import (
 
 var _ core.ContextAwareObject = &SharedPolicyGroup{}
 var _ core.ConditionAware = &SharedPolicyGroup{}
+var _ core.RemotePayloadAware = &SharedPolicyGroup{}
 
 // SharedPolicyGroupSpec
 // +kubebuilder:object:generate=true
@@ -49,6 +50,11 @@ func (spec *SharedPolicyGroupSpec) Hash() string {
 // SharedPolicyGroupSpecStatus defines the observed state of an API Context.
 type SharedPolicyGroupSpecStatus struct {
 	sharedpolicygroups.Status `json:",inline"`
+	// The shared policy group APIM answered at the operator's last write, as its version, then gzip then base64 of
+	// its JSON. Drift detection compares the resource only on the paths APIM changed since.
+	// Left empty when the payload is too large.
+	// +kubebuilder:validation:Optional
+	LastRemotePayload string `json:"lastRemotePayload,omitempty"`
 }
 
 // SharedPolicyGroup
@@ -86,6 +92,14 @@ func (s *SharedPolicyGroup) GetSpec() core.Spec {
 
 func (s *SharedPolicyGroup) GetStatus() core.Status {
 	return &s.Status
+}
+
+func (s *SharedPolicyGroup) GetRemotePayload() string {
+	return s.Status.LastRemotePayload
+}
+
+func (s *SharedPolicyGroup) SetRemotePayload(payload string) {
+	s.Status.LastRemotePayload = payload
 }
 
 func (s *SharedPolicyGroup) GetRef() core.ObjectRef {
