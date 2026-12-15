@@ -44,6 +44,9 @@ var admissionLifecycle = lifecycle.NewAdmissionLifecycle(Lifecycle{
 	DryRun:         navigation.FindingsOnError(apimportallisting.DryRun),
 	PayloadChanged: everyUpdate,
 	GetRemote:      apimportallisting.GetRemote,
+	// Only records the id of an API created before the Automation API: the client factory and the checks report
+	// the references, with the messages the webhook always reported.
+	ResolveRefs: apimportallisting.ResolveLegacyAPIs,
 	// The messages are the ones the webhook reported before the lifecycle.
 	UnprefixedResolveErrors: true,
 })

@@ -48,7 +48,7 @@ func put(ctx context.Context, client *apim.SDKClient, dto DTO, dryRun bool) (sdk
 	if dto.Parent.IsAPI() {
 		var resp *sdk.UpsertApiDocumentationResponse
 		resp, err = client.UpsertApiDocumentationWithResponse(ctx, dto.Parent.ApiHrid,
-			&sdk.UpsertApiDocumentationParams{DryRun: &dryRun}, dto.Documentation)
+			&sdk.UpsertApiDocumentationParams{DryRun: &dryRun, HridContainsApiUUID: dto.Parent.HridContainsApiUUID()}, dto.Documentation)
 		httpResp = func() (*http.Response, []byte) { return resp.HTTPResponse, resp.Body }
 		if err == nil {
 			state = resp.JSON200
@@ -83,7 +83,8 @@ func Delete(ctx context.Context, client *apim.SDKClient, dto DTO) error {
 	)
 	if dto.Parent.IsAPI() {
 		var resp *sdk.DeleteApiDocumentationResponse
-		resp, err = client.DeleteApiDocumentationWithResponse(ctx, dto.Parent.ApiHrid, dto.Identity())
+		resp, err = client.DeleteApiDocumentationWithResponse(ctx, dto.Parent.ApiHrid, dto.Identity(),
+			&sdk.DeleteApiDocumentationParams{HridContainsApiUUID: dto.Parent.HridContainsApiUUID()})
 		httpResp = func() (*http.Response, []byte) { return resp.HTTPResponse, resp.Body }
 	} else {
 		var resp *sdk.DeletePortalDocumentationResponse
