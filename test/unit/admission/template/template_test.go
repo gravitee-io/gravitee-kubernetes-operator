@@ -17,7 +17,11 @@ package template_test
 import (
 	"context"
 
+	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/api/base"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/utils"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/admission"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/admission/resource"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/env"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
 	. "github.com/onsi/ginkgo/v2"
@@ -94,6 +98,24 @@ var _ = Describe("CompileAndValidateTemplate", func() {
 		Expect(first.Warning).To(HaveLen(1))
 		Expect(second.IsSevere()).To(BeFalse())
 		Expect(second.Warning).To(BeEmpty())
+	})
+
+	It("warns on a templated ApiResource and still runs its model checks", func() {
+		configuration := utils.NewGenericStringMap()
+		configuration.Object["password"] = "[[ secret `kafka-auth/password` ]]"
+		res := &v1alpha1.ApiResource{
+			ObjectMeta: metav1.ObjectMeta{Name: "redis", Namespace: namespace},
+			Spec: v1alpha1.ApiResourceSpec{Resource: &base.Resource{
+				Type:          new("cache-redis"),
+				Configuration: configuration,
+			}},
+		}
+
+		warnings, err := resource.AdmissionCtrl{}.ValidateCreate(ctx, res)
+
+		Expect(warnings).To(HaveExactElements(
+			"spec.configuration.password: templating is deprecated. Use a secret provider."))
+		Expect(err).To(MatchError("missing required value in property [name]"))
 	})
 
 	It("admits a resource without templates with no warning", func() {
