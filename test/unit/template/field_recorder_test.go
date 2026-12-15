@@ -113,7 +113,7 @@ var _ = Describe("Template field recorder", func() {
 		Expect(fields()).To(Equal([]string{"spec.description"}))
 	})
 
-	It("records nothing for plain strings, nor for a resolved value holding brackets", func() {
+	It("records only the templated field, and keeps a resolved value holding brackets", func() {
 		obj := newObject(map[string]interface{}{
 			"name":        "orders",
 			"description": "[[ secret `creds/odd` ]]",
@@ -125,6 +125,17 @@ var _ = Describe("Template field recorder", func() {
 
 		Expect(fields()).To(Equal([]string{"spec.description"}))
 		Expect(obj.Object["spec"]).To(HaveKeyWithValue("description", "ab[[cd"))
+	})
+
+	It("records each field once across compiles sharing a recorder", func() {
+		recCtx, fields := template.WithFieldRecorder(ctx)
+
+		for range 2 {
+			obj := newObject(map[string]interface{}{"description": "[[ secret `creds/password` ]]"})
+			Expect(template.Compile(recCtx, obj, false)).To(Succeed())
+		}
+
+		Expect(fields()).To(Equal([]string{"spec.description"}))
 	})
 
 	It("records nothing when templating is disabled", func() {

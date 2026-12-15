@@ -547,6 +547,29 @@ var _ = Describe("AdmissionLifecycle drift", func() {
 		Expect(errs.IsSevere()).To(BeFalse())
 	})
 
+	It("admits an update holding a template with a warning naming the field", func() {
+		templating := env.Config.EnableTemplating
+		env.Config.EnableTemplating = true
+		DeferCleanup(func() { env.Config.EnableTemplating = templating })
+		newCluster(&corev1.Secret{
+			ObjectMeta: metav1.ObjectMeta{Name: "client", Namespace: "ns"},
+			Data:       map[string][]byte{"token": []byte("s3cr3t")},
+		})
+		a := withRemote(testDTO{Key: "g1", Name: "s3cr3t"}, nil)
+		a.ToDTO = func(g *v1alpha1.Group) (testDTO, error) {
+			return testDTO{Key: g.Name, Name: g.Spec.Type.Name}, nil
+		}
+		g := synced(newGroup("g1", "ns"))
+		edited := g.DeepCopy()
+		edited.Spec.Type = &group.Type{Name: "[[ secret `client/token` ]]"}
+
+		errs := a.ValidateUpdate(ctx, g, edited)
+
+		Expect(errs.IsSevere()).To(BeFalse())
+		Expect(errs.Warning).To(ConsistOf(HaveField("Message",
+			"spec.name: templating is deprecated. Use a secret provider.")))
+	})
+
 	It("never prints a value a secret template resolved to", func() {
 		templating := env.Config.EnableTemplating
 		env.Config.EnableTemplating = true

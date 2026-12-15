@@ -85,6 +85,17 @@ var _ = Describe("CompileAndValidateTemplate", func() {
 		))
 	})
 
+	It("warns once when a webhook compiles the object again after a first pass", func() {
+		api := newAPI(map[string]interface{}{"password": "[[ secret `kafka-auth/password` ]]"})
+
+		first := admission.CompileAndValidateTemplate(ctx, api)
+		second := admission.CompileAndValidateTemplate(ctx, api)
+
+		Expect(first.Warning).To(HaveLen(1))
+		Expect(second.IsSevere()).To(BeFalse())
+		Expect(second.Warning).To(BeEmpty())
+	})
+
 	It("admits a resource without templates with no warning", func() {
 		errs := admission.CompileAndValidateTemplate(ctx, newAPI(map[string]interface{}{"topic": "orders"}))
 
