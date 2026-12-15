@@ -58,7 +58,8 @@ func GetState(ctx context.Context, client *apim.SDKClient, dto DTO) (sdk.PortalL
 	)
 	if dto.Parent.IsAPI() {
 		var resp *sdk.GetApiLinkResponse
-		resp, err = client.GetApiLinkWithResponse(ctx, dto.Parent.ApiHrid, dto.Identity())
+		resp, err = client.GetApiLinkWithResponse(ctx, dto.Parent.ApiHrid, dto.Identity(),
+			&sdk.GetApiLinkParams{HridContainsApiUUID: dto.Parent.HridContainsApiUUID()})
 		httpResp = func() (*http.Response, []byte) { return resp.HTTPResponse, resp.Body }
 		if err == nil {
 			state = resp.JSON200

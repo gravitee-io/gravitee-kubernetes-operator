@@ -67,7 +67,8 @@ var _ = Describe("PortalListing Drift detection on the APIM SDK types", func() {
 
 	Describe("All properties regression test", func() {
 		It("ensure no new property isn't tested are tested", func() {
-			expectedEquivalentNotHavingAnyZeroValue(sdkCompletePortalListingDTO(), sdkCompletePortalListingDTO())
+			// Only the entry of an API created before the Automation API sets every property
+			expectedEquivalentNotHavingAnyZeroValue(sdkPreAutomationAPIListingDTO(), sdkPreAutomationAPIListingDTO())
 		})
 	})
 })
@@ -79,16 +80,37 @@ func sdkPortalListingToDTO(listing *v1alpha1.PortalListing) apimportallisting.DT
 	return dto
 }
 
+// sdkCompletePortalListingDTO lists an API created with the Automation API, named by its hrid, and one created
+// before it, named by its id (GKO-3517).
 func sdkCompletePortalListingDTO() apimportallisting.DTO {
 	GinkgoHelper()
-	return apimportallisting.DTO{
+	dto := apimportallisting.DTO{
 		PortalListing: loadFixture[sdk.PortalListing]("portal_listing_dto.json"),
 		PortalHrid:    "default-my-portal",
 	}
+	byID := dto.Apis[0]
+	byID.ApiHrid, byID.ApiHridContainsUUID = preAutomationAPIID, new(true)
+	dto.Apis = append(dto.Apis, byID)
+	return dto
 }
+
+func sdkPreAutomationAPIListingDTO() apimportallisting.DTO {
+	GinkgoHelper()
+	dto := sdkCompletePortalListingDTO()
+	dto.Apis = dto.Apis[1:]
+	return dto
+}
+
+const preAutomationAPIID = "4210cd97-0d6b-4a3e-8f4c-5c6f0c1d2e3f"
 
 func sdkCompletePortalListingCRD() *v1alpha1.PortalListing {
 	GinkgoHelper()
-	fixture := loadFixture[v1alpha1.PortalListing]("portal_listing_crd.json")
-	return &fixture
+	listing := loadFixture[v1alpha1.PortalListing]("portal_listing_crd.json")
+	preAutomationAPI := listing.Spec.APIs[0]
+	preAutomationAPI.Ref.Name = "pre-automation-api"
+	listing.Spec.APIs = append(listing.Spec.APIs, preAutomationAPI)
+	listing.Resolved = v1alpha1.PortalNavigationResolved{
+		LegacyAPIIDs: map[string]string{"default-pre-automation-api": preAutomationAPIID},
+	}
+	return &listing
 }
