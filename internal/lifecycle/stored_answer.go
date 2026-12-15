@@ -37,15 +37,11 @@ func (l ResourceLifecycle[T, D, C, R]) storeAnswer(dc T, resp R, resolvedSecret 
 	if l.StoredAnswer == nil || !ok {
 		return nil
 	}
-	answer, spec, reachedRemote := l.StoredAnswer(resp)
+	answer, reachedRemote := l.StoredAnswer(resp)
 	// The answer of a resource that resolved a secret holds the secret's value.
 	if !reachedRemote || resolvedSecret {
-		aware.SetRemotePayload("", "")
+		aware.SetRemotePayload("")
 		return nil
-	}
-	hash, err := remote.Hash(spec)
-	if err != nil {
-		return err
 	}
 	payload, err := remote.Encode(answer)
 	if err != nil {
@@ -54,6 +50,6 @@ func (l ResourceLifecycle[T, D, C, R]) storeAnswer(dc T, resp R, resolvedSecret 
 	if len(payload) > remote.MaxEncodedSize {
 		payload = ""
 	}
-	aware.SetRemotePayload(payload, hash)
+	aware.SetRemotePayload(payload)
 	return nil
 }

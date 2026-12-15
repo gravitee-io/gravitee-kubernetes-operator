@@ -45,12 +45,9 @@ type ApiV4DefinitionStatus struct {
 	base.Status `json:",inline"`
 	// The spec APIM answered at the operator's last write, as gzip then base64 of its JSON.
 	// Drift detection compares the resource only on the paths APIM changed since.
-	// Left empty when the payload is too large: only its hash is kept.
+	// Left empty when the payload is too large.
 	// +kubebuilder:validation:Optional
 	LastRemotePayload string `json:"lastRemotePayload,omitempty"`
-	// The hash of the spec APIM answered at the operator's last write, as <version>:sha256:<hex>.
-	// +kubebuilder:validation:Optional
-	LastRemotePayloadHash string `json:"lastRemotePayloadHash,omitempty"`
 }
 
 var _ core.ApiDefinitionObject = &ApiV4Definition{}
@@ -76,13 +73,12 @@ type ApiV4Definition struct {
 	Status ApiV4DefinitionStatus `json:"status,omitempty"`
 }
 
-func (api *ApiV4Definition) GetRemotePayload() (payload, hash string) {
-	return api.Status.LastRemotePayload, api.Status.LastRemotePayloadHash
+func (api *ApiV4Definition) GetRemotePayload() string {
+	return api.Status.LastRemotePayload
 }
 
-func (api *ApiV4Definition) SetRemotePayload(payload, hash string) {
+func (api *ApiV4Definition) SetRemotePayload(payload string) {
 	api.Status.LastRemotePayload = payload
-	api.Status.LastRemotePayloadHash = hash
 }
 
 func (api *ApiV4Definition) GetType() string {

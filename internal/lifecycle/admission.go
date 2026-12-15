@@ -319,9 +319,6 @@ func (a AdmissionLifecycle[T, D, C]) compareSinceLastWrite(
 		errs.AddWarning("drift detection skipped: the previous version of this resource is not synced yet")
 		return
 	}
-	if a.RemoteUnchanged != nil && a.RemoteUnchanged(oldObj, remote) {
-		return
-	}
 	stored, ok, err := a.StoredRemote(oldObj, newDTO)
 	if err != nil {
 		errs.AddWarningf("drift detection skipped: the answer APIM gave at the last write cannot be read: %s", err)

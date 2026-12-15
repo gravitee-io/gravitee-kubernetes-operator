@@ -51,9 +51,8 @@ type DeleteGuardFunc[T core.ContextAwareObject] func(ctx context.Context, obj T)
 // PostUpsertFunc mutates the CR after a successful Upsert (status, annotations).
 type PostUpsertFunc[T core.ContextAwareObject, R any] func(ctx context.Context, obj T, response R) error
 
-// StoredAnswerFunc returns APIM's answer to an upsert as received, and the spec it holds. False when the upsert
-// reached no remote.
-type StoredAnswerFunc[R any] func(response R) (answer []byte, spec any, ok bool)
+// StoredAnswerFunc returns APIM's answer to an upsert as received. False when the upsert reached no remote.
+type StoredAnswerFunc[R any] func(response R) (answer []byte, ok bool)
 
 // PostDeleteFunc runs once the remote resource is gone, before the finalizer is released.
 type PostDeleteFunc[T core.ContextAwareObject] func(ctx context.Context, obj T) error
@@ -211,10 +210,6 @@ type AdmissionLifecycle[T core.ContextAwareObject, D store.Identifiable, C core.
 	// warning: the next write stores one. With drift detection on, a secret template is refused: that answer would
 	// hold the secret's value. Nil skips both and compares with the previous version of the resource.
 	StoredRemote StoredRemoteFunc[T, D]
-
-	// RemoteUnchanged tells whether remote is what APIM answered at the operator's last write, from the hash the
-	// status of old keeps. The update is then admitted without comparing fields. Nil always compares.
-	RemoteUnchanged func(old T, remote D) bool
 
 	// DriftSpecs runs in place of DriftDTO when drift compares a stored answer: it returns the values to compare
 	// (the stored answer, the resource's, APIM's current one) once the rules saying what not to compare are applied.

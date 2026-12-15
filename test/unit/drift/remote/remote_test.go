@@ -15,7 +15,6 @@
 package remote
 
 import (
-	"encoding/json"
 	"os"
 
 	sdk "github.com/gravitee-io/gravitee-automation-sdk/apim-sdk/pkg/sdk"
@@ -45,31 +44,16 @@ var _ = Describe("Remote payload", func() {
 		Expect(len(payload)).To(BeNumerically("<", remote.MaxEncodedSize))
 	})
 
-	It("hashes the stored spec as the same spec read from APIM", func() {
-		Expect(hashOf(storedSpec())).To(MatchRegexp(`^v1:sha256:[0-9a-f]{64}$`))
-		Expect(hashOf(storedSpec())).To(Equal(hashOf(recordedSpec())))
-	})
+	It("prefixes the payload with its version: a payload of another version is not read", func() {
+		payload, err := remote.Encode(recordedAnswer())
+		Expect(err).ToNot(HaveOccurred())
 
-	It("hashes another spec differently", func() {
-		changed := recordedSpec()
-		changed.Description = new("Changed in the console")
-
-		Expect(hashOf(changed)).ToNot(Equal(hashOf(recordedSpec())))
-	})
-
-	It("tells a hash of another version", func() {
-		Expect(remote.IsCurrentVersion(hashOf(recordedSpec()))).To(BeTrue())
-		Expect(remote.IsCurrentVersion("v0:sha256:00")).To(BeFalse())
-	})
-
-	It("tells a spec APIM did not change since the hash of the last write", func() {
-		changed := recordedSpec()
-		changed.Description = new("Changed in the console")
-
-		Expect(remote.Unchanged(hashOf(storedSpec()), recordedSpec())).To(BeTrue())
-		Expect(remote.Unchanged(hashOf(storedSpec()), changed)).To(BeFalse())
-		Expect(remote.Unchanged("", recordedSpec())).To(BeFalse())
-		Expect(remote.Unchanged("v0:sha256:00", recordedSpec())).To(BeFalse())
+		Expect(payload).To(HavePrefix("v1:"))
+		Expect(remote.IsCurrentVersion(payload)).To(BeTrue())
+		Expect(remote.IsCurrentVersion("v0:" + payload[len("v1:"):])).To(BeFalse())
+		Expect(remote.IsCurrentVersion("")).To(BeFalse())
+		var stored sdk.ApiV4State
+		Expect(remote.Decode("v0:"+payload[len("v1:"):], &stored)).ToNot(Succeed())
 	})
 
 	It("fails on a payload it did not encode", func() {
@@ -85,14 +69,6 @@ func recordedAnswer() []byte {
 	return raw
 }
 
-// recordedSpec is the spec as the remote side reads it.
-func recordedSpec() sdk.ApiV4 {
-	GinkgoHelper()
-	var state sdk.ApiV4State
-	Expect(json.Unmarshal(recordedAnswer(), &state)).To(Succeed())
-	return state.Spec()
-}
-
 // storedSpec is the spec as the stored side reads it, after a round trip through the status.
 func storedSpec() sdk.ApiV4 {
 	GinkgoHelper()
@@ -101,11 +77,4 @@ func storedSpec() sdk.ApiV4 {
 	var state sdk.ApiV4State
 	Expect(remote.Decode(payload, &state)).To(Succeed())
 	return state.Spec()
-}
-
-func hashOf(spec sdk.ApiV4) string {
-	GinkgoHelper()
-	hash, err := remote.Hash(spec)
-	Expect(err).ToNot(HaveOccurred())
-	return hash
 }

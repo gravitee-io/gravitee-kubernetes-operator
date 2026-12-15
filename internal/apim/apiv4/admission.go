@@ -67,8 +67,8 @@ func GetRemote(ctx context.Context, client *Client, dto DTO) (DTO, error) {
 // StoredRemote returns the remote as of the operator's last write, from the answer the status of old keeps, mapped
 // as GetRemote maps a fetched one. False when the status keeps no answer of the current version.
 func StoredRemote(old *v1alpha1.ApiV4Definition, dto DTO) (DTO, bool, error) {
-	payload, hash := old.GetRemotePayload()
-	if payload == "" || !remote.IsCurrentVersion(hash) {
+	payload := old.GetRemotePayload()
+	if !remote.IsCurrentVersion(payload) {
 		return DTO{}, false, nil
 	}
 	var state sdk.ApiV4State
@@ -76,13 +76,6 @@ func StoredRemote(old *v1alpha1.ApiV4Definition, dto DTO) (DTO, bool, error) {
 		return DTO{}, false, err
 	}
 	return RemoteDTO(dto, state), true, nil
-}
-
-// RemoteUnchanged tells whether remote is what APIM answered at the operator's last write, from the hash the status of
-// old keeps: the spec hashes the same when APIM did not change it.
-func RemoteUnchanged(old *v1alpha1.ApiV4Definition, remoteDTO DTO) bool {
-	_, stored := old.GetRemotePayload()
-	return remote.Unchanged(stored, remoteDTO.ApiV4)
 }
 
 // RemoteDTO is the DTO of the fetched state, carrying the flags of the CR's dto. Under ignore-groups it carries

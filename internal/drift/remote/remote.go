@@ -20,9 +20,7 @@ package remote
 import (
 	"bytes"
 	"compress/gzip"
-	"crypto/sha256"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -30,9 +28,9 @@ import (
 )
 
 const (
-	// Version changes when the encoding changes: a stored payload of another version is not read.
+	// Version prefixes the payload. It changes when the encoding changes: a payload of another version is not read.
 	Version = "v1"
-	// MaxEncodedSize is the largest payload kept in a status. Over it, only the hash is kept.
+	// MaxEncodedSize is the largest payload kept in a status. Over it, nothing is kept.
 	MaxEncodedSize = 256 * 1024
 )
 
@@ -50,12 +48,16 @@ func Encode(answer []byte) (string, error) {
 	if err = zw.Close(); err != nil {
 		return "", err
 	}
-	return base64.StdEncoding.EncodeToString(buf.Bytes()), nil
+	return Version + ":" + base64.StdEncoding.EncodeToString(buf.Bytes()), nil
 }
 
 // Decode reads a payload Encode returned into an SDK type.
 func Decode(payload string, into any) error {
-	compressed, err := base64.StdEncoding.DecodeString(payload)
+	encoded, ok := strings.CutPrefix(payload, Version+":")
+	if !ok {
+		return fmt.Errorf("unable to decode the stored payload: not of version %s", Version)
+	}
+	compressed, err := base64.StdEncoding.DecodeString(encoded)
 	if err != nil {
 		return fmt.Errorf("unable to decode the stored payload: %w", err)
 	}
@@ -74,27 +76,7 @@ func Decode(payload string, into any) error {
 	return nil
 }
 
-// Hash returns the hash of an SDK spec: the same for the spec of a stored answer and the spec APIM holds now,
-// when APIM did not change it.
-func Hash(spec any) (string, error) {
-	raw, err := json.Marshal(spec)
-	if err != nil {
-		return "", err
-	}
-	sum := sha256.Sum256(raw)
-	return Version + ":sha256:" + hex.EncodeToString(sum[:]), nil
-}
-
-// Unchanged tells whether spec is what the stored hash was taken from, the spec APIM answered at the last write.
-func Unchanged(storedHash string, spec any) bool {
-	if !IsCurrentVersion(storedHash) {
-		return false
-	}
-	hash, err := Hash(spec)
-	return err == nil && hash == storedHash
-}
-
-// IsCurrentVersion tells whether a stored hash comes from this version of Encode.
-func IsCurrentVersion(hash string) bool {
-	return strings.HasPrefix(hash, Version+":")
+// IsCurrentVersion tells whether a stored payload comes from this version of Encode.
+func IsCurrentVersion(payload string) bool {
+	return strings.HasPrefix(payload, Version+":")
 }

@@ -1878,10 +1878,6 @@ spec:
                   description: The spec APIM answered at the operator's last write, as gzip then
                     base64 of its JSON.
                   type: string
-                lastRemotePayloadHash:
-                  description: The hash of the spec APIM answered at the operator's last write, as
-                    <version>:sha256:<hex>.
-                  type: string
                 organizationId:
                   description: The organization ID, if a management context has been defined to
                     sync with an APIM instance

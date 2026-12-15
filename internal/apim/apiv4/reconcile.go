@@ -110,13 +110,13 @@ func put(ctx context.Context, client *Client, dto DTO, dryRun bool) (*sdk.ApiV4S
 	return resp.JSON200, resp.Body, nil
 }
 
-// StoredAnswer returns APIM's answer to an upsert and the spec it holds, for ResourceLifecycle.StoredAnswer.
-// An API without a management context has none.
-func StoredAnswer(resp Response) ([]byte, any, bool) {
+// StoredAnswer returns APIM's answer to an upsert, for ResourceLifecycle.StoredAnswer. An API without a management
+// context has none.
+func StoredAnswer(resp Response) ([]byte, bool) {
 	if resp.State == nil || resp.Answer == nil {
-		return nil, nil, false
+		return nil, false
 	}
-	return resp.Answer, resp.State.Spec(), true
+	return resp.Answer, true
 }
 
 func withoutPlanIDs(plans []sdk.PlanV4) []sdk.PlanV4 {

@@ -46,7 +46,6 @@ import (
 // answerResponse is an upsert response that carries APIM's answer.
 type answerResponse struct {
 	Body []byte
-	Spec map[string]any
 }
 
 func (answerResponse) GetOrgID() string { return "" }
@@ -65,17 +64,16 @@ func newAPIV4Lifecycle(resp answerResponse) apiV4Lifecycle {
 		Upsert: func(context.Context, *testClient, testDTO) (answerResponse, error) {
 			return resp, nil
 		},
-		StoredAnswer: func(resp answerResponse) ([]byte, any, bool) {
-			return resp.Body, resp.Spec, resp.Body != nil
+		StoredAnswer: func(resp answerResponse) ([]byte, bool) {
+			return resp.Body, resp.Body != nil
 		},
 	}
 }
 
 func answerWith(description string) answerResponse {
-	spec := map[string]any{"description": description}
-	body, err := json.Marshal(spec)
+	body, err := json.Marshal(map[string]any{"description": description})
 	Expect(err).ToNot(HaveOccurred())
-	return answerResponse{Body: body, Spec: spec}
+	return answerResponse{Body: body}
 }
 
 func newAPIV4(name string, annotations map[string]string) *v1alpha1.ApiV4Definition {
@@ -125,9 +123,7 @@ var _ = Describe("ResourceLifecycle.Reconcile stores APIM's answer", func() {
 
 			api := reconcileAPIV4(newAPIV4Lifecycle(answer), cli, "api")
 
-			payload, hash := api.GetRemotePayload()
-			Expect(decodedDescription(payload)).To(Equal("Orders v1"))
-			Expect(hash).To(Equal(mustHash(answer.Spec)))
+			Expect(decodedDescription(api.GetRemotePayload())).To(Equal("Orders v1"))
 		},
 		Entry("with drift detection on", map[string]string{core.DriftDetectionAnnotation: env.TrueString}),
 		Entry("with drift detection off", map[string]string{core.DriftDetectionAnnotation: env.FalseString}),
@@ -135,16 +131,15 @@ var _ = Describe("ResourceLifecycle.Reconcile stores APIM's answer", func() {
 
 	It("replaces the answer of the previous write", func() {
 		previous := newAPIV4("api", nil)
-		previous.SetRemotePayload("previous", "v1:sha256:previous")
+		previous.SetRemotePayload("previous")
 		cli := newAPIV4Cluster(previous)
 
 		api := reconcileAPIV4(newAPIV4Lifecycle(answerWith("Orders v2")), cli, "api")
 
-		payload, _ := api.GetRemotePayload()
-		Expect(decodedDescription(payload)).To(Equal("Orders v2"))
+		Expect(decodedDescription(api.GetRemotePayload())).To(Equal("Orders v2"))
 	})
 
-	It("keeps the hash only when the answer is over the size limit", func() {
+	It("keeps nothing when the answer is over the size limit", func() {
 		noise := make([]byte, remotepayload.MaxEncodedSize)
 		_, err := rand.Read(noise)
 		Expect(err).ToNot(HaveOccurred())
@@ -153,9 +148,7 @@ var _ = Describe("ResourceLifecycle.Reconcile stores APIM's answer", func() {
 
 		api := reconcileAPIV4(newAPIV4Lifecycle(answer), cli, "api")
 
-		payload, hash := api.GetRemotePayload()
-		Expect(payload).To(BeEmpty())
-		Expect(hash).To(Equal(mustHash(answer.Spec)))
+		Expect(api.GetRemotePayload()).To(BeEmpty())
 	})
 
 	It("stores nothing when the resource resolved a secret with drift detection off: APIM's answer would hold its value", func() {
@@ -164,7 +157,7 @@ var _ = Describe("ResourceLifecycle.Reconcile stores APIM's answer", func() {
 		DeferCleanup(func() { env.Config.EnableTemplating = templating })
 		api := newAPIV4("api", map[string]string{core.DriftDetectionAnnotation: env.FalseString})
 		api.Spec.Description = new("[[ secret `client/token` ]]")
-		api.SetRemotePayload("previous", "v1:sha256:previous")
+		api.SetRemotePayload("previous")
 		cli := newAPIV4Cluster(api, &corev1.Secret{
 			ObjectMeta: metav1.ObjectMeta{Name: "client", Namespace: testNs},
 			Data:       map[string][]byte{"token": []byte("s3cr3t")},
@@ -172,21 +165,17 @@ var _ = Describe("ResourceLifecycle.Reconcile stores APIM's answer", func() {
 
 		stored := reconcileAPIV4(newAPIV4Lifecycle(answerWith("s3cr3t")), cli, "api")
 
-		payload, hash := stored.GetRemotePayload()
-		Expect(payload).To(BeEmpty())
-		Expect(hash).To(BeEmpty())
+		Expect(stored.GetRemotePayload()).To(BeEmpty())
 	})
 
 	It("stores nothing when the upsert reached no remote", func() {
 		previous := newAPIV4("api", nil)
-		previous.SetRemotePayload("previous", "v1:sha256:previous")
+		previous.SetRemotePayload("previous")
 		cli := newAPIV4Cluster(previous)
 
 		api := reconcileAPIV4(newAPIV4Lifecycle(answerResponse{}), cli, "api")
 
-		payload, hash := api.GetRemotePayload()
-		Expect(payload).To(BeEmpty())
-		Expect(hash).To(BeEmpty())
+		Expect(api.GetRemotePayload()).To(BeEmpty())
 	})
 })
 
@@ -221,9 +210,7 @@ var _ = Describe("ResourceLifecycle.Reconcile with a stored answer and drift det
 			accepted := stored.GetConditions()[k8s.ConditionAccepted]
 			Expect(accepted.Status).To(Equal(metav1.ConditionFalse))
 			Expect(accepted.Message).To(ContainSubstring("secret templates are not allowed when drift detection is enabled"))
-			payload, hash := stored.GetRemotePayload()
-			Expect(payload).To(BeEmpty())
-			Expect(hash).To(BeEmpty())
+			Expect(stored.GetRemotePayload()).To(BeEmpty())
 		},
 		Entry("by annotation", map[string]string{core.DriftDetectionAnnotation: env.TrueString}, false),
 		Entry("in the global configuration", nil, true),
@@ -245,10 +232,3 @@ var _ = Describe("ResourceLifecycle.Reconcile with a stored answer and drift det
 		Expect(stored.GetConditions()[k8s.ConditionAccepted].Status).To(Equal(metav1.ConditionTrue))
 	})
 })
-
-func mustHash(spec any) string {
-	GinkgoHelper()
-	hash, err := remotepayload.Hash(spec)
-	Expect(err).ToNot(HaveOccurred())
-	return hash
-}

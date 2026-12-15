@@ -282,8 +282,8 @@ type ConditionAware interface {
 // RemotePayloadAware is an object that keeps what APIM answered at the operator's last write,
 // for drift detection to compare only what changed in APIM since.
 type RemotePayloadAware interface {
-	GetRemotePayload() (payload, hash string)
-	SetRemotePayload(payload, hash string)
+	GetRemotePayload() string
+	SetRemotePayload(payload string)
 }
 
 type ConditionAwareObject interface {

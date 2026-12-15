@@ -173,11 +173,9 @@ of its previous version, so values APIM rewrites on save (`qa-x` stored as `/qa-
 ApiV4Definition. Packages: `internal/drift/remote` (encoding of the answer), `internal/drift/plain` (comparison).
 
 - Storing: `ResourceLifecycle.StoredAnswer` returns the PUT's answer as received; after each write the lifecycle sets
-  `status.lastRemotePayload` (gzip + base64, empty over 256 KiB) and `lastRemotePayloadHash`, whether drift detection is
-  on or off. A write whose compile resolved a `[[ secret ]]` template stores nothing: the answer would hold its value.
-- Admission (`AdmissionLifecycle.StoredRemote`): a sync still pending skips drift with a warning; APIM's spec hashing
-  like the stored one admits at once; no stored answer (or one that cannot be read) admits with a warning, and the next
-  write stores it. Otherwise `plain.Compare` looks only at the paths where APIM differs from the stored answer, and
+  `status.lastRemotePayload` (`v1:` then gzip + base64, empty over 256 KiB), whether drift detection is on or off. A write whose compile resolved a `[[ secret ]]` template stores nothing: the answer would hold its value.
+- Admission (`AdmissionLifecycle.StoredRemote`): a sync still pending skips drift with a warning; no stored answer (or
+  one of another version, or one that cannot be read) admits with a warning, and the next write stores it. Otherwise `plain.Compare` looks only at the paths where APIM differs from the stored answer, and
   refuses where the resource differs from APIM there. A field the resource leaves out belongs to APIM and is never
   compared.
 - Rules: `AdmissionLifecycle.DriftSpecs` says what not to compare (`apiv4.DriftSpecs`: dynamic properties, metadata

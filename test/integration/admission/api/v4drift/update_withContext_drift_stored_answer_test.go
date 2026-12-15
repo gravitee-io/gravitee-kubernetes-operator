@@ -53,15 +53,18 @@ var _ = Describe("Validate drift against APIM's answer at the last write", label
 		Expect(listener.Paths[0].Path).To(Equal("/" + rewrittenPath(fixtures) + "/"))
 		Expect(listener.Cors.AllowHeaders).To(ConsistOf("content-type"))
 
-		By("hashing the API a GET answers like the stored answer: APIM did not change it since the write")
+		By("reading back from a GET the API the stored answer holds: APIM did not change it since the write")
 		client, err := apiv4.CreateAPIMClient(ctx, fixtures.APIv4)
 		Expect(err).ToNot(HaveOccurred())
 		dto, err := apiv4.ToDTO(fixtures.APIv4)
 		Expect(err).ToNot(HaveOccurred())
 		state, err := apiv4.GetState(ctx, client, dto)
 		Expect(err).ToNot(HaveOccurred())
-		_, storedHash := fixtures.APIv4.GetRemotePayload()
-		Expect(remote.Hash(state.Spec())).To(Equal(storedHash))
+		fetched, err := json.Marshal(state.Spec())
+		Expect(err).ToNot(HaveOccurred())
+		kept, err := json.Marshal(stored.Spec())
+		Expect(err).ToNot(HaveOccurred())
+		Expect(fetched).To(MatchJSON(kept))
 	})
 
 	It("should admit an update when APIM only holds the values it rewrote at the last write", func() {
@@ -145,8 +148,7 @@ var _ = Describe("Validate secret templates against a context that reads its cre
 
 		_, err := admissionCtrl.ValidateUpdate(ctx, fixtures.APIv4, newAPI)
 		Expect(err).ToNot(HaveOccurred())
-		_, hash := fixtures.APIv4.GetRemotePayload()
-		Expect(hash).ToNot(BeEmpty(), "the context's secret is not the API's: its answer is stored")
+		Expect(fixtures.APIv4.GetRemotePayload()).ToNot(BeEmpty(), "the context's secret is not the API's: its answer is stored")
 	})
 })
 
@@ -187,8 +189,8 @@ func changeInAPIM(ctx context.Context, fixtures *fixture.Objects, change func(*v
 
 func storedAnswer(api *v1alpha1.ApiV4Definition) sdk.ApiV4State {
 	GinkgoHelper()
-	payload, hash := api.GetRemotePayload()
-	Expect(hash).ToNot(BeEmpty())
+	payload := api.GetRemotePayload()
+	Expect(payload).ToNot(BeEmpty())
 	var state sdk.ApiV4State
 	Expect(remote.Decode(payload, &state)).To(Succeed())
 	return state

@@ -258,11 +258,10 @@ var _ = Describe("ApiV4Definition through the APIM SDK", func() {
 			resp, err := apiv4.Upsert(ctx, client, toAPIV4DTO(api()))
 			Expect(err).ToNot(HaveOccurred())
 
-			answer, spec, ok := apiv4.StoredAnswer(resp)
+			answer, ok := apiv4.StoredAnswer(resp)
 
 			Expect(ok).To(BeTrue())
 			Expect(answer).To(MatchJSON(apiV4State))
-			Expect(spec).To(Equal(resp.State.Spec()))
 			Expect(fake.lastRequest().Method).To(Equal(http.MethodPut), "no call to APIM after the PUT")
 		},
 		Entry("through the SDK", apiV4ForSDK),
@@ -273,7 +272,7 @@ var _ = Describe("ApiV4Definition through the APIM SDK", func() {
 		resp, err := apiv4.Upsert(ctx, nil, toAPIV4DTO(apiV4ForSDK()))
 		Expect(err).ToNot(HaveOccurred())
 
-		_, _, ok := apiv4.StoredAnswer(resp)
+		_, ok := apiv4.StoredAnswer(resp)
 
 		Expect(ok).To(BeFalse())
 	})

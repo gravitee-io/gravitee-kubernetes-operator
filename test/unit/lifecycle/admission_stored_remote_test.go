@@ -73,32 +73,6 @@ var _ = Describe("AdmissionLifecycle drift with a stored answer", func() {
 		Expect(errs.IsSevere()).To(BeFalse())
 	})
 
-	It("admits an update without comparing fields when APIM still holds its answer to the last write", func() {
-		a := comparing(testDTO{Key: "g1", Name: "G1"}, testDTO{Key: "g1", Name: "G1"})
-		a.RemoteUnchanged = func(*v1alpha1.Group, testDTO) bool { return true }
-		compared := false
-		a.StoredRemote = func(*v1alpha1.Group, testDTO) (testDTO, bool, error) {
-			compared = true
-			return testDTO{Key: "g1", Name: "G1"}, true, nil
-		}
-		g := synced(newGroup("g1", "ns"))
-
-		errs := a.ValidateUpdate(ctx, g, g.DeepCopy())
-
-		Expect(errs.IsSevere()).To(BeFalse())
-		Expect(compared).To(BeFalse())
-	})
-
-	It("compares fields when APIM changed since the last write", func() {
-		a := comparing(testDTO{Key: "g1", Name: "G1"}, testDTO{Key: "g1", Name: "changed in the console"})
-		a.RemoteUnchanged = func(*v1alpha1.Group, testDTO) bool { return false }
-		g := synced(newGroup("g1", "ns"))
-
-		errs := a.ValidateUpdate(ctx, g, g.DeepCopy())
-
-		Expect(errs.Severe).To(ConsistOf(HaveField("Message", ContainSubstring("changed in the console"))))
-	})
-
 	It("compares with the stored answer even when the previous version no longer resolves: it is not needed", func() {
 		a := comparing(testDTO{Key: "g1", Name: "G1"}, testDTO{Key: "g1", Name: "changed in the console"})
 		a.ResolveRefs = func(_ context.Context, g *v1alpha1.Group, _ string) error {
