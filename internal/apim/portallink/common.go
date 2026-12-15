@@ -47,7 +47,7 @@ func ToDTO(obj *v1alpha1.PortalLink) (DTO, error) {
 		return DTO{}, err
 	}
 	payload.Hrid = refs.NewNamespacedNameFromObject(obj).HRID()
-	return DTO{PortalLink: payload, Parent: parent}, nil
+	return DTO{PortalLink: payload, Parent: parent.WithLegacyAPI(obj.Resolved)}, nil
 }
 
 // CreateAPIMClient builds the SDK client of the management context of the portal or API the link belongs

@@ -18,6 +18,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/refs"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/navigation"
 	gerrors "github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
@@ -33,10 +34,10 @@ func ResolveRefsForAdmission(ctx context.Context, obj *v1alpha1.PortalListing, _
 
 // ResolveRefs resolves the portal and its management context for the reconcile. A portal or a context
 // deleted first is a NotFound; a portal without a context, while deleting, means nothing was synced. The
-// API entries are mapped from their references, never resolved. An upsert waits for a portal GKO has not
-// synced yet: APIM refuses a listing of a portal it does not hold while the environment holds another, its
-// default portal included.
-func ResolveRefs(ctx context.Context, obj *v1alpha1.PortalListing, _ string) error {
+// API entries are mapped from their references, and only read to send an API created before the Automation
+// API by its id (ResolveLegacyAPIs). An upsert waits for a portal GKO has not synced yet: APIM refuses a
+// listing of a portal it does not hold while the environment holds another, its default portal included.
+func ResolveRefs(ctx context.Context, obj *v1alpha1.PortalListing, ns string) error {
 	prtl, err := resolvePortal(ctx, obj, obj.IsBeingDeleted())
 	if err != nil || !prtl.HasContext() {
 		return err
@@ -44,7 +45,21 @@ func ResolveRefs(ctx context.Context, obj *v1alpha1.PortalListing, _ string) err
 	if err = navigation.ResolveContext(ctx, prtl); err != nil || obj.IsBeingDeleted() {
 		return err
 	}
-	return dynamic.CheckPortalSynced(prtl)
+	if err = dynamic.CheckPortalSynced(prtl); err != nil {
+		return err
+	}
+	return ResolveLegacyAPIs(ctx, obj, ns)
+}
+
+// ResolveLegacyAPIs records the id of each listed API created before the Automation API. An API that cannot be
+// read is sent by its hrid: admission reports the reference, and APIM refuses an hrid that names no API.
+func ResolveLegacyAPIs(ctx context.Context, obj *v1alpha1.PortalListing, ns string) error {
+	apiRefs := make([]*refs.NamespacedName, 0, len(obj.Spec.APIs))
+	for i := range obj.Spec.APIs {
+		apiRefs = append(apiRefs, &obj.Spec.APIs[i].Ref)
+	}
+	obj.Resolved = navigation.ResolveLegacyAPIs(ctx, ns, apiRefs...)
+	return nil
 }
 
 // ResolvePortal reads the listing's portal, with the message the webhook always reported.
