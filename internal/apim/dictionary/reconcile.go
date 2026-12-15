@@ -27,28 +27,38 @@ import (
 
 // Upsert creates or updates the dictionary in APIM. The org and env come from APIM's answer, as before the SDK.
 func Upsert(ctx context.Context, client *apim.SDKClient, dto DTO) (Response, error) {
-	state, err := upsert(ctx, client, dto, false)
+	state, answer, err := upsert(ctx, client, dto, false)
 	if err != nil {
 		return Response{}, err
 	}
 	return Response{
-		State: state,
-		OrgID: valueOr(state.OrganizationId),
-		EnvID: valueOr(state.EnvironmentId),
+		State:  state,
+		Answer: answer,
+		OrgID:  valueOr(state.OrganizationId),
+		EnvID:  valueOr(state.EnvironmentId),
 	}, nil
 }
 
-func upsert(ctx context.Context, client *apim.SDKClient, dto DTO, dryRun bool) (sdk.DictionaryState, error) {
+// upsert sends the dictionary and returns the state APIM answered, decoded and as received.
+func upsert(ctx context.Context, client *apim.SDKClient, dto DTO, dryRun bool) (sdk.DictionaryState, []byte, error) {
 	resp, err := client.UpsertDictionaryWithResponse(ctx, &sdk.UpsertDictionaryParams{DryRun: &dryRun}, dto.Dictionary)
 	if err = errors.FromSDKResponse(err, func() (*http.Response, []byte) {
 		return resp.HTTPResponse, resp.Body
 	}); err != nil {
-		return sdk.DictionaryState{}, err
+		return sdk.DictionaryState{}, nil, err
 	}
 	if resp.JSON200 == nil {
-		return sdk.DictionaryState{}, errors.UnexpectedSDKResponse(resp.HTTPResponse)
+		return sdk.DictionaryState{}, nil, errors.UnexpectedSDKResponse(resp.HTTPResponse)
 	}
-	return *resp.JSON200, nil
+	return *resp.JSON200, resp.Body, nil
+}
+
+// StoredAnswer returns APIM's answer to an upsert, for ResourceLifecycle.StoredAnswer.
+func StoredAnswer(resp Response) ([]byte, bool) {
+	if resp.Answer == nil {
+		return nil, false
+	}
+	return resp.Answer, true
 }
 
 // Delete removes the dictionary from APIM. A dictionary already gone counts as deleted.

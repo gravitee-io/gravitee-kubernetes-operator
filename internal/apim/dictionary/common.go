@@ -54,8 +54,10 @@ func CreateAPIMClient(ctx context.Context, obj *v1alpha1.Dictionary) (*apim.SDKC
 // Response is what Upsert returns: the state APIM answers, and the org and env it reports the dictionary in.
 type Response struct {
 	State sdk.DictionaryState
-	OrgID string
-	EnvID string
+	// Answer is APIM's answer to the upsert as received, kept in the status for drift detection.
+	Answer []byte
+	OrgID  string
+	EnvID  string
 }
 
 func (r Response) GetOrgID() string {
