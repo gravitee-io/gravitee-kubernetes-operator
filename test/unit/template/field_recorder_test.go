@@ -97,9 +97,9 @@ var _ = Describe("Template field recorder", func() {
 			"spec.endpointGroups[0].endpoints[1].configuration.bootstrapServers",
 			"spec.endpointGroups[0].endpoints[1].configuration.password",
 		}))
-		groups, _, _ := unstructured.NestedSlice(obj.Object, "spec", "endpointGroups")
-		endpoint := groups[0].(map[string]interface{})["endpoints"].([]interface{})[1].(map[string]interface{})
-		Expect(endpoint["configuration"]).To(HaveKeyWithValue("password", "s3cret"))
+		Expect(obj.Object).To(HaveKeyWithValue("spec", HaveKeyWithValue("endpointGroups", ContainElement(
+			HaveKeyWithValue("endpoints", ContainElement(
+				HaveKeyWithValue("configuration", HaveKeyWithValue("password", "s3cret"))))))))
 	})
 
 	It("records a field holding two templates once", func() {

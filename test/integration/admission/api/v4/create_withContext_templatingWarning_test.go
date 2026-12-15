@@ -16,7 +16,6 @@ package v4
 
 import (
 	"context"
-	"fmt"
 
 	admissionv4 "github.com/gravitee-io/gravitee-kubernetes-operator/internal/admission/api/v4"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/test/internal/integration/constants"
@@ -53,21 +52,13 @@ var _ = Describe("Validate create", labels.WithContext, func() {
 
 		By("checking that the API is admitted with a warning naming the templated field")
 
-		Eventually(func() error {
+		Eventually(func(g Gomega) {
 			api := fixtures.APIv4.DeepCopy()
 			description := "[[ secret `" + secret.Name + "/description` ]]"
 			api.Spec.Description = &description
 			warnings, err := admissionCtrl.ValidateCreate(ctx, api)
-			if err != nil {
-				return err
-			}
-			want := "spec.description: templating is deprecated. Use a secret provider."
-			for _, warning := range warnings {
-				if warning == want {
-					return nil
-				}
-			}
-			return fmt.Errorf("expected warning %q, got %v", want, warnings)
+			g.Expect(err).ToNot(HaveOccurred())
+			g.Expect(warnings).To(ContainElement("spec.description: templating is deprecated. Use a secret provider."))
 		}, constants.EventualTimeout, interval).Should(Succeed())
 	})
 })
