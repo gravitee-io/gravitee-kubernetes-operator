@@ -47,7 +47,12 @@ func NewAdmissionCtrl() AdmissionCtrl {
 			PayloadChanged:  apimapp.PayloadChanged,
 			PostCheck:       validateCertEndDatesVsSubscriptionEndDates,
 			GetRemote:       apimapp.GetRemote,
-			DeleteCheck:     validateDelete,
+			StoredRemote:    apimapp.StoredRemote,
+			DriftSpecs: func(stored, newer, remote apimapp.DTO, namespace string) (any, any, any) {
+				return apimapp.DriftSpecs(stored, newer, remote, namespace)
+			},
+			DriftKeys:   apimapp.DriftKeys,
+			DeleteCheck: validateDelete,
 		}),
 	}
 }
