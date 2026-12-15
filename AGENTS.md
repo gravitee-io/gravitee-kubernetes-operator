@@ -170,7 +170,8 @@ Two packages are involved:
 
 A resource on `internal/lifecycle` can keep APIM's answer to its last write in its status and compare with it instead
 of its previous version, so values APIM rewrites on save (`qa-x` stored as `/qa-x/`) need no drift tag. Today:
-ApiV4Definition. Packages: `internal/drift/remote` (encoding of the answer), `internal/drift/plain` (comparison).
+ApiV4Definition and the six AM kinds (rules in `internal/am/drift.go`: plugin configurations compared field by field,
+values AM masks taken as the resource's; sets sorted; domain `tags` compared even when left out). Packages: `internal/drift/remote` (encoding of the answer), `internal/drift/plain` (comparison).
 
 - Storing: `ResourceLifecycle.StoredAnswer` returns the PUT's answer as received; after each write the lifecycle sets
   `status.lastRemotePayload` (`v1:` then gzip + base64, empty over 256 KiB), whether drift detection is on or off. A write whose compile resolved a `[[ secret ]]` template stores nothing: the answer would hold its value.
@@ -259,28 +260,17 @@ added to it do not refuse an unrelated update. Tag a list `set:omitted-is-empty`
 Every other field still refuses the update once the console changed it.
 
 **Adding or widening such a tag is a user-visible change: list the fields in the release note of the
-version that ships it** (PR body `## Release note` section and the Jira ticket). Today:
+version that ships it** (PR body `## Release note` section and the Jira ticket). Today: the APIM authorization
+lists are `set:omitted-is-empty` and still refuse.
 
-- `AMSecurityDomain` (GKO-3443): `oidc`, `oidc.clientRegistrationSettings` and its flags,
-  `oidc.redirectUriStrictMatching`, the `oidc.securityProfileSettings` (FAPI) flags,
-  `oidc.cibaSettings`, and `oidc.workloadIdentitySettings` `enabled`, `maxJwtLifetimeSeconds`,
-  `clockSkewSeconds`.
-- `AMApplication`: `clientId`, the `settings` block and its `oauth`, `login`, `account`,
-  `cookieSettings`, `advanced` blocks, and the oauth `grantTypes`, `responseTypes`,
-  `tokenEndpointAuthMethod`, `forcePKCE`, `forceS256CodeChallengeMethod`,
-  `tokenExchangeOAuthSettings`.
-- `AMSecurityDomain`: `dataPlaneId`.
-- Lists tagged `set`, when the CRD leaves them out (GKO-3447): `AMSecurityDomain` `corsSettings`
-  `allowedOrigins`, `allowedHeaders`, `allowedMethods`; `AMApplication` lightweight JWT
-  `allowedAccessTokenClaims`, `allowedIdTokenClaims`; `AMReporter` `attributeMappingEventTypes`.
-  `AMSecurityDomain` `tags` (sharding, am-sdk overlay) and the APIM authorization lists are
-  `set:omitted-is-empty` and still refuse.
+The AM kinds no longer read these tags: they compare AM's answer at the last write, where a field the resource leaves
+out is never compared, except `AMSecurityDomain` `tags` (sharding), which still refuse.
 
 #### Testing
 
-Unit only, in `test/unit/drift/apim/` (`test/unit/drift/am/` for AM): table-driven `drift.Detect` tests over your DTO, covering each tag you added and `To*DTO` parity. Do not re-test the framework. Call `drift.Init()` in the suite `BeforeSuite`. Behaviour against a live APIM belongs in the e2e repo (see [Testing](#testing)). A resource that stores APIM's answer tests its `DriftSpecs` and `DriftKeys` through `plain.Compare` instead (`test/unit/apim/apiv4_drift_specs_test.go`).
+Unit only, in `test/unit/drift/apim/`: table-driven `drift.Detect` tests over your DTO, covering each tag you added and `To*DTO` parity. Do not re-test the framework. Call `drift.Init()` in the suite `BeforeSuite`. Behaviour against a live APIM belongs in the e2e repo (see [Testing](#testing)). A resource that stores APIM's answer tests its `DriftSpecs` and `DriftKeys` through `plain.Compare` instead (`test/unit/apim/apiv4_drift_specs_test.go`, `test/unit/am/drift_specs_test.go`).
 
-Reference implementations: `internal/admission/dictionary/drift.go`, `internal/apim/portal/` (on `internal/lifecycle`), `test/unit/drift/apim/`, `test/unit/drift/am/`; for a stored answer, `internal/apim/apiv4/drift.go` and `admission.go`, `test/unit/drift/plain/`.
+Reference implementations: `internal/admission/dictionary/drift.go`, `internal/apim/portal/` (on `internal/lifecycle`), `test/unit/drift/apim/`; for a stored answer, `internal/apim/apiv4/drift.go` and `admission.go`, `test/unit/drift/plain/`.
 
 ### Internal Packages (internal/)
 
