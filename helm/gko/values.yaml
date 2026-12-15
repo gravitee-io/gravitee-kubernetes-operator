@@ -203,7 +203,8 @@ manager:
       ## @param manager.webhook.admission.checkApiContextPathConflictInCluster If true, the admission controller rejects an API whose context path is already used by an API in any namespace the operator watches: the whole cluster, or only the namespaces `manager.scope` restricts it to. If false, it only checks the namespace of the API being validated.
       checkApiContextPathConflictInCluster: false
   templating:
-    ## @param manager.templating.enabled If `false` string [templating](https://documentation.gravitee.io/gravitee-kubernetes-operator-gko/guides/templating) is not evaluated on resources and template markers will remain untouched.
+    ## Deprecation text: a short form of deprecation.TemplatingNotice in internal/deprecation/deprecation.go
+    ## @param manager.templating.enabled If `false` string [templating](https://documentation.gravitee.io/gravitee-kubernetes-operator-gko/guides/templating) is not evaluated on resources and template markers will remain untouched. Deprecated: templating sends Secret and ConfigMap values in clear to APIM or AM. Use a secret provider instead, see the [templating guide](https://documentation.gravitee.io/gravitee-kubernetes-operator-gko/guides/templating).
     enabled: true
   driftDetection:
     ## @param manager.driftDetection.enabled If `true`, admission webhooks can deny updates to resources whose remote state has drifted from the last applied spec. Requires `manager.webhook.enabled`; the controller will not start if drift detection is enabled while the webhook is disabled. Occurs after other validations. V2 APIs are not supported. Overridden per CRD via annotation `gravitee.io/drift-detection: "true"|"false"`. If `false`, everything is bypassed and no logs are produced.
