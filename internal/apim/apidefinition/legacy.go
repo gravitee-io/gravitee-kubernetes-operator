@@ -22,6 +22,7 @@ import (
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
 	gerrors "github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/log"
@@ -35,8 +36,7 @@ import (
 // the id from APIM's answer once the PUT succeeds, so a failed PUT leaves no id for a delete to follow to the 4.11
 // API. Otherwise the API is new and is synced by HRID, as before.
 func AdoptLegacyID(ctx context.Context, apimClient *apim.APIM, api *v1alpha1.ApiV4Definition) error {
-	// A CR being deleted is left out: its delete must not reach the API it would have re-attached to.
-	if api.Status.ID != "" || api.Spec.ID != "" || k8s.IsAutomationAPIManaged(api) || api.IsBeingDeleted() {
+	if !MayHaveLegacyID(api) {
 		return nil
 	}
 
@@ -56,6 +56,27 @@ func AdoptLegacyID(ctx context.Context, apimClient *apim.APIM, api *v1alpha1.Api
 
 	api.Spec.ID = id
 	log.Info(ctx, "Re-attached API created before GKO 4.12", log.KeyValues(api, "id", id)...)
+	return nil
+}
+
+// MayHaveLegacyID reports whether the CR may belong to an API GKO 4.11 created: it has no status id, no spec id,
+// and was never synced by HRID. A CR being deleted is left out: its delete must not reach the API it would have
+// re-attached to.
+func MayHaveLegacyID(api *v1alpha1.ApiV4Definition) bool {
+	return api.Status.ID == "" && api.Spec.ID == "" && !k8s.IsAutomationAPIManaged(api) && !api.IsBeingDeleted()
+}
+
+// ErrAPINotSynced is returned for an API GKO has not synced since its CR was applied: it may be an API created
+// before the Automation API, whose id only its own reconcile re-attaches. APIM accepts a page or a link for an hrid
+// that names no API, so one sent by hrid meanwhile would land under an API that does not exist.
+var ErrAPINotSynced = errors.New("API not synced")
+
+// CheckAPISynced returns ErrAPINotSynced while api may have been created before the Automation API and has not been
+// synced since its CR was applied: the reconcile runs again once the API has its id or is synced by hrid.
+func CheckAPISynced(api core.ApiDefinitionObject) error {
+	if v4, ok := api.(*v1alpha1.ApiV4Definition); ok && MayHaveLegacyID(v4) {
+		return fmt.Errorf("%w: [%s/%s]", ErrAPINotSynced, api.GetNamespace(), api.GetName())
+	}
 	return nil
 }
 
