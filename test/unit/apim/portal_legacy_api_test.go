@@ -34,6 +34,7 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/refs"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/apidefinition"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/service"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
 )
@@ -194,5 +195,21 @@ var _ = Describe("Portal navigation of an API created before the Automation API"
 		req := fake.last()
 		Expect(req.path).To(HaveSuffix("/apis/default-pets/links"))
 		Expect(req.query).ToNot(HaveKey("hridContainsApiUUID"))
+	})
+
+	// The CR of an API created before the Automation API, applied again without status, has no id until its own
+	// reconcile re-attaches it: a page or link sent by hrid meanwhile would land under an API that does not exist.
+	Describe("page or link reconcile", func() {
+		It("waits for the first sync of an API applied again without status", func() {
+			api := navAPI("unsynced", false)
+			api.Status = v1alpha1.ApiV4DefinitionStatus{}
+			Expect(apidefinition.CheckAPISynced(api)).To(MatchError(apidefinition.ErrAPINotSynced))
+			Expect(apidefinition.CheckAPISynced(api)).To(MatchError(ContainSubstring("default/unsynced")))
+		})
+
+		It("goes on once the API has its id or is synced by hrid", func() {
+			Expect(apidefinition.CheckAPISynced(navAPI("legacy", true))).To(Succeed())
+			Expect(apidefinition.CheckAPISynced(navAPI("pets", false))).To(Succeed())
+		})
 	})
 })

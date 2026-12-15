@@ -20,6 +20,7 @@ import (
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/apidefinition"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/service"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
 	gerrors "github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
@@ -101,6 +102,12 @@ func CreateOrUpdate(ctx context.Context, doc *v1alpha1.Documentation) error {
 
 	if parent.parent.Portal != nil {
 		if err = dynamic.CheckPortalSynced(parent.parent.Portal); err != nil {
+			return gerrors.NewResolveRefError(err)
+		}
+	}
+
+	if parent.parent.API != nil {
+		if err = apidefinition.CheckAPISynced(parent.parent.API); err != nil {
 			return gerrors.NewResolveRefError(err)
 		}
 	}
