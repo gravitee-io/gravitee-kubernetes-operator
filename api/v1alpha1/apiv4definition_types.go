@@ -43,7 +43,7 @@ type ApiV4DefinitionSpec struct {
 // ApiV4DefinitionStatus defines the observed state of API Definition.
 type ApiV4DefinitionStatus struct {
 	base.Status `json:",inline"`
-	// The spec APIM answered at the operator's last write, as gzip then base64 of its JSON.
+	// The spec APIM answered at the operator's last write, as its version, then gzip then base64 of its JSON.
 	// Drift detection compares the resource only on the paths APIM changed since.
 	// Left empty when the payload is too large.
 	// +kubebuilder:validation:Optional

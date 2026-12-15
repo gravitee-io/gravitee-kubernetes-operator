@@ -1875,8 +1875,8 @@ spec:
                     instance (if an API context has been...
                   type: string
                 lastRemotePayload:
-                  description: The spec APIM answered at the operator's last write, as gzip then
-                    base64 of its JSON.
+                  description: The spec APIM answered at the operator's last write, as its
+                    version, then gzip then base64 of its...
                   type: string
                 organizationId:
                   description: The organization ID, if a management context has been defined to
