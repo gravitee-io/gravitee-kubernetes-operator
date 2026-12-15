@@ -35,7 +35,7 @@ func PayloadChanged(oldObj, newObj *v1alpha1.Application) bool {
 // DryRun validates the application against APIM without persisting it. It returns APIM's validation errors as
 // findings, and APIM's error when the call fails. Warnings are only reported when there is no severe error.
 func DryRun(ctx context.Context, client *apim.SDKClient, dto DTO) (*errors.AdmissionErrors, error) {
-	state, err := upsert(ctx, client, dto, true)
+	state, _, err := upsert(ctx, client, dto, true)
 	if err != nil {
 		return nil, err
 	}
