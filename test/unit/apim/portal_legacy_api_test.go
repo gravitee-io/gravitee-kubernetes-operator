@@ -33,6 +33,7 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/navigation"
 	apimportallink "github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/portallink"
 	apimportallisting "github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/portallisting"
+	gerrors "github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
 )
 
 const preAutomationAPIID = "4210cd97-0d6b-4a3e-8f4c-5c6f0c1d2e3f"
@@ -44,6 +45,7 @@ var preAutomationAPIObjects = map[string]string{
 	"/apis/gravitee.io/v1alpha1/namespaces/gravitee/managementcontexts/nav-ctx": objectJSON(navContext()),
 	"/apis/gravitee.io/v1alpha1/namespaces/gravitee/apiv4definitions/legacy":    objectJSON(navAPI("legacy", true)),
 	"/apis/gravitee.io/v1alpha1/namespaces/gravitee/apiv4definitions/pets":      objectJSON(navAPI("pets", false)),
+	"/apis/gravitee.io/v1alpha1/namespaces/gravitee/apiv4definitions/unsynced":  objectJSON(unsyncedNavAPI()),
 }
 
 func objectJSON(obj any) string {
@@ -63,6 +65,27 @@ func navAPI(name string, createdBeforeAutomationAPI bool) *v1alpha1.ApiV4Definit
 		api.Status.ID = preAutomationAPIID
 	}
 	return api
+}
+
+// unsyncedNavAPI is an API whose CR was applied again without status and has not been reconciled since: it may be
+// an API created before the Automation API, whose id only its own reconcile re-attaches.
+func unsyncedNavAPI() *v1alpha1.ApiV4Definition {
+	api := navAPI("unsynced", false)
+	api.Status = v1alpha1.ApiV4DefinitionStatus{}
+	return api
+}
+
+func beingDeleted(meta *metav1.ObjectMeta) {
+	now := metav1.Now()
+	meta.DeletionTimestamp = &now
+	meta.Finalizers = []string{"finalizers.gravitee.io/test"}
+}
+
+// expectWaitForAPISync checks that the reconcile stops before sending anything and runs again later.
+func expectWaitForAPISync(err error) {
+	GinkgoHelper()
+	Expect(err).To(MatchError(ContainSubstring("gravitee/unsynced")))
+	Expect(gerrors.ShouldRetry(err, false)).To(BeTrue())
 }
 
 func navContext() *v1alpha1.ManagementContext {
@@ -161,6 +184,20 @@ var _ = Describe("Portal navigation of an API created before the Automation API"
 			Entry("by admission", apimdocs.ResolveLegacyAPI),
 		)
 
+		It("waits for the first sync of an API applied again without status", func() {
+			expectWaitForAPISync(apimdocs.ResolveRefs(ctx, newDoc("unsynced"), "gravitee"))
+		})
+
+		It("is deleted under the API's id with the flag", func() {
+			doc := newDoc("legacy")
+			beingDeleted(&doc.ObjectMeta)
+			Expect(apimdocs.ResolveRefs(ctx, doc, "gravitee")).To(Succeed())
+			dto, err := apimdocs.ToDTO(doc)
+			Expect(err).ToNot(HaveOccurred())
+			Expect(apimdocs.Delete(ctx, client, dto)).To(Succeed())
+			expectLegacyAPICall(fake, http.MethodDelete, "/apis/"+preAutomationAPIID+"/documentations/gravitee-start")
+		})
+
 		It("is written under the hrid of an API created with the Automation API, without the flag", func() {
 			doc := newDoc("pets")
 			Expect(apimdocs.ResolveRefs(ctx, doc, "gravitee")).To(Succeed())
@@ -208,6 +245,20 @@ var _ = Describe("Portal navigation of an API created before the Automation API"
 			Entry("by the reconcile", apimportallink.ResolveRefs),
 			Entry("by admission", apimportallink.ResolveLegacyAPI),
 		)
+
+		It("waits for the first sync of an API applied again without status", func() {
+			expectWaitForAPISync(apimportallink.ResolveRefs(ctx, newLink("unsynced"), "gravitee"))
+		})
+
+		It("is deleted under the API's id with the flag", func() {
+			link := newLink("legacy")
+			beingDeleted(&link.ObjectMeta)
+			Expect(apimportallink.ResolveRefs(ctx, link, "gravitee")).To(Succeed())
+			dto, err := apimportallink.ToDTO(link)
+			Expect(err).ToNot(HaveOccurred())
+			Expect(apimportallink.Delete(ctx, client, dto)).To(Succeed())
+			expectLegacyAPICall(fake, http.MethodDelete, "/apis/"+preAutomationAPIID+"/links/gravitee-docs")
+		})
 
 		It("is written under the hrid of an API created with the Automation API, without the flag", func() {
 			link := newLink("pets")
