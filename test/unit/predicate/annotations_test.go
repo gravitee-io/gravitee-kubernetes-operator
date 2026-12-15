@@ -49,6 +49,21 @@ func grp(key, value string) client.Object {
 	}, key, value)
 }
 
+func amKind(obj client.Object) func(string, string) client.Object {
+	return func(key, value string) client.Object {
+		return withAnnotation(obj.DeepCopyObject().(client.Object), key, value)
+	}
+}
+
+var (
+	amDomain           = amKind(&v1alpha1.AMSecurityDomain{ObjectMeta: metav1.ObjectMeta{Name: "d", Namespace: "default"}})
+	amApplication      = amKind(&v1alpha1.AMApplication{ObjectMeta: metav1.ObjectMeta{Name: "a", Namespace: "default"}})
+	amCertificate      = amKind(&v1alpha1.AMCertificate{ObjectMeta: metav1.ObjectMeta{Name: "c", Namespace: "default"}})
+	amClientSecret     = amKind(&v1alpha1.AMClientSecret{ObjectMeta: metav1.ObjectMeta{Name: "s", Namespace: "default"}})
+	amIdentityProvider = amKind(&v1alpha1.AMIdentityProvider{ObjectMeta: metav1.ObjectMeta{Name: "i", Namespace: "default"}})
+	amReporter         = amKind(&v1alpha1.AMReporter{ObjectMeta: metav1.ObjectMeta{Name: "r", Namespace: "default"}})
+)
+
 var _ = Describe("LastSpecHashPredicate ignore annotations", func() {
 	p := predicate.LastSpecHashPredicate{}
 
@@ -62,6 +77,13 @@ var _ = Describe("LastSpecHashPredicate ignore annotations", func() {
 		Entry("ApiV4Definition drift detection turned back on", apiV4, core.DriftDetectionAnnotation, "false", ""),
 		Entry("Application ignore-groups added", application, core.IgnoreGroupsAnnotation, "", "true"),
 		Entry("Group ignore-members flipped", grp, core.IgnoreMembersAnnotation, "true", "false"),
+		Entry("AMSecurityDomain drift detection turned off", amDomain, core.DriftDetectionAnnotation, "", "false"),
+		Entry("AMApplication drift detection turned off", amApplication, core.DriftDetectionAnnotation, "", "false"),
+		Entry("AMCertificate drift detection turned off", amCertificate, core.DriftDetectionAnnotation, "", "false"),
+		Entry("AMClientSecret drift detection turned off", amClientSecret, core.DriftDetectionAnnotation, "", "false"),
+		Entry("AMIdentityProvider drift detection turned on", amIdentityProvider, core.DriftDetectionAnnotation,
+			"false", ""),
+		Entry("AMReporter drift detection turned on", amReporter, core.DriftDetectionAnnotation, "false", ""),
 	)
 
 	DescribeTable("skips an update when neither spec nor annotation changes",
@@ -71,6 +93,7 @@ var _ = Describe("LastSpecHashPredicate ignore annotations", func() {
 		Entry("ApiV4Definition", apiV4, core.IgnoreGroupsAnnotation),
 		Entry("Application", application, core.IgnoreGroupsAnnotation),
 		Entry("Group", grp, core.IgnoreMembersAnnotation),
+		Entry("AMSecurityDomain", amDomain, core.DriftDetectionAnnotation),
 	)
 
 	It("ignores an unrelated annotation", func() {

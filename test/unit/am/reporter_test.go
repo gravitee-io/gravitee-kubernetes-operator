@@ -24,13 +24,14 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	amsdk "github.com/gravitee-io/gravitee-automation-sdk/am-sdk/v2/pkg/sdk"
+	"github.com/gravitee-io/gravitee-automation-sdk/common/pkg/unstructured"
 	reportermodel "github.com/gravitee-io/gravitee-kubernetes-operator/api/model/am/reporter"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/refs"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/utils"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/am"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/am/reporter"
-	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift/plain"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
 )
 
@@ -133,13 +134,15 @@ var _ = Describe("AMReporter drift mapping", func() {
 })
 
 var _ = Describe("AMReporter drift detection", func() {
-	// detect compares an unchanged CR with AM, as admission does on an update (see drift.Merge): a field the
-	// CR leaves unset is not compared.
-	detect := func(local *v1alpha1.AMReporter, remote reporter.Reporter) drift.Result {
+	// detect compares an unchanged CR with AM, after a write AM answered with the reporter as sent: a field the CR
+	// leaves unset is not compared.
+	detect := func(local *v1alpha1.AMReporter, remote reporter.Reporter) plain.Report {
 		dto, err := reporter.ToReporterDTOForDrift(local)
 		Expect(err).ToNot(HaveOccurred())
-		result := drift.DetectWithNamespace(dto, remote, local.Namespace)
-		return drift.Merge(result, result)
+		s, n, r := reporter.DriftSpecs(toRemote(reporterWithReadyDomain()), dto, remote, local.Namespace)
+		report, err := plain.Compare(s, n, r, reporter.DriftKeys...)
+		Expect(err).ToNot(HaveOccurred())
+		return report
 	}
 
 	It("detects nothing when AM holds the reporter as sent", func() {
@@ -147,17 +150,18 @@ var _ = Describe("AMReporter drift detection", func() {
 
 		result := detect(r, toRemote(r))
 
-		Expect(result.DriftDetected()).To(BeFalse(), result.String())
+		Expect(result.Drifted()).To(BeFalse(), result.String())
 	})
 
 	It("detects a change in enabled", func() {
 		r := reporterWithReadyDomain()
+		r.Spec.Enabled = new(true)
 		remote := toRemote(r)
 		remote.Enabled = new(false)
 
 		result := detect(r, remote)
 
-		Expect(result.DriftDetected()).To(BeTrue())
+		Expect(result.Drifted()).To(BeTrue())
 	})
 
 	It("detects a change in the attribute mappings", func() {
@@ -169,7 +173,7 @@ var _ = Describe("AMReporter drift detection", func() {
 
 		result := detect(r, remote)
 
-		Expect(result.DriftDetected()).To(BeTrue())
+		Expect(result.Drifted()).To(BeTrue())
 	})
 
 	It("detects a change in a configuration field", func() {
@@ -179,7 +183,7 @@ var _ = Describe("AMReporter drift detection", func() {
 
 		result := detect(r, toRemote(changed))
 
-		Expect(result.DriftDetected()).To(BeTrue())
+		Expect(result.String()).To(ContainSubstring("configuration.retainDays"))
 	})
 
 	It("ignores the name, type, configuration and attribute mappings AM builds for the system reporter", func() {
@@ -188,13 +192,13 @@ var _ = Describe("AMReporter drift detection", func() {
 		remote := toRemote(r)
 		remote.Name = new("Default reporter")
 		remote.Type = new("mongodb")
-		remote.Configuration = toRemote(reporterWithReadyDomain()).Configuration
+		remote.Configuration = unstructured.StringifiedFrom(map[string]any{"host": "mongodb"})
 		remote.AttributeMappings = nil
 		remote.AttributeMappingEventTypes = nil
 
 		result := detect(r, remote)
 
-		Expect(result.DriftDetected()).To(BeFalse(), result.String())
+		Expect(result.Drifted()).To(BeFalse(), result.String())
 	})
 })
 
