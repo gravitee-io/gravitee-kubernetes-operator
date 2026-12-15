@@ -45,7 +45,10 @@ func NewAdmissionCtrl() AdmissionCtrl {
 			DryRun:         spg.DryRun,
 			PayloadChanged: spg.PayloadChanged,
 			GetRemote:      spg.GetRemote,
-			DeleteGuard:    spg.DeleteGuard,
+			StoredRemote:   spg.StoredRemote,
+			// No DriftKeys: steps run in their order and have no identity, so they pair by position. No DriftSpecs: the
+			// stored answer already holds the plugin defaults APIM fills into a step configuration (GKO-3454).
+			DeleteGuard: spg.DeleteGuard,
 			// The shared policy group admission messages are the ones the webhook reported before the lifecycle.
 			UnprefixedResolveErrors: true,
 		}),

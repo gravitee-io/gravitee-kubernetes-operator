@@ -72,8 +72,10 @@ func CreateAPIMClient(ctx context.Context, obj *v1alpha1.SharedPolicyGroup) (*ap
 // sent to.
 type Response struct {
 	State sdk.SharedPolicyGroupState
-	OrgID string
-	EnvID string
+	// Answer is APIM's answer to the upsert as received, kept in the status for drift detection.
+	Answer []byte
+	OrgID  string
+	EnvID  string
 	// HridContainsUUID is the flag the upsert was sent with: a legacy group does not become Automation API managed.
 	HridContainsUUID bool
 }
