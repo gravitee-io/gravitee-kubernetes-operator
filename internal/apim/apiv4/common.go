@@ -16,6 +16,8 @@
 package apiv4
 
 import (
+	"slices"
+
 	"context"
 
 	sdk "github.com/gravitee-io/gravitee-automation-sdk/apim-sdk/pkg/sdk"
@@ -50,6 +52,10 @@ type DTO struct {
 	// LastSync is the organization and environment the status says the API was last synced to: the plan ids
 	// taken from status.plans belong there, and put sends them only there.
 	LastSync base.ApiStatus `json:"-" drift:"ignore"`
+	// PlanOrder lists the plan hrids in the order the PUT sends them, for drift only: APIM orders plans by position
+	// and the SDK plan has no order. It is only set when every plan has an order and is published (APIM renumbers
+	// published plans only).
+	PlanOrder []string `json:"-" drift:"ignore"`
 	// Gateway is the API, IDs populated, whose gateway ConfigMap the upsert writes. It is nil for an API that syncs
 	// from management: as before the SDK, the reconcile leaves its ConfigMap alone (the admission webhook deletes
 	// it, best effort, on the switch to management).
@@ -74,6 +80,9 @@ func ToDTO(obj *v1alpha1.ApiV4Definition) (DTO, error) {
 		Synced:       obj.Status.ID != "",
 		LastSync:     base.ApiStatus{OrgID: obj.Status.OrgID, EnvID: obj.Status.EnvID},
 	}
+	if len(payload.Plans) > 0 && !slices.ContainsFunc(payload.Plans, orderNotComparable) {
+		dto.PlanOrder = planHrids(dto.Plans)
+	}
 	if cp.HasContext() && cp.Spec.ID != "" {
 		dto.Hrid = cp.Spec.ID
 		dto.HridContainsUUID = true
@@ -84,6 +93,19 @@ func ToDTO(obj *v1alpha1.ApiV4Definition) (DTO, error) {
 		dto.Gateway = cp
 	}
 	return dto, nil
+}
+
+func orderNotComparable(plan *model.APIV4PlanDTO) bool {
+	published := plan.Status == "" || plan.Status == base.PublishedPlanStatus
+	return plan.Order == nil || !published
+}
+
+func planHrids(plans []sdk.PlanV4) []string {
+	hrids := make([]string, len(plans))
+	for i, plan := range plans {
+		hrids[i] = plan.Hrid
+	}
+	return hrids
 }
 
 func deleteIdentity(obj *v1alpha1.ApiV4Definition) (string, bool) {

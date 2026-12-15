@@ -68,6 +68,40 @@ var _ = Describe("apiv4.DriftSpecs", func() {
 		})
 	})
 
+	Describe("plan order, when the resource gives every plan one", func() {
+		a, b, c := sdk.PlanV4{Hrid: "a"}, sdk.PlanV4{Hrid: "b"}, sdk.PlanV4{Hrid: "c"}
+		compareOrder := func(stored, remote []sdk.PlanV4, planOrder []string) plain.Report {
+			GinkgoHelper()
+			newer := apiV4DTO(sdk.ApiV4{Plans: []sdk.PlanV4{a, b}})
+			newer.PlanOrder = planOrder
+			s, n, r := apiv4.DriftSpecs(apiV4DTO(sdk.ApiV4{Plans: stored}), newer, apiV4DTO(sdk.ApiV4{Plans: remote}), "ns")
+			report, err := plain.Compare(s, n, r, apiv4.DriftKeys...)
+			Expect(err).ToNot(HaveOccurred())
+			return report
+		}
+
+		It("refuses an update after the console reordered the plans", func() {
+			report := compareOrder([]sdk.PlanV4{a, b}, []sdk.PlanV4{b, a}, []string{"a", "b"})
+
+			Expect(report.String()).To(Equal("--- GKO\n+++ Remote\n@@\n" +
+				"-planOrder:\n-- a\n-- b\n+planOrder:\n+- b\n+- a\n"))
+		})
+
+		It("admits a resource that reorders the plans itself", func() {
+			Expect(compareOrder([]sdk.PlanV4{a, b}, []sdk.PlanV4{a, b}, []string{"b", "a"}).Drifted()).To(BeFalse())
+		})
+
+		It("admits a console reorder when the resource gives no plan order", func() {
+			Expect(compareOrder([]sdk.PlanV4{a, b}, []sdk.PlanV4{b, a}, nil).Drifted()).To(BeFalse())
+		})
+
+		It("reports a plan added in the console as the plan, not as a change of order", func() {
+			report := compareOrder([]sdk.PlanV4{a, b}, []sdk.PlanV4{c, a, b}, []string{"a", "b"})
+
+			Expect(report.String()).To(SatisfyAll(ContainSubstring("plans[c]"), Not(ContainSubstring("planOrder"))))
+		})
+	})
+
 	It("leaves out the properties APIM's dynamic properties service writes", func() {
 		dto := apiV4DTO(sdk.ApiV4{Properties: []sdk.Property{
 			{Key: "declared", Value: "1"},
@@ -148,7 +182,7 @@ var _ = Describe("apiv4.DriftSpecs", func() {
 
 		stored, newer, remote := apiv4.DriftSpecs(dto, dto, dto, "ns")
 
-		for _, spec := range []sdk.ApiV4{stored, newer, remote} {
+		for _, spec := range []apiv4.DriftSpec{stored, newer, remote} {
 			Expect(spec.Categories).To(Equal([]string{"finance", "orders"}))
 			Expect(spec.Labels).To(Equal([]string{"beta", "internal"}))
 			Expect(spec.Tags).To(Equal([]string{"eu", "public"}))

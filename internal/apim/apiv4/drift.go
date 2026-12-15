@@ -33,6 +33,13 @@ var DriftKeys = []plain.ListKey{
 	{Path: "properties", Key: plain.Fields("key")},
 }
 
+// DriftSpec is what drift compares: the spec and, when the resource gives every plan an order, the hrids of the plans
+// it declares, in the order APIM holds them. Pairing plans by hrid leaves their positions out.
+type DriftSpec struct {
+	sdk.ApiV4
+	PlanOrder []string `json:"planOrder,omitempty"`
+}
+
 // DriftSpecs returns the specs drift compares when the status keeps APIM's answer at the last write: stored, the
 // resource's and APIM's current one. That answer holds APIM's rewrites, so nothing normalises APIM's form; the
 // rules left say what not to compare:
@@ -40,10 +47,11 @@ var DriftKeys = []plain.ListKey{
 //   - metadata APIM adds on its own is left out: only the names the resource declares are compared;
 //   - members, categories and groups that neither the stored answer nor APIM holds are left out: APIM drops those it
 //     does not know at the write, while one the console removed since is still in the stored answer;
-//   - groups are compared without the namespace prefix; categories, groups, labels and tags as sets.
+//   - groups are compared without the namespace prefix; categories, groups, labels and tags as sets;
+//   - the plan order is compared over the plans the resource declares, only when it gives each one an order.
 //
 // Lists of objects pair by identity through DriftKeys.
-func DriftSpecs(stored, newer, remote DTO, namespace string) (sdk.ApiV4, sdk.ApiV4, sdk.ApiV4) {
+func DriftSpecs(stored, newer, remote DTO, namespace string) (DriftSpec, DriftSpec, DriftSpec) {
 	s, n, r := comparedSpec(stored.ApiV4), comparedSpec(newer.ApiV4), comparedSpec(remote.ApiV4)
 
 	declared := names(n.Metadata, func(m sdk.Metadata) string { return m.Name })
@@ -59,7 +67,23 @@ func DriftSpecs(stored, newer, remote DTO, namespace string) (sdk.ApiV4, sdk.Api
 		sc.Groups, nc.Groups, rc.Groups = comparableGroups(sc.Groups, nc.Groups, rc.Groups, namespace)
 		s.ConsoleNotification, n.ConsoleNotification, r.ConsoleNotification = &sc, &nc, &rc
 	}
-	return s, n, r
+	return withPlanOrder(s, stored.Plans, newer.PlanOrder),
+		withPlanOrder(n, newer.Plans, newer.PlanOrder),
+		withPlanOrder(r, remote.Plans, newer.PlanOrder)
+}
+
+// withPlanOrder keeps, in the order of plans, the hrids of declared: a plan only APIM holds has no order to compare.
+func withPlanOrder(spec sdk.ApiV4, plans []sdk.PlanV4, declared []string) DriftSpec {
+	if declared == nil {
+		return DriftSpec{ApiV4: spec}
+	}
+	order := make([]string, 0, len(declared))
+	for _, plan := range plans {
+		if slices.Contains(declared, plan.Hrid) {
+			order = append(order, plan.Hrid)
+		}
+	}
+	return DriftSpec{ApiV4: spec, PlanOrder: order}
 }
 
 // comparedSpec returns a copy of spec with categories, labels and tags sorted, and without dynamic properties. The

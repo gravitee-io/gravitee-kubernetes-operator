@@ -191,6 +191,45 @@ var _ = Describe("ApiV4Definition APIM mapping", func() {
 
 			Expect(plans(dto)).To(Equal([]string{"a", "b"}))
 		})
+
+		It("keeps the plan order for drift when every plan has an order and is published", func() {
+			dto := toAPIV4DTO(apiV4(`{
+				"name": "orders", "version": "1", "type": "PROXY",
+				"contextRef": {"name": "dev", "namespace": "default"},
+				"plans": {
+					"a": {"name": "a", "order": 2, "status": "PUBLISHED", "security": {"type": "KEY_LESS"}},
+					"b": {"name": "b", "order": 1, "status": "PUBLISHED", "security": {"type": "API_KEY"}}
+				}
+			}`))
+
+			Expect(dto.PlanOrder).To(Equal([]string{"b", "a"}))
+		})
+
+		It("keeps no plan order for drift when a plan has no order", func() {
+			dto := toAPIV4DTO(apiV4(`{
+				"name": "orders", "version": "1", "type": "PROXY",
+				"contextRef": {"name": "dev", "namespace": "default"},
+				"plans": {
+					"a": {"name": "a", "order": 1, "status": "PUBLISHED", "security": {"type": "KEY_LESS"}},
+					"b": {"name": "b", "status": "PUBLISHED", "security": {"type": "API_KEY"}}
+				}
+			}`))
+
+			Expect(dto.PlanOrder).To(BeNil())
+		})
+
+		It("keeps no plan order for drift when a plan is not published: APIM renumbers published plans only", func() {
+			dto := toAPIV4DTO(apiV4(`{
+				"name": "orders", "version": "1", "type": "PROXY",
+				"contextRef": {"name": "dev", "namespace": "default"},
+				"plans": {
+					"a": {"name": "a", "order": 1, "status": "PUBLISHED", "security": {"type": "KEY_LESS"}},
+					"b": {"name": "b", "order": 2, "status": "STAGING", "security": {"type": "API_KEY"}}
+				}
+			}`))
+
+			Expect(dto.PlanOrder).To(BeNil())
+		})
 	})
 
 	Describe("Gateway", func() {
