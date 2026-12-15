@@ -18,6 +18,8 @@ import (
 	"context"
 
 	adm "github.com/gravitee-io/gravitee-kubernetes-operator/internal/admission/dictionary"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/env"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/test/internal/integration/assert"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/test/internal/integration/constants"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/test/internal/integration/fixture"
@@ -56,10 +58,29 @@ var _ = Describe("Validate create", labels.WithContext, func() {
 			dict := fixture.Builder().WithDictionary(constants.DictionaryManualFile).Build().Dictionary
 			dict.Spec.Context = fixtures.Context.GetNamespacedName()
 			dict.Spec.Manual.Properties = map[string]string{"key": "[[ secret `" + secret.Name + "/value` ]]"}
+			// A secret template is refused while drift detection is on.
+			dict.Annotations = map[string]string{core.DriftDetectionAnnotation: env.FalseString}
 			if _, err := admissionCtrl.ValidateCreate(ctx, dict); err != nil {
 				return err
 			}
 			return assert.Equals("property", "ab[[cd", dict.Spec.Manual.Properties["key"])
 		}, constants.EventualTimeout, interval).Should(Succeed())
+	})
+
+	// GKO-3504: drift compares with APIM's answer at the last write, which would hold the secret's value.
+	It("should refuse a secret template while drift detection is on", func() {
+		fixtures := fixture.
+			Builder().
+			AddSecret(constants.DictionarySecretFile).
+			WithContext(constants.ContextWithCredentialsFile).
+			Build().
+			Apply()
+
+		dict := fixture.Builder().WithDictionary(constants.DictionaryEncryptedFile).Build().Dictionary
+		dict.Spec.Context = fixtures.Context.GetNamespacedName()
+
+		_, err := admissionCtrl.ValidateCreate(ctx, dict)
+
+		Expect(err).To(MatchError(ContainSubstring("secret templates are not allowed when drift detection is enabled")))
 	})
 })
