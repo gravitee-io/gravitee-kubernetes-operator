@@ -40,14 +40,13 @@ type Lifecycle = lifecycle.AdmissionLifecycle[*v1alpha1.Portal, sdk.Portal, *api
 type AdmissionCtrl struct{}
 
 var admissionLifecycle = lifecycle.NewAdmissionLifecycle(Lifecycle{
-	ClientFactory:   admissionClient,
-	PreCheck:        resolveThemeRef,
-	ToDTO:           apimportal.ToDTO,
-	DryRun:          navigation.FindingsOnError(apimportal.DryRun),
-	PayloadChanged:  everyUpdate,
-	GetRemote:       apimportal.GetRemote,
-	StoredRemote:    apimportal.StoredRemote,
-	RemoteUnchanged: apimportal.RemoteUnchanged,
+	ClientFactory:  admissionClient,
+	PreCheck:       resolveThemeRef,
+	ToDTO:          apimportal.ToDTO,
+	DryRun:         navigation.FindingsOnError(apimportal.DryRun),
+	PayloadChanged: everyUpdate,
+	GetRemote:      apimportal.GetRemote,
+	StoredRemote:   apimportal.StoredRemote,
 	DriftSpecs: func(stored, newer, remote sdk.Portal, namespace string) (any, any, any) {
 		return apimportal.DriftSpecs(stored, newer, remote, namespace)
 	},

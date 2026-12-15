@@ -106,8 +106,8 @@ func portalOnDeprecatedNavigation() *fixture.Objects {
 
 func storedAnswer(prtl *v1alpha1.Portal) sdk.PortalState {
 	GinkgoHelper()
-	payload, hash := prtl.GetRemotePayload()
-	Expect(hash).ToNot(BeEmpty())
+	payload := prtl.GetRemotePayload()
+	Expect(payload).ToNot(BeEmpty())
 	var state sdk.PortalState
 	Expect(remote.Decode(payload, &state)).To(Succeed())
 	return state

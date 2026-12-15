@@ -42,8 +42,8 @@ func DryRun(ctx context.Context, client *apim.SDKClient, dto sdk.Portal) (*error
 // StoredRemote returns the portal as of the operator's last write, from the answer the status of old keeps, as
 // GetRemote returns a fetched one. False when the status keeps no answer of the current version.
 func StoredRemote(old *v1alpha1.Portal, _ sdk.Portal) (sdk.Portal, bool, error) {
-	payload, hash := old.GetRemotePayload()
-	if payload == "" || !remote.IsCurrentVersion(hash) {
+	payload := old.GetRemotePayload()
+	if !remote.IsCurrentVersion(payload) {
 		return sdk.Portal{}, false, nil
 	}
 	var state sdk.PortalState
@@ -51,13 +51,6 @@ func StoredRemote(old *v1alpha1.Portal, _ sdk.Portal) (sdk.Portal, bool, error) 
 		return sdk.Portal{}, false, err
 	}
 	return state.Spec(), true, nil
-}
-
-// RemoteUnchanged tells whether remote is what APIM answered at the operator's last write, from the hash the status of
-// old keeps.
-func RemoteUnchanged(old *v1alpha1.Portal, remoteSpec sdk.Portal) bool {
-	_, stored := old.GetRemotePayload()
-	return remote.Unchanged(stored, remoteSpec)
 }
 
 // GetRemote fetches the portal from APIM as the payload a PUT would send, for drift detection.

@@ -54,12 +54,12 @@ func put(ctx context.Context, client *apim.SDKClient, dto sdk.Portal, dryRun boo
 	return *resp.JSON200, resp.Body, nil
 }
 
-// StoredAnswer returns APIM's answer to an upsert and the portal it holds, for ResourceLifecycle.StoredAnswer.
-func StoredAnswer(resp Response) ([]byte, any, bool) {
+// StoredAnswer returns APIM's answer to an upsert, for ResourceLifecycle.StoredAnswer.
+func StoredAnswer(resp Response) ([]byte, bool) {
 	if resp.Answer == nil {
-		return nil, nil, false
+		return nil, false
 	}
-	return resp.Answer, resp.State.Spec(), true
+	return resp.Answer, true
 }
 
 // Delete removes the portal from APIM. A portal already gone counts as deleted.

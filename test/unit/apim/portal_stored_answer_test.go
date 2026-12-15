@@ -73,14 +73,10 @@ func portalDTO(prtl *v1alpha1.Portal) sdk.Portal {
 // portalWithStoredAnswer returns a portal whose status keeps answer as the answer of its last write.
 func portalWithStoredAnswer(answer string) *v1alpha1.Portal {
 	GinkgoHelper()
-	var state sdk.PortalState
-	Expect(json.Unmarshal([]byte(answer), &state)).To(Succeed())
 	payload, err := remote.Encode([]byte(answer))
 	Expect(err).ToNot(HaveOccurred())
-	hash, err := remote.Hash(state.Spec())
-	Expect(err).ToNot(HaveOccurred())
 	prtl := portalOnDeprecatedNavigation()
-	prtl.SetRemotePayload(payload, hash)
+	prtl.SetRemotePayload(payload)
 	return prtl
 }
 
@@ -113,16 +109,15 @@ var _ = Describe("Portal stored answer", func() {
 			resp, err := apimportal.Upsert(ctx, client, portalDTO(portalOnDeprecatedNavigation()))
 			Expect(err).ToNot(HaveOccurred())
 
-			answer, spec, ok := apimportal.StoredAnswer(resp)
+			answer, ok := apimportal.StoredAnswer(resp)
 
 			Expect(ok).To(BeTrue())
 			Expect(answer).To(MatchJSON(portalAnswer))
-			Expect(spec).To(Equal(resp.State.Spec()))
 			Expect(fake.lastRequest().Method).To(Equal(http.MethodPut), "no call to APIM after the PUT")
 		})
 
 		It("has no answer to keep from an upsert that reached no remote", func() {
-			_, _, ok := apimportal.StoredAnswer(apimportal.Response{})
+			_, ok := apimportal.StoredAnswer(apimportal.Response{})
 
 			Expect(ok).To(BeFalse())
 		})
@@ -138,23 +133,23 @@ var _ = Describe("Portal stored answer", func() {
 		})
 
 		DescribeTable("has nothing to compare with",
-			func(payload, hash string) {
+			func(payload string) {
 				old := portalOnDeprecatedNavigation()
-				old.SetRemotePayload(payload, hash)
+				old.SetRemotePayload(payload)
 
 				_, ok, err := apimportal.StoredRemote(old, sdk.Portal{})
 
 				Expect(err).ToNot(HaveOccurred())
 				Expect(ok).To(BeFalse())
 			},
-			Entry("when no answer is stored", "", ""),
-			Entry("when only the hash is stored", "", "v1:sha256:00"),
-			Entry("when the answer was stored by another version", "H4sI", "v0:sha256:00"),
+			Entry("when no answer is stored", ""),
+			Entry("when the answer was stored by another version", "v0:H4sI"),
+			Entry("when the answer was stored before the version prefix", "H4sI"),
 		)
 
 		It("fails on a stored answer it cannot read", func() {
 			old := portalOnDeprecatedNavigation()
-			old.SetRemotePayload("not a payload", "v1:sha256:00")
+			old.SetRemotePayload("v1:not a payload")
 
 			_, _, err := apimportal.StoredRemote(old, sdk.Portal{})
 
@@ -245,41 +240,5 @@ var _ = Describe("Portal stored answer", func() {
 
 			Expect(compare(realigned, added).Drifted()).To(BeFalse())
 		})
-	})
-})
-
-var _ = Describe("apimportal.RemoteUnchanged", func() {
-	// fetched returns APIM's current state of the portal, as the webhook maps it.
-	fetched := func(edit func(*sdk.PortalState)) sdk.Portal {
-		GinkgoHelper()
-		var state sdk.PortalState
-		Expect(json.Unmarshal([]byte(portalAnswer), &state)).To(Succeed())
-		if edit != nil {
-			edit(&state)
-		}
-		return state.Spec()
-	}
-	// withHashOnly returns the portal with only the hash of APIM's answer to its last write in its status.
-	withHashOnly := func() *v1alpha1.Portal {
-		GinkgoHelper()
-		hash, err := remote.Hash(fetched(nil))
-		Expect(err).ToNot(HaveOccurred())
-		prtl := portalOnDeprecatedNavigation()
-		prtl.SetRemotePayload("", hash)
-		return prtl
-	}
-
-	It("is true when APIM holds what it answered at the last write", func() {
-		Expect(apimportal.RemoteUnchanged(withHashOnly(), fetched(nil))).To(BeTrue())
-	})
-
-	It("is false when APIM changed since the last write", func() {
-		changed := fetched(func(s *sdk.PortalState) { s.Name = "Changed in the console" })
-
-		Expect(apimportal.RemoteUnchanged(withHashOnly(), changed)).To(BeFalse())
-	})
-
-	It("is false when the status keeps no hash", func() {
-		Expect(apimportal.RemoteUnchanged(portalOnDeprecatedNavigation(), fetched(nil))).To(BeFalse())
 	})
 })

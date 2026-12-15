@@ -52,14 +52,11 @@ func (spec *PortalSpec) Hash() string {
 // PortalStatus defines the observed state of a Portal.
 type PortalStatus struct {
 	portal.Status `json:",inline"`
-	// The portal APIM answered at the operator's last write, as gzip then base64 of its JSON.
+	// The portal APIM answered at the operator's last write, as its version, then gzip then base64 of its JSON.
 	// Drift detection compares the resource only on the paths APIM changed since.
-	// Left empty when the payload is too large: only its hash is kept.
+	// Left empty when the payload is too large.
 	// +kubebuilder:validation:Optional
 	LastRemotePayload string `json:"lastRemotePayload,omitempty"`
-	// The hash of the portal APIM answered at the operator's last write, as <version>:sha256:<hex>.
-	// +kubebuilder:validation:Optional
-	LastRemotePayloadHash string `json:"lastRemotePayloadHash,omitempty"`
 }
 
 func (s *PortalStatus) DeepCopyFrom(obj client.Object) error {
@@ -121,13 +118,12 @@ type PortalList struct {
 	Items           []Portal `json:"items"`
 }
 
-func (p *Portal) GetRemotePayload() (payload, hash string) {
-	return p.Status.LastRemotePayload, p.Status.LastRemotePayloadHash
+func (p *Portal) GetRemotePayload() string {
+	return p.Status.LastRemotePayload
 }
 
-func (p *Portal) SetRemotePayload(payload, hash string) {
+func (p *Portal) SetRemotePayload(payload string) {
 	p.Status.LastRemotePayload = payload
-	p.Status.LastRemotePayloadHash = hash
 }
 
 func (p *Portal) GetRef() core.ObjectRef {
