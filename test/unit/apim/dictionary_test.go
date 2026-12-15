@@ -38,7 +38,7 @@ import (
 
 const (
 	dictPath    = "/automation/organizations/org1/environments/env1/dictionaries"
-	dictSpecDir = "../drift/apim/testdata"
+	dictSpecDir = "testdata"
 	dictWireDir = "testdata"
 	dictState   = `{
 		"id": "7f3b9d2e-0000-0000-0000-000000000001",
@@ -57,7 +57,7 @@ const (
 	}`
 )
 
-// dict loads a Dictionary from the drift suite's spec fixtures, named so that its hrid is default-<name>.
+// dict loads a Dictionary from the spec fixtures, named so that its hrid is default-<name>.
 func dict(name, specFile string) *v1alpha1.Dictionary {
 	GinkgoHelper()
 	data, err := os.ReadFile(filepath.Join(dictSpecDir, specFile))
