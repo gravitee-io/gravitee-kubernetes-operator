@@ -17,22 +17,31 @@ package navigation
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/refs"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/apidefinition"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s/dynamic"
 )
+
+// ErrAPINotSynced is returned for an API GKO has not synced since its CR was applied: it may be an API created
+// before the Automation API, whose id only its own reconcile re-attaches. APIM accepts a page or a link for an hrid
+// that names no API, so one sent by hrid meanwhile would land under an API that does not exist.
+var ErrAPINotSynced = errors.New("API not synced")
 
 // ErrNotExactlyOneParent is returned for a link or documentation page that references both a portal and
 // an API, or neither.
 var ErrNotExactlyOneParent = errors.New("exactly one of portalRef / apiRef must be set")
 
 // Parent is the HRID of the portal or the API a link or documentation page belongs to: exactly one is
-// set. It goes in the request path, never in the payload.
+// set. It goes in the request path, never in the payload. ApiHridContainsUUID marks an ApiHrid that holds the id
+// of an API created before the Automation API.
 type Parent struct {
-	PortalHrid string
-	ApiHrid    string
+	PortalHrid          string
+	ApiHrid             string
+	ApiHridContainsUUID bool
 }
 
 // IsAPI reports a resource that belongs to an API.
@@ -50,6 +59,23 @@ func ParentFromRefs(portalRef, apiRef *refs.NamespacedName, ns string) (Parent, 
 		return Parent{ApiHrid: hridOf(*apiRef, ns)}, nil
 	}
 	return Parent{PortalHrid: hridOf(*portalRef, ns)}, nil
+}
+
+// WithLegacyAPI addresses an API parent created before the Automation API by its id.
+func (p Parent) WithLegacyAPI(resolved v1alpha1.PortalNavigationResolved) Parent {
+	if p.IsAPI() {
+		p.ApiHrid, p.ApiHridContainsUUID = LegacyAPIID(resolved, p.ApiHrid)
+	}
+	return p
+}
+
+// HridContainsApiUUID is the query parameter of an API parent's page and link calls: set only for an API created
+// before the Automation API.
+func (p Parent) HridContainsApiUUID() *bool {
+	if !p.ApiHridContainsUUID {
+		return nil
+	}
+	return new(true)
 }
 
 func hridOf(ref refs.NamespacedName, ns string) string {
@@ -93,6 +119,16 @@ func ParentKind(parent core.ContextAwareObject) string {
 func CheckPortalSynced(parent core.ContextAwareObject) error {
 	if prtl, ok := parent.(*v1alpha1.Portal); ok {
 		return dynamic.CheckPortalSynced(prtl)
+	}
+	return nil
+}
+
+// CheckAPISynced returns ErrAPINotSynced while parent is an API that may have been created before the Automation API
+// and has not been synced since its CR was applied: the reconcile runs again once the API has its id or is synced by
+// hrid.
+func CheckAPISynced(parent core.ContextAwareObject) error {
+	if api, ok := parent.(*v1alpha1.ApiV4Definition); ok && apidefinition.MayHaveLegacyID(api) {
+		return fmt.Errorf("%w: [%s/%s]", ErrAPINotSynced, api.GetNamespace(), api.GetName())
 	}
 	return nil
 }
