@@ -63,12 +63,12 @@ func upsert(ctx context.Context, client *apim.SDKClient, dto DTO, dryRun bool) (
 	return *resp.JSON200, resp.Body, nil
 }
 
-// StoredAnswer returns APIM's answer to an upsert and the spec it holds, for ResourceLifecycle.StoredAnswer.
-func StoredAnswer(resp Response) ([]byte, any, bool) {
+// StoredAnswer returns APIM's answer to an upsert, for ResourceLifecycle.StoredAnswer.
+func StoredAnswer(resp Response) ([]byte, bool) {
 	if resp.Answer == nil {
-		return nil, nil, false
+		return nil, false
 	}
-	return resp.Answer, resp.State.Spec(), true
+	return resp.Answer, true
 }
 
 // Delete removes the group from APIM. A group already gone counts as deleted.

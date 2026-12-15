@@ -45,14 +45,11 @@ func (spec *GroupSpec) Hash() string {
 
 type GroupStatus struct {
 	group.Status `json:",inline"`
-	// The group APIM answered at the operator's last write, as gzip then base64 of its JSON.
+	// The group APIM answered at the operator's last write, as its version, then gzip then base64 of its JSON.
 	// Drift detection compares the resource only on the paths APIM changed since.
-	// Left empty when the payload is too large: only its hash is kept.
+	// Left empty when the payload is too large.
 	// +kubebuilder:validation:Optional
 	LastRemotePayload string `json:"lastRemotePayload,omitempty"`
-	// The hash of the spec APIM answered at the operator's last write, as <version>:sha256:<hex>.
-	// +kubebuilder:validation:Optional
-	LastRemotePayloadHash string `json:"lastRemotePayloadHash,omitempty"`
 }
 
 func (s *GroupStatus) DeepCopyFrom(obj client.Object) error {
@@ -104,13 +101,12 @@ type GroupList struct {
 	Items           []Group `json:"items"`
 }
 
-func (g *Group) GetRemotePayload() (payload, hash string) {
-	return g.Status.LastRemotePayload, g.Status.LastRemotePayloadHash
+func (g *Group) GetRemotePayload() string {
+	return g.Status.LastRemotePayload
 }
 
-func (g *Group) SetRemotePayload(payload, hash string) {
+func (g *Group) SetRemotePayload(payload string) {
 	g.Status.LastRemotePayload = payload
-	g.Status.LastRemotePayloadHash = hash
 }
 
 func (g *Group) GetRef() core.ObjectRef {

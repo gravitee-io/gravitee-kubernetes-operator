@@ -33,7 +33,7 @@ import (
 )
 
 var _ = Describe("apimgroup.StoredAnswer", func() {
-	It("keeps APIM's answer to the upsert as received, and the spec it holds, with no call after the PUT", func() {
+	It("keeps APIM's answer to the upsert as received, with no call after the PUT", func() {
 		ctx := context.Background()
 		fake := newFakeAutomationAPI()
 		DeferCleanup(fake.Close)
@@ -43,11 +43,10 @@ var _ = Describe("apimgroup.StoredAnswer", func() {
 		resp, err := apimgroup.Upsert(ctx, client, toDTO(developers()))
 		Expect(err).ToNot(HaveOccurred())
 
-		answer, spec, ok := apimgroup.StoredAnswer(resp)
+		answer, ok := apimgroup.StoredAnswer(resp)
 
 		Expect(ok).To(BeTrue())
 		Expect(answer).To(MatchJSON(groupState))
-		Expect(spec).To(Equal(resp.State.Spec()))
 		Expect(fake.lastRequest().Method).To(Equal(http.MethodPut), "no call to APIM after the PUT")
 	})
 })
@@ -59,13 +58,9 @@ var _ = Describe("apimgroup.StoredRemote", func() {
 
 	withStoredAnswer := func(grp *v1alpha1.Group) *v1alpha1.Group {
 		GinkgoHelper()
-		var state sdk.GroupState
-		Expect(json.Unmarshal([]byte(storedState), &state)).To(Succeed())
 		payload, err := remote.Encode([]byte(storedState))
 		Expect(err).ToNot(HaveOccurred())
-		hash, err := remote.Hash(state.Spec())
-		Expect(err).ToNot(HaveOccurred())
-		grp.SetRemotePayload(payload, hash)
+		grp.SetRemotePayload(payload)
 		return grp
 	}
 
@@ -95,23 +90,23 @@ var _ = Describe("apimgroup.StoredRemote", func() {
 	})
 
 	DescribeTable("has nothing to compare with",
-		func(payload, hash string) {
+		func(payload string) {
 			old := developers()
-			old.SetRemotePayload(payload, hash)
+			old.SetRemotePayload(payload)
 
 			_, ok, err := apimgroup.StoredRemote(old, toDTO(developers()))
 
 			Expect(err).ToNot(HaveOccurred())
 			Expect(ok).To(BeFalse())
 		},
-		Entry("when no answer is stored", "", ""),
-		Entry("when only the hash is stored", "", "v1:sha256:00"),
-		Entry("when the answer was stored by another version", "H4sI", "v0:sha256:00"),
+		Entry("when no answer is stored", ""),
+		Entry("when the answer was stored by another version", "v0:H4sI"),
+		Entry("when the answer was stored before the version prefix", "H4sI"),
 	)
 
 	It("fails on a stored answer it cannot read", func() {
 		old := developers()
-		old.SetRemotePayload("not a payload", "v1:sha256:00")
+		old.SetRemotePayload("v1:not a payload")
 
 		_, _, err := apimgroup.StoredRemote(old, toDTO(developers()))
 
@@ -183,42 +178,5 @@ var _ = Describe("apimgroup.DriftSpecs", func() {
 
 		Expect(report.Drifted()).To(BeTrue())
 		Expect(report.String()).To(ContainSubstring("console-added"))
-	})
-})
-
-var _ = Describe("apimgroup.RemoteUnchanged", func() {
-	lastWrite := `{"hrid": "default-developers", "name": "Developers", "notifyMembers": true}`
-
-	// fetched returns APIM's current state of the group, as the webhook maps it.
-	fetched := func(state string) apimgroup.DTO {
-		GinkgoHelper()
-		var s sdk.GroupState
-		Expect(json.Unmarshal([]byte(state), &s)).To(Succeed())
-		return apimgroup.RemoteDTO(toDTO(developers()), s)
-	}
-	// withHashOnly returns the group with only the hash of APIM's answer to its last write in its status.
-	withHashOnly := func() *v1alpha1.Group {
-		GinkgoHelper()
-		var s sdk.GroupState
-		Expect(json.Unmarshal([]byte(lastWrite), &s)).To(Succeed())
-		hash, err := remote.Hash(s.Spec())
-		Expect(err).ToNot(HaveOccurred())
-		grp := developers()
-		grp.SetRemotePayload("", hash)
-		return grp
-	}
-
-	It("is true when APIM holds what it answered at the last write", func() {
-		Expect(apimgroup.RemoteUnchanged(withHashOnly(), fetched(lastWrite))).To(BeTrue())
-	})
-
-	It("is false when APIM changed since the last write", func() {
-		changed := `{"hrid": "default-developers", "name": "Changed in the console", "notifyMembers": true}`
-
-		Expect(apimgroup.RemoteUnchanged(withHashOnly(), fetched(changed))).To(BeFalse())
-	})
-
-	It("is false when the status keeps no hash", func() {
-		Expect(apimgroup.RemoteUnchanged(developers(), fetched(lastWrite))).To(BeFalse())
 	})
 })

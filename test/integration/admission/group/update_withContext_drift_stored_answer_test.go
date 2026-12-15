@@ -113,8 +113,8 @@ func changeInAPIM(ctx context.Context, grp *v1alpha1.Group, change func(*v1alpha
 
 func storedGroup(grp *v1alpha1.Group) sdk.GroupState {
 	GinkgoHelper()
-	payload, hash := grp.GetRemotePayload()
-	Expect(hash).ToNot(BeEmpty())
+	payload := grp.GetRemotePayload()
+	Expect(payload).ToNot(BeEmpty())
 	var state sdk.GroupState
 	Expect(remote.Decode(payload, &state)).To(Succeed())
 	return state
