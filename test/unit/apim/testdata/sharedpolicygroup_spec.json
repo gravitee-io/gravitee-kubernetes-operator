@@ -1,0 +1,22 @@
+{
+  "crossId": "5e2a7c1d-0000-0000-0000-000000000002",
+  "name": "Limits",
+  "description": "Rate limits shared by the APIs",
+  "prerequisiteMessage": "Requires an API key",
+  "apiType": "PROXY",
+  "phase": "REQUEST",
+  "steps": [
+    {
+      "enabled": true,
+      "policy": "rate-limit",
+      "name": "Rate Limit",
+      "description": "k8s rate limit",
+      "configuration": {
+        "addHeaders": true,
+        "rate": {"limit": 10, "periodTime": 1, "periodTimeUnit": "MINUTES"}
+      },
+      "condition": "{#request.headers['x-limited'] != null}",
+      "messageCondition": "{#message.headers['x-limited'] != null}"
+    }
+  ]
+}
