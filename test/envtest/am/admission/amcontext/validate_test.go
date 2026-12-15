@@ -118,6 +118,15 @@ var _ = Describe("Validate AMContext", func() {
 		Expect(err).ToNot(HaveOccurred())
 	})
 
+	It("should warn that templating is deprecated, naming the templated field", func() {
+		name := createSecret(map[string][]byte{"token": []byte("admin-token")})
+		obj := withInlineToken(build(constants.AMContextFile), "[[ secret `"+name+"/token` ]]")
+
+		warnings, err := admissionCtrl.ValidateCreate(ctx, obj)
+		Expect(err).ToNot(HaveOccurred())
+		Expect(warnings).To(ContainElement("spec.auth.bearerToken: templating is deprecated. Use a secret provider."))
+	})
+
 	It("should reject an update to a wrong token", func() {
 		oldObj := build(constants.AMContextFile)
 		newObj := withInlineToken(oldObj.DeepCopy(), "invalid-token")

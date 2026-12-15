@@ -29,7 +29,7 @@ func ValidateCreate(ctx context.Context, api core.ApiDefinitionObject) *errors.A
 	errs := errors.NewAdmissionErrors()
 
 	// Should be the first validation, it will also compile the templates internally
-	errs.Add(admission.CompileAndValidateTemplate(ctx, api))
+	errs.MergeWith(admission.CompileAndValidateTemplate(ctx, api))
 
 	if errs.IsSevere() {
 		return errs

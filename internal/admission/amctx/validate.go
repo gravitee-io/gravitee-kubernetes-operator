@@ -29,7 +29,7 @@ import (
 func validateCreate(ctx context.Context, obj *v1alpha1.AMContext) *gerrors.AdmissionErrors {
 	errs := gerrors.NewAdmissionErrors()
 
-	errs.Add(admission.CompileAndValidateTemplate(ctx, obj))
+	errs.MergeWith(admission.CompileAndValidateTemplate(ctx, obj))
 	if errs.IsSevere() {
 		return errs
 	}

@@ -113,7 +113,7 @@ func everyUpdate(_, _ *v1alpha1.Documentation) bool {
 // move is the error to report, not the reference errors it leads to.
 func preLifecycleUpdate(ctx context.Context, oldObj, newObj *v1alpha1.Documentation) *gerrors.AdmissionErrors {
 	errs := gerrors.NewAdmissionErrors()
-	errs.Add(internaladmission.CompileAndValidateTemplate(ctx, newObj))
+	errs.MergeWith(internaladmission.CompileAndValidateTemplate(ctx, newObj))
 	if errs.IsSevere() {
 		return errs
 	}

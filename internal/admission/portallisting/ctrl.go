@@ -103,7 +103,7 @@ func (a AdmissionCtrl) ValidateUpdate(
 // preLifecycle compiles templates and checks the API kinds before the portal, as before the lifecycle.
 func preLifecycle(ctx context.Context, listing *v1alpha1.PortalListing) *gerrors.AdmissionErrors {
 	errs := gerrors.NewAdmissionErrors()
-	errs.Add(internaladmission.CompileAndValidateTemplate(ctx, listing))
+	errs.MergeWith(internaladmission.CompileAndValidateTemplate(ctx, listing))
 	if errs.IsSevere() {
 		return errs
 	}

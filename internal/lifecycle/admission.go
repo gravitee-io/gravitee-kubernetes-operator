@@ -67,7 +67,7 @@ func (a AdmissionLifecycle[T, D, C]) ValidateUpdate(
 	// Decided before the templates are compiled into newObj.
 	payloadChanged := a.payloadChanged(oldObj, newObj)
 
-	errs.Add(admission.CompileAndValidateTemplate(ctx, newObj))
+	errs.MergeWith(admission.CompileAndValidateTemplate(ctx, newObj))
 	if errs.IsSevere() {
 		return errs
 	}
@@ -137,7 +137,7 @@ func (a AdmissionLifecycle[T, D, C]) ValidateDelete(ctx context.Context, obj T) 
 func (a AdmissionLifecycle[T, D, C]) templateAndRefs(
 	ctx context.Context, obj T, errs *errors.AdmissionErrors,
 ) {
-	errs.Add(admission.CompileAndValidateTemplate(ctx, obj))
+	errs.MergeWith(admission.CompileAndValidateTemplate(ctx, obj))
 	if errs.IsSevere() {
 		return
 	}
