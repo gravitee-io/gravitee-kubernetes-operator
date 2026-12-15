@@ -39,6 +39,12 @@ const (
 		"which will be removed in October 2027. Please migrate to the Gateway API (HTTPRoute), " +
 		"enabled with the Helm value gatewayAPI.controller.enabled=true."
 
+	// TemplatingNotice is also written in helm/gko/templates/NOTES.txt and helm/gko/values.yaml.
+	TemplatingNotice = "Templating is deprecated: [[ secret ]] and [[ configmap ]] markers in resources " +
+		"are resolved by the operator and sent to APIM in clear. Use a secret provider instead " +
+		"(https://documentation.gravitee.io/gravitee-kubernetes-operator-gko/guides/templating), " +
+		"or set the Helm value manager.templating.enabled=false if you do not use templating."
+
 	// Reason is the reason of the Warning events recorded on deprecated resources.
 	Reason = "Deprecated"
 )

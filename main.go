@@ -153,6 +153,10 @@ func main() {
 		log.Global.Warn("TLS certificates verification is skipped for APIM HTTP client")
 	}
 
+	if env.Config.EnableTemplating {
+		log.Global.Warn(deprecation.TemplatingNotice)
+	}
+
 	log.Global.Infof("Probes server listens on %s", env.GetProbesAddr())
 
 	if env.Config.EnableWebhook {

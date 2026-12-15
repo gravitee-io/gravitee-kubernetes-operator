@@ -29,3 +29,19 @@ tests:
     asserts:
       - notMatchRegexRaw:
           pattern: "Ingress controller is deprecated"
+
+  - it: Should warn that templating is deprecated when it is enabled
+    asserts:
+      - matchRegexRaw:
+          pattern: "WARNING: Templating is deprecated"
+      - matchRegexRaw:
+          pattern: "manager.templating.enabled=false"
+
+  - it: Should not warn when templating is disabled
+    set:
+      manager:
+        templating:
+          enabled: false
+    asserts:
+      - notMatchRegexRaw:
+          pattern: "Templating is deprecated"
