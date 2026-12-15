@@ -29,8 +29,8 @@ or set ingress.controller.enabled=false if you do not use the Ingress controller
 {{/* Same text as deprecation.TemplatingNotice in internal/deprecation/deprecation.go */ -}}
 {{ if .Values.manager.templating.enabled -}}
 WARNING: Templating is deprecated: [[ secret ]] and [[ configmap ]] markers in resources are resolved by the
-operator and sent to APIM in clear. Use a secret provider instead (https://documentation.gravitee.io/gravitee-kubernetes-operator-gko/guides/templating),
-or set manager.templating.enabled=false if you do not use templating.
+operator and sent in clear to APIM or AM. Use a secret provider instead (https://documentation.gravitee.io/gravitee-kubernetes-operator-gko/guides/templating),
+or set the Helm value manager.templating.enabled=false if you do not use templating.
 
 {{ end -}}
 Please visit our documentation to learn about custom resources managed by the operator:

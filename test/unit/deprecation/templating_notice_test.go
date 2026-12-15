@@ -15,6 +15,9 @@
 package deprecation_test
 
 import (
+	"os"
+	"strings"
+
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/deprecation"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -25,5 +28,13 @@ var _ = Describe("Templating notice", func() {
 		Expect(deprecation.TemplatingNotice).To(ContainSubstring("manager.templating.enabled=false"))
 		Expect(deprecation.TemplatingNotice).To(ContainSubstring(
 			"https://documentation.gravitee.io/gravitee-kubernetes-operator-gko/guides/templating"))
+	})
+
+	It("is printed word for word in the chart's install notes", func() {
+		notes, err := os.ReadFile("../../../helm/gko/templates/NOTES.txt")
+		Expect(err).ToNot(HaveOccurred())
+
+		words := func(text string) string { return strings.Join(strings.Fields(text), " ") }
+		Expect(words(string(notes))).To(ContainSubstring("WARNING: " + words(deprecation.TemplatingNotice)))
 	})
 })
