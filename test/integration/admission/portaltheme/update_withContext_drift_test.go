@@ -33,12 +33,16 @@ const (
 	updatedName     = "updated name"
 	remoteName      = "remote updated name"
 	localCRDName    = "local CRD name"
-	driftNameAssert = `name: "local CRD name" != "remote updated name"`
+	driftNameAssert = "--- GKO\n+++ Remote\n@@\n" +
+		"-name: local CRD name\n" +
+		"+name: remote updated name"
 )
 
 var _ = Describe("Validate drift", labels.WithContext, func() {
 	ctx := context.Background()
 	admissionCtrl := admission.AdmissionCtrl{}
+
+	BeforeEach(apim.SkipUnlessAnswersStoredState)
 
 	It("should not drift on with minimal fields", func() {
 		fixtures := fixture.

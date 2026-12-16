@@ -19,8 +19,10 @@ import (
 	"net/http"
 
 	sdk "github.com/gravitee-io/gravitee-automation-sdk/apim-sdk/pkg/sdk"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/navigation"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift/remote"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
 )
 
@@ -30,11 +32,25 @@ func DryRun(ctx context.Context, client *apim.SDKClient, dto DTO) (*errors.Admis
 	if client == nil {
 		return nil, nil
 	}
-	state, err := put(ctx, client, dto, true)
+	state, _, err := put(ctx, client, dto, true)
 	if err != nil {
 		return nil, err
 	}
 	return navigation.Findings(state.Errors), nil
+}
+
+// StoredRemote returns the listing as of the operator's last write, from the answer the status of old keeps, as
+// GetRemote returns a fetched one. False when the status keeps no answer of the current version.
+func StoredRemote(old *v1alpha1.PortalListing, dto DTO) (DTO, bool, error) {
+	payload := old.GetRemotePayload()
+	if !remote.IsCurrentVersion(payload) {
+		return DTO{}, false, nil
+	}
+	var state sdk.PortalListingState
+	if err := remote.Decode(payload, &state); err != nil {
+		return DTO{}, false, err
+	}
+	return DTO{PortalListing: state.Spec(), PortalHrid: dto.PortalHrid}, true, nil
 }
 
 // GetRemote fetches the listing from APIM as the payload a PUT would send, for drift detection.

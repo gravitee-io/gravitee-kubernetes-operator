@@ -20,6 +20,7 @@ import (
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	admission "github.com/gravitee-io/gravitee-kubernetes-operator/internal/admission/portallisting"
+	apimportallisting "github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/portallisting"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/test/internal/integration/apim"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/test/internal/integration/assert"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/test/internal/integration/constants"
@@ -39,6 +40,8 @@ const (
 var _ = Describe("Validate drift", labels.WithContext, func() {
 	ctx := context.Background()
 	admissionCtrl := admission.AdmissionCtrl{}
+
+	BeforeEach(apim.SkipUnlessAnswersStoredState)
 
 	It("should not drift on with minimal fields", func() {
 		fixtures := fixture.
@@ -110,6 +113,14 @@ func setLocation(listing *v1alpha1.PortalListing, location string) {
 	listing.Spec.APIs[0].Location = location
 }
 
+// listedAPIHrid names the first listed API as drift pairs the entries.
+func listedAPIHrid(listing *v1alpha1.PortalListing) string {
+	GinkgoHelper()
+	dto, err := apimportallisting.ToDTO(listing)
+	Expect(err).ToNot(HaveOccurred())
+	return dto.Apis[0].ApiHrid
+}
+
 func validateLocationDrift(
 	ctx context.Context,
 	admissionCtrl admission.AdmissionCtrl,
@@ -134,8 +145,8 @@ func validateLocationDrift(
 	Eventually(func() error {
 		_, err := admissionCtrl.ValidateUpdate(ctx, oldListing, newListing)
 		return assert.DriftDetected(
-			fmt.Sprintf(`apis[0]:
-  location: "%s" != "%s"`, localLocation, remoteLocation),
+			fmt.Sprintf("--- GKO\n+++ Remote\n@@\n-apis[%[1]s].location: %[2]s\n+apis[%[1]s].location: %[3]s",
+				listedAPIHrid(newListing), localLocation, remoteLocation),
 			err,
 		)
 	}, constants.EventualTimeout, constants.Interval).Should(Succeed())

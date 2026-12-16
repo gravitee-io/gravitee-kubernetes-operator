@@ -44,6 +44,7 @@ var admissionLifecycle = lifecycle.NewAdmissionLifecycle(Lifecycle{
 	DryRun:         navigation.FindingsOnError(apimportaltheme.DryRun),
 	PayloadChanged: everyUpdate,
 	GetRemote:      apimportaltheme.GetRemote,
+	StoredRemote:   apimportaltheme.StoredRemote,
 	DeleteGuard:    apimportaltheme.DeleteGuard,
 	// The messages are the ones the webhook reported before the lifecycle.
 	UnprefixedResolveErrors: true,
