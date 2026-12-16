@@ -61,7 +61,15 @@ var _ = Describe("Validate drift policies", labels.WithContext, func() {
 
 		warnings, err := admissionCtrl.ValidateUpdate(ctx, fixtures.Application, newApp)
 		Expect(err).ToNot(HaveOccurred())
-		Expect(warnings).To(HaveExactElements("drift detected:", driftDescriptionAssert))
+		// The warn policy sends one warning per line: the API server drops a warning holding a line break.
+		Expect(warnings).To(HaveExactElements(
+			"drift detected:",
+			"--- GKO",
+			"+++ Remote",
+			"@@",
+			"-description: local CRD description",
+			"+description: remote updated description",
+		))
 	})
 
 	It("should allow the update with no admission output when drift policy is allow", func() {
