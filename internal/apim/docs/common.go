@@ -47,7 +47,7 @@ func ToDTO(obj *v1alpha1.Documentation) (DTO, error) {
 		return DTO{}, err
 	}
 	payload.Hrid = refs.NewNamespacedNameFromObject(obj).HRID()
-	return DTO{Documentation: payload, Parent: parent}, nil
+	return DTO{Documentation: payload, Parent: parent.WithLegacyAPI(obj.Resolved)}, nil
 }
 
 // CreateAPIMClient builds the SDK client of the management context of the portal or API the page belongs

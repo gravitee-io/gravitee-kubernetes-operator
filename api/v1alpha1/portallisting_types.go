@@ -97,6 +97,16 @@ type PortalListing struct {
 	metav1.ObjectMeta `json:"metadata,omitempty"`
 	Spec              PortalListingSpec   `json:"spec,omitempty"`
 	Status            PortalListingStatus `json:"status,omitempty"`
+
+	Resolved PortalNavigationResolved `json:"-"`
+}
+
+// PortalNavigationResolved holds how the APIM payload of a listing, API page or API link addresses the APIs it
+// references, read by the reference resolver: by hrid, or by id for an API created before the Automation API. It
+// is never serialized.
+type PortalNavigationResolved struct {
+	// LegacyAPIIDs maps the hrid an API reference names to the id of an API created before the Automation API.
+	LegacyAPIIDs map[string]string
 }
 
 // PortalListingList contains a list of PortalListing resources.
