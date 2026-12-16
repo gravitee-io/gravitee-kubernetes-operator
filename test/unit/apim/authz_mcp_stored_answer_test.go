@@ -228,19 +228,6 @@ var _ = Describe("StoredAnswer of the AuthZ and MCP kinds", func() {
 		kindEntries(),
 	)
 
-	DescribeTable("keeps no answer that APIM does not mark as the stored state: an older APIM answers the request back",
-		func(kind storedAnswerKind) {
-			fake, client := fakeAnswering(kind.answer)
-			fake.headers = http.Header{}
-
-			_, ok, err := kind.upsert(context.Background(), client)
-
-			Expect(err).ToNot(HaveOccurred())
-			Expect(ok).To(BeFalse())
-		},
-		kindEntries(),
-	)
-
 	DescribeTable("has no answer to keep from a response without one",
 		func(kind storedAnswerKind) {
 			answer, ok := kind.noAnswer()
