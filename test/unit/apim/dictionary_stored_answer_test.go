@@ -206,6 +206,20 @@ var _ = Describe("apimdictionary.DriftSpecs", func() {
 				"-manual.properties.region: eu\n"))
 		})
 
+		It("refuses a console change of a plain key the resource makes encrypted, without printing the resource's value", func() {
+			stored := manual(map[string]string{"env": "test", "region": "eu"})
+			inAPIM := manual(map[string]string{"env": "test", "region": "us"})
+			newer := apimdictionary.DTO{Dictionary: sdk.Dictionary{Name: "manual", Manual: &sdk.ManualDictionary{
+				Properties:          map[string]string{"env": "test"},
+				EncryptedProperties: map[string]sdk.EncryptableValue{"region": {Value: "secret region"}},
+			}}}
+
+			report := compareDicts(stored, newer, inAPIM).String()
+
+			Expect(report).To(Equal("--- GKO\n+++ Remote\n@@\n+manual.properties.region: us\n"))
+			Expect(report).ToNot(ContainSubstring("secret region"))
+		})
+
 		It("refuses keys added in the console, plain or encrypted, that the resource does not list, naming them", func() {
 			stored := manual(map[string]string{"env": "test"}, "apiKey")
 			inAPIM := manual(map[string]string{"env": "test", "addedInConsole": "hello"}, "apiKey", "alsoAddedInConsole")
