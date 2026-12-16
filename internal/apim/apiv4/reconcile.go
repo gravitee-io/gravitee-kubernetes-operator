@@ -15,6 +15,8 @@
 package apiv4
 
 import (
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift/remote"
+
 	"context"
 	goerrors "errors"
 	"net/http"
@@ -84,7 +86,7 @@ func AcceptedResponse(err error) (Response, bool) {
 
 // put sends dto.ApiV4 through the SDK, or through GKO's HTTP client for a legacy API (the SDK cannot send
 // hridContainsUUID on PUT /apis yet, see APIs.UpsertV4Legacy). Both send the same body and decode the same state;
-// both return APIM's answer as received.
+// both return APIM's answer as received, when APIM marks it as the stored state.
 func put(ctx context.Context, client *Client, dto DTO, dryRun bool) (*sdk.ApiV4State, []byte, error) {
 	if dto.HridContainsUUID {
 		return client.APIM.APIs.UpsertV4Legacy(dto.ApiV4, dryRun, dto.IgnoreGroups)
@@ -107,7 +109,7 @@ func put(ctx context.Context, client *Client, dto DTO, dryRun bool) (*sdk.ApiV4S
 	if resp.JSON200 == nil {
 		return nil, nil, errors.UnexpectedSDKResponse(resp.HTTPResponse)
 	}
-	return resp.JSON200, resp.Body, nil
+	return resp.JSON200, remote.StoredState(resp.HTTPResponse.Header, resp.Body), nil
 }
 
 // StoredAnswer returns APIM's answer to an upsert, for ResourceLifecycle.StoredAnswer. An API without a management

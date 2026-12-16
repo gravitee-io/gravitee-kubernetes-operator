@@ -24,6 +24,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/http"
 	"strings"
 )
 
@@ -32,7 +33,18 @@ const (
 	Version = "v1"
 	// MaxEncodedSize is the largest payload kept in a status. Over it, nothing is kept.
 	MaxEncodedSize = 256 * 1024
+	// StoredStateHeader is set by APIM on a write's answer that holds the object as stored, read back like a GET.
+	StoredStateHeader = "X-Gravitee-Stored-State"
 )
+
+// StoredState returns answer when header says it holds the stored state, nil otherwise. An APIM without that header
+// answers the request back: kept, it would not hold APIM's rewrites, and every value APIM rewrote would read as drift.
+func StoredState(header http.Header, answer []byte) []byte {
+	if header.Get(StoredStateHeader) != "true" {
+		return nil
+	}
+	return answer
+}
 
 // Encode returns the payload to store for an answer of APIM, kept as received: decoded like a fresh answer, it
 // compares with what APIM holds now exactly as that answer would.

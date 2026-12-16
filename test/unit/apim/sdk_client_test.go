@@ -15,6 +15,8 @@
 package apim_test
 
 import (
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift/remote"
+
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -55,6 +57,8 @@ type fakeAutomationAPI struct {
 	response      string
 	errorResponse string
 	contentType   string
+	// headers are sent with every answer. By default they say the answer holds the stored state, as a current APIM does.
+	headers http.Header
 }
 
 const groupState = `{
@@ -71,6 +75,7 @@ func newFakeAutomationAPI() *fakeAutomationAPI {
 		response:      groupState,
 		errorResponse: `{"message": "HRID [x] cannot be found.", "httpStatus": 404}`,
 		contentType:   "application/json",
+		headers:       http.Header{remote.StoredStateHeader: []string{"true"}},
 	}
 	f.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
@@ -83,6 +88,9 @@ func newFakeAutomationAPI() *fakeAutomationAPI {
 		}
 		if data, _ := io.ReadAll(r.Body); len(data) > 0 {
 			_ = json.Unmarshal(data, &f.last.Body)
+		}
+		for name, values := range f.headers {
+			w.Header()[name] = values
 		}
 		w.Header().Set("Content-Type", f.contentType)
 		w.WriteHeader(f.status)
