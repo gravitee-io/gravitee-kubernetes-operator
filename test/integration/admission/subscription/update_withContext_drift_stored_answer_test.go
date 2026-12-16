@@ -35,8 +35,6 @@ import (
 // GKO-3504: the status keeps APIM's answer at the last write, and drift compares APIM with it instead of the previous
 // version of the resource. The answer is the subscription as a GET reads it back.
 var _ = Describe("Validate subscription drift against APIM's answer at the last write", labels.WithContext, func() {
-	BeforeEach(apimtest.SkipUnlessAnswersStoredState)
-
 	ctx := context.Background()
 	admissionCtrl := admission.NewAdmissionCtrl()
 
