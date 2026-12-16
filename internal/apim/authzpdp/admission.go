@@ -19,9 +19,11 @@ import (
 	"net/http"
 
 	sdk "github.com/gravitee-io/gravitee-automation-sdk/apim-sdk/pkg/sdk"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/authz"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/model"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift/remote"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
 )
 
@@ -30,7 +32,7 @@ import (
 // its findings; a refusal body is read the same way should the platform answer one. Any other failure, the 403
 // of a strict change without the permission included, returns the error.
 func DryRun(ctx context.Context, client *apim.SDKClient, dto sdk.AuthzPdp) (*errors.AdmissionErrors, error) {
-	state, err := upsert(ctx, client, dto, true)
+	state, _, err := upsert(ctx, client, dto, true)
 	if err != nil {
 		if findings, refused := model.AutomationRefusal(err); refused {
 			return errors.NewAdmissionErrorsFromStatus(findings), nil
@@ -54,4 +56,18 @@ func GetRemote(ctx context.Context, client *apim.SDKClient, dto sdk.AuthzPdp) (s
 		return sdk.AuthzPdp{}, errors.UnexpectedSDKResponse(resp.HTTPResponse)
 	}
 	return resp.JSON200.Spec(), nil
+}
+
+// StoredRemote returns the remote as of the operator's last write, from the answer the status of old keeps, mapped
+// as GetRemote maps a fetched one. False when the status keeps no answer of the current version.
+func StoredRemote(old *v1alpha1.AuthzPdp, _ sdk.AuthzPdp) (sdk.AuthzPdp, bool, error) {
+	payload := old.GetRemotePayload()
+	if !remote.IsCurrentVersion(payload) {
+		return sdk.AuthzPdp{}, false, nil
+	}
+	var state sdk.AuthzPdpState
+	if err := remote.Decode(payload, &state); err != nil {
+		return sdk.AuthzPdp{}, false, err
+	}
+	return state.Spec(), true, nil
 }

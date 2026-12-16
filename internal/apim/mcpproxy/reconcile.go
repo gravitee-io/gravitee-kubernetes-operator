@@ -26,6 +26,7 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/model"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift/remote"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s/dynamic"
@@ -34,6 +35,8 @@ import (
 // Response is what Upsert returns: the state the platform answers.
 type Response struct {
 	State sdk.AimMcpProxyState
+	// Answer is APIM's answer to the upsert as received, kept in the status for drift detection.
+	Answer []byte
 }
 
 // GetOrgID is the organization the state reports, as the status has always shown it.
@@ -50,26 +53,36 @@ func (r Response) GetEnvID() string {
 // observes and, for a STUDIO, the tools with their references. An apply refused by a finding answers a 400
 // whose body carries the findings, see model.AutomationRefusal.
 func Upsert(ctx context.Context, client *apim.SDKClient, dto sdk.AimMcpProxy) (Response, error) {
-	state, err := upsert(ctx, client, dto, false)
+	state, answer, err := upsert(ctx, client, dto, false)
 	if err != nil {
 		return Response{}, err
 	}
-	return Response{State: state}, nil
+	return Response{State: state, Answer: answer}, nil
 }
 
+// upsert sends the proxy and returns the state APIM answered, decoded and as received when APIM marks it
+// as the stored state.
 func upsert(ctx context.Context, client *apim.SDKClient, dto sdk.AimMcpProxy, dryRun bool) (
-	sdk.AimMcpProxyState, error,
+	sdk.AimMcpProxyState, []byte, error,
 ) {
 	resp, err := client.UpsertAimMcpProxyWithResponse(ctx, &sdk.UpsertAimMcpProxyParams{DryRun: &dryRun}, dto)
 	if err = errors.FromSDKResponse(err, func() (*http.Response, []byte) {
 		return resp.HTTPResponse, resp.Body
 	}); err != nil {
-		return sdk.AimMcpProxyState{}, err
+		return sdk.AimMcpProxyState{}, nil, err
 	}
 	if resp.JSON200 == nil {
-		return sdk.AimMcpProxyState{}, errors.UnexpectedSDKResponse(resp.HTTPResponse)
+		return sdk.AimMcpProxyState{}, nil, errors.UnexpectedSDKResponse(resp.HTTPResponse)
 	}
-	return *resp.JSON200, nil
+	return *resp.JSON200, remote.StoredState(resp.HTTPResponse.Header, resp.Body), nil
+}
+
+// StoredAnswer returns APIM's answer to an upsert, for ResourceLifecycle.StoredAnswer.
+func StoredAnswer(resp Response) ([]byte, bool) {
+	if resp.Answer == nil {
+		return nil, false
+	}
+	return resp.Answer, true
 }
 
 // ResolveRefs resolves the management context and, outside a delete, waits for the CatalogMcpServers a studio

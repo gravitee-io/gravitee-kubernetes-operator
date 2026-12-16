@@ -417,6 +417,7 @@ var _ = Describe("Detecting drift on an AuthzEntity whose Secret value holds tem
 		applied := newEntity("agents-group", "agents", authzpdp.Target{Scope: "default"})
 		applied.Spec.Attributes = utils.NewGenericStringMap().Put("code", "[[ secret `codes/agents` ]]")
 		applied.Status.ID = "3b9d0c2b"
+		applied.Annotations = map[string]string{core.DriftDetectionAnnotation: "false"}
 		cluster(applied, secret)
 
 		remote := applied.DeepCopy()
@@ -434,5 +435,22 @@ var _ = Describe("Detecting drift on an AuthzEntity whose Secret value holds tem
 
 		Expect(err).ToNot(HaveOccurred())
 		Expect(platform.requests()).To(ConsistOf(ContainSubstring(`"code":"ab[[cd"`)))
+	})
+
+	// The answer the platform gives back would hold the Secret's value, and drift detection compares with it.
+	It("refuses a Secret template while drift detection is on", func() {
+		secret := &corev1.Secret{
+			ObjectMeta: metav1.ObjectMeta{Name: "codes", Namespace: ns},
+			Data:       map[string][]byte{"agents": []byte("ab[[cd")},
+		}
+		applied := newEntity("agents-group", "agents", authzpdp.Target{Scope: "default"})
+		applied.Status.ID = "3b9d0c2b"
+		cluster(applied, secret)
+		edited := applied.DeepCopy()
+		edited.Spec.Attributes = utils.NewGenericStringMap().Put("code", "[[ secret `codes/agents` ]]")
+
+		_, err := ctrl.ValidateUpdate(ctx, applied, edited)
+
+		Expect(err).To(MatchError(ContainSubstring("secret templates are not allowed when drift detection is enabled")))
 	})
 })

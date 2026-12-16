@@ -52,7 +52,11 @@ func NewAdmissionCtrl() AdmissionCtrl {
 			DryRun:        navigation.FindingsOnError(apimauthzpolicy.DryRun),
 			DeferDryRun:   deferDryRun,
 			GetRemote:     apimauthzpolicy.GetRemote,
-			DeferDrift:    deferDrift,
+			StoredRemote:  apimauthzpolicy.StoredRemote,
+			DriftSpecs: func(stored, newer, remote sdk.AuthzPolicy, namespace string) (any, any, any) {
+				return apimauthzpolicy.DriftSpecs(stored, newer, remote, namespace)
+			},
+			DeferDrift: deferDrift,
 			// The admission messages predate the lifecycle and stay as they were.
 			UnprefixedResolveErrors: true,
 		}),

@@ -50,6 +50,7 @@ func NewAdmissionCtrl() AdmissionCtrl {
 			DryRun:        navigation.FindingsOnError(apimauthzschema.DryRun),
 			DeferDryRun:   deferDryRun,
 			GetRemote:     apimauthzschema.GetRemote,
+			StoredRemote:  apimauthzschema.StoredRemote,
 			DeferDrift:    deferDrift,
 			// The admission messages predate the lifecycle and stay as they were.
 			UnprefixedResolveErrors: true,

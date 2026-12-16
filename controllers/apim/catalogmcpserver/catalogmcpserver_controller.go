@@ -56,6 +56,7 @@ func NewLifecycle() Lifecycle {
 		Delete:        apimcatalog.Delete,
 		Upsert:        apimcatalog.Upsert,
 		PostUpsert:    apimcatalog.UpdateStatus,
+		StoredAnswer:  apimcatalog.StoredAnswer,
 		OnUpsertError: apimcatalog.OnUpsertError,
 	})
 }

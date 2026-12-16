@@ -19,8 +19,10 @@ import (
 	"net/http"
 
 	sdk "github.com/gravitee-io/gravitee-automation-sdk/apim-sdk/pkg/sdk"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/model"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift/remote"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
 )
 
@@ -28,7 +30,7 @@ import (
 // findings; a refusal body is only expected from a real apply, but is read the same way should the platform
 // answer one. Any other failure returns the error.
 func DryRun(ctx context.Context, client *apim.SDKClient, dto sdk.AimMcpProxy) (*errors.AdmissionErrors, error) {
-	state, err := upsert(ctx, client, dto, true)
+	state, _, err := upsert(ctx, client, dto, true)
 	if err != nil {
 		if findings, refused := model.AutomationRefusal(err); refused {
 			return errors.NewAdmissionErrorsFromStatus(findings), nil
@@ -51,4 +53,18 @@ func GetRemote(ctx context.Context, client *apim.SDKClient, dto sdk.AimMcpProxy)
 		return sdk.AimMcpProxy{}, errors.UnexpectedSDKResponse(resp.HTTPResponse)
 	}
 	return Canonical(resp.JSON200.Spec()), nil
+}
+
+// StoredRemote returns the remote as of the operator's last write, from the answer the status of old keeps, mapped
+// as GetRemote maps a fetched one. False when the status keeps no answer of the current version.
+func StoredRemote(old *v1alpha1.McpProxy, _ sdk.AimMcpProxy) (sdk.AimMcpProxy, bool, error) {
+	payload := old.GetRemotePayload()
+	if !remote.IsCurrentVersion(payload) {
+		return sdk.AimMcpProxy{}, false, nil
+	}
+	var state sdk.AimMcpProxyState
+	if err := remote.Decode(payload, &state); err != nil {
+		return sdk.AimMcpProxy{}, false, err
+	}
+	return Canonical(state.Spec()), true, nil
 }

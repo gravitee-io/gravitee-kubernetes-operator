@@ -33,6 +33,7 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/refs"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	admission "github.com/gravitee-io/gravitee-kubernetes-operator/internal/admission/authzpolicy"
+	remotepayload "github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift/remote"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/env"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/search"
@@ -332,14 +333,22 @@ var _ = Describe("Detecting drift on an AuthzPolicy", func() {
 			`"name":"Hotel booking — read access","policyType":"API","policyText":` + mustJSON(text) + `,` +
 			`"targets":["default"],"id":"5f1c","policyStatus":"` + policyStatus + `"}`
 	}
+	// answered keeps in the status the answer the platform gave at the policy's last write.
+	answered := func(policy *v1alpha1.AuthzPolicy, answer string) *v1alpha1.AuthzPolicy {
+		payload, err := remotepayload.Encode([]byte(answer))
+		Expect(err).ToNot(HaveOccurred())
+		policy.SetRemotePayload(payload)
+		return policy
+	}
 
 	// A disable in the Console changes policyStatus only: the next apply deploys the policy again,
 	// with the platform's warning.
 	It("does not take a policy disabled in the Console as drift", func() {
 		cluster()
 		platform.answerGet(http.StatusOK, remote(policyText, "DISABLED"))
+		old := answered(applied(), remote(policyText, "DEPLOYED"))
 
-		_, err := ctrl.ValidateUpdate(ctx, applied(), renamed(applied()))
+		_, err := ctrl.ValidateUpdate(ctx, old, renamed(old))
 
 		Expect(err).ToNot(HaveOccurred())
 	})
@@ -347,8 +356,9 @@ var _ = Describe("Detecting drift on an AuthzPolicy", func() {
 	It("refuses an edit while the platform holds another text", func() {
 		cluster()
 		platform.answerGet(http.StatusOK, remote(`forbid(principal, action, resource);`, "DEPLOYED"))
+		old := answered(applied(), remote(policyText, "DEPLOYED"))
 
-		_, err := ctrl.ValidateUpdate(ctx, applied(), renamed(applied()))
+		_, err := ctrl.ValidateUpdate(ctx, old, renamed(old))
 
 		Expect(err).To(MatchError(ContainSubstring("drift detected")))
 		Expect(err).To(MatchError(ContainSubstring("forbid(principal, action, resource);")))
@@ -359,10 +369,10 @@ var _ = Describe("Detecting drift on an AuthzPolicy", func() {
 	// which its pdpRef would compare as an empty scope and both sides would differ from the platform.
 	It("admits retargeting a pdpRef while the platform holds its routing scope", func() {
 		cluster(newPdp("orders-eu", devCtx, "orders@eu"))
-		platform.answerGet(http.StatusOK, strings.Replace(remote(policyText, "DEPLOYED"),
-			`"targets":["default"]`, `"targets":["orders@eu"]`, 1))
+		routedAnswer := strings.Replace(remote(policyText, "DEPLOYED"), `"targets":["default"]`, `"targets":["orders@eu"]`, 1)
+		platform.answerGet(http.StatusOK, routedAnswer)
 		retargeted := applied()
-		routed := retargeted.DeepCopy()
+		routed := answered(retargeted.DeepCopy(), routedAnswer)
 		routed.Spec.Targets = []authzpdp.Target{byRef("orders-eu")}
 
 		_, err := ctrl.ValidateUpdate(ctx, routed, retargeted)

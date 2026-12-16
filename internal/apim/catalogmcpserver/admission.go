@@ -19,8 +19,10 @@ import (
 	"net/http"
 
 	sdk "github.com/gravitee-io/gravitee-automation-sdk/apim-sdk/pkg/sdk"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/model"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift/remote"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
 )
 
@@ -30,7 +32,7 @@ import (
 func DryRun(ctx context.Context, client *apim.SDKClient, dto sdk.AimCatalogMcpServer) (
 	*errors.AdmissionErrors, error,
 ) {
-	state, err := upsert(ctx, client, dto, true)
+	state, _, err := upsert(ctx, client, dto, true)
 	if err != nil {
 		if findings, refused := model.AutomationRefusal(err); refused {
 			return errors.NewAdmissionErrorsFromStatus(findings), nil
@@ -55,4 +57,18 @@ func GetRemote(ctx context.Context, client *apim.SDKClient, dto sdk.AimCatalogMc
 		return sdk.AimCatalogMcpServer{}, errors.UnexpectedSDKResponse(resp.HTTPResponse)
 	}
 	return resp.JSON200.Spec(), nil
+}
+
+// StoredRemote returns the remote as of the operator's last write, from the answer the status of old keeps, mapped
+// as GetRemote maps a fetched one. False when the status keeps no answer of the current version.
+func StoredRemote(old *v1alpha1.CatalogMcpServer, _ sdk.AimCatalogMcpServer) (sdk.AimCatalogMcpServer, bool, error) {
+	payload := old.GetRemotePayload()
+	if !remote.IsCurrentVersion(payload) {
+		return sdk.AimCatalogMcpServer{}, false, nil
+	}
+	var state sdk.AimCatalogMcpServerState
+	if err := remote.Decode(payload, &state); err != nil {
+		return sdk.AimCatalogMcpServer{}, false, err
+	}
+	return state.Spec(), true, nil
 }

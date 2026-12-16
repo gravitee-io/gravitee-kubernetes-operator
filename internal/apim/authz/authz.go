@@ -18,6 +18,7 @@ package authz
 
 import (
 	"fmt"
+	"slices"
 
 	sdk "github.com/gravitee-io/gravitee-automation-sdk/apim-sdk/pkg/sdk"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/authzpdp"
@@ -79,4 +80,12 @@ func ToTargets(obj metav1.Object, targets []authzpdp.Target) ([]string, error) {
 func unresolved(obj metav1.Object, field string, target authzpdp.Target) error {
 	ref := dynamic.AuthzPdpRef(obj, *target.PdpRef)
 	return fmt.Errorf("%s.pdpRef [%s] is not resolved", field, ref.String())
+}
+
+// SortedTargets returns a sorted copy of targets, as APIM answers them, for drift detection: the resource sends them in
+// declaration order.
+func SortedTargets(targets []string) []string {
+	targets = slices.Clone(targets)
+	slices.Sort(targets)
+	return targets
 }

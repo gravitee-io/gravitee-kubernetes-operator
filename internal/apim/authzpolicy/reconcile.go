@@ -23,6 +23,7 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/authz"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift/remote"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s/dynamic"
@@ -32,6 +33,8 @@ import (
 // Response is what Upsert returns: the state the platform answers.
 type Response struct {
 	State sdk.AuthzPolicyState
+	// Answer is APIM's answer to the upsert as received, kept in the status for drift detection.
+	Answer []byte
 }
 
 // GetOrgID is the organization the state reports, as the status has always shown it.
@@ -63,26 +66,36 @@ func ResolveRefs(ctx context.Context, obj *v1alpha1.AuthzPolicy, ns string) erro
 // state: ids, findings and the policy status. A refusal is a 400 whose body carries the findings, see
 // model.AutomationRefusal.
 func Upsert(ctx context.Context, client *apim.SDKClient, dto sdk.AuthzPolicy) (Response, error) {
-	state, err := upsert(ctx, client, dto, false)
+	state, answer, err := upsert(ctx, client, dto, false)
 	if err != nil {
 		return Response{}, err
 	}
-	return Response{State: state}, nil
+	return Response{State: state, Answer: answer}, nil
 }
 
+// upsert sends the policy and returns the state APIM answered, decoded and as received when APIM marks it
+// as the stored state.
 func upsert(ctx context.Context, client *apim.SDKClient, dto sdk.AuthzPolicy, dryRun bool) (
-	sdk.AuthzPolicyState, error,
+	sdk.AuthzPolicyState, []byte, error,
 ) {
 	resp, err := client.UpsertAuthzPolicyWithResponse(ctx, &sdk.UpsertAuthzPolicyParams{DryRun: &dryRun}, dto)
 	if err = errors.FromSDKResponse(err, func() (*http.Response, []byte) {
 		return resp.HTTPResponse, resp.Body
 	}); err != nil {
-		return sdk.AuthzPolicyState{}, err
+		return sdk.AuthzPolicyState{}, nil, err
 	}
 	if resp.JSON200 == nil {
-		return sdk.AuthzPolicyState{}, errors.UnexpectedSDKResponse(resp.HTTPResponse)
+		return sdk.AuthzPolicyState{}, nil, errors.UnexpectedSDKResponse(resp.HTTPResponse)
 	}
-	return *resp.JSON200, nil
+	return *resp.JSON200, remote.StoredState(resp.HTTPResponse.Header, resp.Body), nil
+}
+
+// StoredAnswer returns APIM's answer to an upsert, for ResourceLifecycle.StoredAnswer.
+func StoredAnswer(resp Response) ([]byte, bool) {
+	if resp.Answer == nil {
+		return nil, false
+	}
+	return resp.Answer, true
 }
 
 // OnUpsertError records the findings of a refused apply in the status: an entityId another policy holds, a text
