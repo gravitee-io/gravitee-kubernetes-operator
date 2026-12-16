@@ -191,7 +191,8 @@ var _ = Describe("apimdictionary.DriftSpecs", func() {
 			inAPIM := manual(map[string]string{"env": "test", "apiKey": "now plain in APIM"})
 
 			Expect(compareDicts(stored, resource(), inAPIM).String()).To(Equal("--- GKO\n+++ Remote\n@@\n" +
-				"-manual.encryptedProperties.apiKey.value: ••••••••••••\n"))
+				"-manual.encryptedProperties.apiKey.value: ••••••••••••\n@@\n" +
+				"+manual.properties.apiKey: ••••••••••••\n"))
 		})
 
 		It("refuses a plain key the console made encrypted, naming it", func() {
@@ -205,11 +206,13 @@ var _ = Describe("apimdictionary.DriftSpecs", func() {
 				"-manual.properties.region: eu\n"))
 		})
 
-		It("admits keys added in the console, plain or encrypted, that the resource does not list", func() {
+		It("refuses keys added in the console, plain or encrypted, that the resource does not list, naming them", func() {
 			stored := manual(map[string]string{"env": "test"}, "apiKey")
 			inAPIM := manual(map[string]string{"env": "test", "addedInConsole": "hello"}, "apiKey", "alsoAddedInConsole")
 
-			Expect(compareDicts(stored, resource(), inAPIM).Drifted()).To(BeFalse())
+			Expect(compareDicts(stored, resource(), inAPIM).String()).To(Equal("--- GKO\n+++ Remote\n@@\n" +
+				"+manual.encryptedProperties.alsoAddedInConsole.value: ••••••••••••\n@@\n" +
+				"+manual.properties.addedInConsole: hello\n"))
 		})
 
 		It("leaves the DTOs it was given unchanged", func() {
