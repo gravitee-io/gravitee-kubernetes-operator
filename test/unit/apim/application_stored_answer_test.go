@@ -200,6 +200,27 @@ var _ = Describe("apimapp.DriftSpecs", func() {
 			Expect(compare(stored, withGroups("developers", "unknown", "ops"), inAPIM).Drifted()).To(BeFalse())
 		})
 
+		It("refuses a group added in the console when the resource sets an empty list", func() {
+			newer := withGroups()
+			newer.Groups = []string{}
+
+			report := compare(withGroups(), newer, withGroups("default-ops"))
+
+			Expect(report.String()).To(Equal("--- GKO\n+++ Remote\n@@\n-groups:\n-[]\n+groups:\n+- ops\n"))
+		})
+
+		It("refuses a group added in the console when the resource lists only groups APIM does not know", func() {
+			report := compare(withGroups(), withGroups("unknown"), withGroups("default-ops"))
+
+			Expect(report.String()).To(Equal("--- GKO\n+++ Remote\n@@\n-groups:\n-[]\n+groups:\n+- ops\n"))
+		})
+
+		It("admits a resource that sets an empty list after the console removed every group", func() {
+			stored := withGroups("default-dev")
+
+			Expect(compare(stored, withGroups("unknown"), withGroups()).Drifted()).To(BeFalse())
+		})
+
 		It("refuses a group added in the console that the resource does not list", func() {
 			stored := withGroups("default-developers")
 			inAPIM := withGroups("default-developers", "default-ops")

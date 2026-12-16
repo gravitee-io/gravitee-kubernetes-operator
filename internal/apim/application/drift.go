@@ -32,25 +32,41 @@ var DriftKeys = []plain.ListKey{
 	{Path: "settings.tls.clientCertificates", Key: plain.Fields("name")},
 }
 
+// DriftSpec is what drift compares: the application and, on the resource's, the lists the rules left empty.
+type DriftSpec struct {
+	sdk.Application
+	emptyLists []string
+}
+
+// EmptyLists names the lists of the resource the rules left empty: it still sets them, to nothing.
+func (s DriftSpec) EmptyLists() []string {
+	return s.emptyLists
+}
+
 // DriftSpecs returns the specs drift compares when the status keeps APIM's answer at the last write: stored, the
 // resource's and APIM's current one. That answer holds APIM's rewrites, so nothing normalises APIM's form; the rules
 // left say what not to compare:
 //   - groups that neither the stored answer nor APIM holds are left out: APIM drops those it does not know at the
 //     write, while one the console removed since is still in the stored answer. Members need no such rule: paired by
-//     identity, a member APIM dropped (unknown, or the primary owner) is on no path APIM changed;
+//     identity, a member APIM dropped (unknown, or the primary owner) is on no path APIM changed. Groups the resource
+//     sets stay set when that leaves none, as when it sets an empty list;
 //   - groups are compared without the namespace prefix; groups and grant types as sets;
 //   - client certificates are compared only while active: APIM answers no certificate before its start or after its
 //     end, so one enters and leaves APIM's answer with time, not with the console. One that became active since the
 //     last write is in APIM's form only, so their dates are compared as instants and their contents trimmed.
 //
 // Lists of objects pair by identity through DriftKeys.
-func DriftSpecs(stored, newer, remote DTO, namespace string) (sdk.Application, sdk.Application, sdk.Application) {
+func DriftSpecs(stored, newer, remote DTO, namespace string) (DriftSpec, DriftSpec, DriftSpec) {
 	s, n, r := comparedSpec(stored.Application), comparedSpec(newer.Application), comparedSpec(remote.Application)
 
 	s.Groups, n.Groups, r.Groups = withoutNamespace(s.Groups, namespace), withoutNamespace(n.Groups, namespace),
 		withoutNamespace(r.Groups, namespace)
 	n.Groups = keepKnown(n.Groups, slices.Concat(s.Groups, r.Groups))
-	return s, n, r
+	newSpec := DriftSpec{Application: n}
+	if newer.Groups != nil && len(n.Groups) == 0 {
+		newSpec.emptyLists = []string{"groups"}
+	}
+	return DriftSpec{Application: s}, newSpec, DriftSpec{Application: r}
 }
 
 // comparedSpec returns a copy of spec with its grant types sorted and only its active client certificates. The
