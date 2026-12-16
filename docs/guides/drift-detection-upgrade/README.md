@@ -97,3 +97,7 @@ resource holds its management context or reaches it through another resource (a 
 stored answer would hold the secret's value. A management context's own secret template does not count. Use an APIM
 secret reference `{#secrets.get(...)}` instead, or keep drift detection off on that resource with the annotation
 `gravitee.io/drift-detection: "false"`.
+
+## Limitations
+
+What drift detection does not cover, and what it requires: [Drift detection: limitations](limitations.md).
