@@ -15,6 +15,8 @@
 package apim
 
 import (
+	"strings"
+
 	"context"
 
 	. "github.com/onsi/gomega"
@@ -38,6 +40,8 @@ type APIM struct {
 
 	SharedPolicyGroup *SharedPolicyGroups
 	Dictionaries      *Dictionaries
+
+	automationRoot string
 }
 
 func NewClient(ctx context.Context) *APIM {
@@ -70,5 +74,19 @@ func NewClient(ctx context.Context) *APIM {
 
 		SharedPolicyGroup: &SharedPolicyGroups{sdk: sdkClient},
 		Dictionaries:      &Dictionaries{sdk: sdkClient},
+
+		automationRoot: strings.TrimSuffix(context.GetURL(), "/") + "/automation",
 	}
+}
+
+// AnswersStoredState tells whether this APIM marks a write's answer that holds the stored state, from the headers its
+// Automation API's OpenAPI document declares. An older APIM answers the request back, and GKO stores nothing from it:
+// drift detection then has no answer to compare with.
+func (a *APIM) AnswersStoredState() bool {
+	var document map[string]any
+	Expect(a.APIs.HTTP.GetYAML(a.automationRoot+"/open-api.yaml", &document)).To(Succeed())
+	components, _ := document["components"].(map[string]any)
+	headers, _ := components["headers"].(map[string]any)
+	_, declared := headers["StoredState"]
+	return declared
 }
