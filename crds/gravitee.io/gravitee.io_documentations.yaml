@@ -224,6 +224,10 @@ spec:
                   description: The ID of the Documentation page in the Gravitee API Management
                     instance
                   type: string
+                lastRemotePayload:
+                  description: The documentation page APIM answered at the operator's last write,
+                    as its version, then gzip then...
+                  type: string
                 organizationId:
                   description: The organization ID defined in the management context
                   type: string
