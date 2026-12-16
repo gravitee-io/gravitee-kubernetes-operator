@@ -30,22 +30,47 @@ var DriftKeys = []plain.ListKey{{Path: "dynamic.provider.headers", Key: plain.Fi
 // DriftSpecs returns the specs drift compares when the status keeps APIM's answer at the last write: stored, the
 // resource's and APIM's current one. Encrypted property values are all the mask: APIM answers nothing else, so a
 // value changed in the console cannot be seen, and a report naming an encrypted property never prints the value the
-// resource holds. A dynamic dictionary needs no rule: the resource leaves out the properties its provider fetches, so
-// they are never compared.
+// resource holds. So is the plain value of a key the stored answer or the resource holds as encrypted: a key the
+// console made plain is reported without its value. A dynamic dictionary needs no rule: the resource leaves out the
+// properties its provider fetches, so they are never compared.
 func DriftSpecs(stored, newer, remote DTO) (sdk.Dictionary, sdk.Dictionary, sdk.Dictionary) {
-	return maskEncrypted(stored.Dictionary), maskEncrypted(newer.Dictionary), maskEncrypted(remote.Dictionary)
+	secret := encryptedKeys(stored.Dictionary, newer.Dictionary)
+	return mask(stored.Dictionary, secret), mask(newer.Dictionary, secret), mask(remote.Dictionary, secret)
 }
 
-// maskEncrypted returns a copy of spec whose encrypted property values are the mask. The manual dictionary and its
-// map are new: spec's are shared with the DTO.
-func maskEncrypted(spec sdk.Dictionary) sdk.Dictionary {
-	if spec.Manual == nil || spec.Manual.EncryptedProperties == nil {
+func encryptedKeys(specs ...sdk.Dictionary) map[string]bool {
+	keys := map[string]bool{}
+	for _, spec := range specs {
+		if spec.Manual != nil {
+			for key := range spec.Manual.EncryptedProperties {
+				keys[key] = true
+			}
+		}
+	}
+	return keys
+}
+
+// mask returns a copy of spec whose encrypted property values, and plain values of the secret keys, are the mask. The
+// manual dictionary and its maps are new: spec's are shared with the DTO.
+func mask(spec sdk.Dictionary, secret map[string]bool) sdk.Dictionary {
+	if spec.Manual == nil {
 		return spec
 	}
 	manual := *spec.Manual
-	manual.EncryptedProperties = make(map[string]sdk.EncryptableValue, len(spec.Manual.EncryptedProperties))
-	for key := range spec.Manual.EncryptedProperties {
-		manual.EncryptedProperties[key] = sdk.EncryptableValue{Value: EncryptedValueMask}
+	if spec.Manual.EncryptedProperties != nil {
+		manual.EncryptedProperties = make(map[string]sdk.EncryptableValue, len(spec.Manual.EncryptedProperties))
+		for key := range spec.Manual.EncryptedProperties {
+			manual.EncryptedProperties[key] = sdk.EncryptableValue{Value: EncryptedValueMask}
+		}
+	}
+	if spec.Manual.Properties != nil {
+		manual.Properties = make(map[string]string, len(spec.Manual.Properties))
+		for key, value := range spec.Manual.Properties {
+			if secret[key] {
+				value = EncryptedValueMask
+			}
+			manual.Properties[key] = value
+		}
 	}
 	spec.Manual = &manual
 	return spec
