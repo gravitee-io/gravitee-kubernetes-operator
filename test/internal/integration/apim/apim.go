@@ -15,6 +15,10 @@
 package apim
 
 import (
+	. "github.com/onsi/ginkgo/v2"
+
+	"sync"
+
 	"strings"
 
 	"context"
@@ -89,4 +93,16 @@ func (a *APIM) AnswersStoredState() bool {
 	headers, _ := components["headers"].(map[string]any)
 	_, declared := headers["StoredState"]
 	return declared
+}
+
+var answersStoredState = sync.OnceValue(func() bool {
+	return NewClient(context.Background()).AnswersStoredState()
+})
+
+// SkipUnlessAnswersStoredState skips a drift spec against an APIM that answers its writes with the request: GKO stores
+// no answer from it, so drift detection has nothing to compare with.
+func SkipUnlessAnswersStoredState() {
+	if !answersStoredState() {
+		Skip("this APIM answers its writes with the request: GKO stores no answer to compare with")
+	}
 }
