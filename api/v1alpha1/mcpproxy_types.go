@@ -30,6 +30,7 @@ var _ core.ContextAwareObject = &McpProxy{}
 var _ core.Spec = &McpProxySpec{}
 var _ core.Status = &McpProxyStatus{}
 var _ core.ConditionAware = &McpProxy{}
+var _ core.RemotePayloadAware = &McpProxy{}
 
 // McpProxySpec defines the desired state of an McpProxy.
 // +kubebuilder:object:generate=true
@@ -52,6 +53,11 @@ func (spec *McpProxySpec) Hash() string {
 // McpProxyStatus defines the observed state of a McpProxy.
 type McpProxyStatus struct {
 	mcpproxy.Status `json:",inline"`
+	// The proxy APIM answered at the operator's last write, as its version, then gzip then base64 of its JSON.
+	// Drift detection compares the resource only on the paths APIM changed since.
+	// Left empty when the payload is too large.
+	// +kubebuilder:validation:Optional
+	LastRemotePayload string `json:"lastRemotePayload,omitempty"`
 }
 
 func (s *McpProxyStatus) DeepCopyFrom(obj client.Object) error {
@@ -115,6 +121,14 @@ type McpProxyList struct {
 	metav1.TypeMeta `json:",inline"`
 	metav1.ListMeta `json:"metadata,omitempty"`
 	Items           []McpProxy `json:"items"`
+}
+
+func (t *McpProxy) GetRemotePayload() string {
+	return t.Status.LastRemotePayload
+}
+
+func (t *McpProxy) SetRemotePayload(payload string) {
+	t.Status.LastRemotePayload = payload
 }
 
 func (t *McpProxy) GetRef() core.ObjectRef {

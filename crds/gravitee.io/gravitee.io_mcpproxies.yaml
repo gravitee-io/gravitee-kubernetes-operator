@@ -890,6 +890,10 @@ spec:
 
                     behind it
                   type: string
+                lastRemotePayload:
+                  description: The proxy APIM answered at the operator's last write, as its
+                    version, then gzip then base64 of its...
+                  type: string
                 organizationId:
                   description: The organization ID defined in the management context
                   type: string

@@ -30,6 +30,7 @@ var _ core.ContextAwareObject = &AuthzPdp{}
 var _ core.Spec = &AuthzPdpSpec{}
 var _ core.Status = &AuthzPdpStatus{}
 var _ core.ConditionAware = &AuthzPdp{}
+var _ core.RemotePayloadAware = &AuthzPdp{}
 
 // AuthzPdpSpec defines the desired state of an AuthzPdp.
 // +kubebuilder:object:generate=true
@@ -55,6 +56,11 @@ func (spec *AuthzPdpSpec) Hash() string {
 // AuthzPdpStatus defines the observed state of an AuthzPdp.
 type AuthzPdpStatus struct {
 	authzpdp.Status `json:",inline"`
+	// The PDP APIM answered at the operator's last write, as its version, then gzip then base64 of its JSON.
+	// Drift detection compares the resource only on the paths APIM changed since.
+	// Left empty when the payload is too large.
+	// +kubebuilder:validation:Optional
+	LastRemotePayload string `json:"lastRemotePayload,omitempty"`
 }
 
 func (s *AuthzPdpStatus) DeepCopyFrom(obj client.Object) error {
@@ -123,6 +129,14 @@ type AuthzPdpList struct {
 	metav1.TypeMeta `json:",inline"`
 	metav1.ListMeta `json:"metadata,omitempty"`
 	Items           []AuthzPdp `json:"items"`
+}
+
+func (t *AuthzPdp) GetRemotePayload() string {
+	return t.Status.LastRemotePayload
+}
+
+func (t *AuthzPdp) SetRemotePayload(payload string) {
+	t.Status.LastRemotePayload = payload
 }
 
 func (t *AuthzPdp) GetRef() core.ObjectRef {
