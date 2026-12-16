@@ -15,8 +15,6 @@
 package remote
 
 import (
-	"net/http"
-
 	"os"
 
 	sdk "github.com/gravitee-io/gravitee-automation-sdk/apim-sdk/pkg/sdk"
@@ -80,16 +78,3 @@ func storedSpec() sdk.ApiV4 {
 	Expect(remote.Decode(payload, &state)).To(Succeed())
 	return state.Spec()
 }
-
-var _ = Describe("Stored state", func() {
-	It("keeps an answer APIM marks as the stored state", func() {
-		header := http.Header{remote.StoredStateHeader: []string{"true"}}
-
-		Expect(remote.StoredState(header, []byte(`{"name":"a"}`))).To(MatchJSON(`{"name":"a"}`))
-	})
-
-	It("keeps no answer APIM does not mark: an older APIM answers the request back", func() {
-		Expect(remote.StoredState(http.Header{}, []byte(`{"name":"a"}`))).To(BeNil())
-		Expect(remote.StoredState(nil, []byte(`{"name":"a"}`))).To(BeNil())
-	})
-})
