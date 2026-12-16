@@ -25,6 +25,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/admission/amreporter"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/test/internal/integration/constants"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/test/internal/integration/manager"
 )
@@ -79,5 +80,25 @@ var _ = Describe("Secret-backed password", func() {
 		By("expecting no Secret value in the CR (AC2)")
 
 		expectNoSecretValues(reporter, secret)
+	})
+})
+
+// With drift detection on, GKO keeps AM's answer to each write in the status: a secret template is refused, as the
+// answer would hold the value the template resolved to.
+var _ = Describe("Secret templates with drift", func() {
+	ctx := context.Background()
+
+	It("should refuse a secret template while drift detection is on", func() {
+		fixtures := secretFixtures()
+		obj := fixtures.AMReporter
+		fixtures.AMReporter = nil
+		fixtures.Apply()
+		obj.SetAnnotations(nil)
+
+		Eventually(ctx, func() error {
+			_, err := amreporter.NewAdmissionCtrl().ValidateCreate(ctx, obj)
+			return err
+		}, constants.EventualTimeout, constants.Interval).
+			Should(MatchError(ContainSubstring("secret templates are not allowed when drift detection is enabled")))
 	})
 })
