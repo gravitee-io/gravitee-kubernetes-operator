@@ -33,10 +33,14 @@ const (
 	updatedName     = "updated name"
 	remoteName      = "remote updated name"
 	localCRDName    = "local CRD name"
-	driftNameAssert = `name: "local CRD name" != "remote updated name"`
+	driftNameAssert = "--- GKO\n+++ Remote\n@@\n" +
+		"-name: local CRD name\n" +
+		"+name: remote updated name"
 )
 
 var _ = Describe("Validate drift", labels.WithContext, func() {
+	BeforeEach(apim.SkipUnlessAnswersStoredState)
+
 	ctx := context.Background()
 	admissionCtrl := admission.AdmissionCtrl{}
 
