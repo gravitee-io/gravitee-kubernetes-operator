@@ -32,19 +32,26 @@ var _ = Describe("Validate drift", func() {
 	ctx := context.Background()
 	admissionCtrl := amapplication.NewAdmissionCtrl()
 
-	// inAM applies everything but the application, and stores the application in the AM mock as AM returns it:
-	// the spec, with the fields remote overrides.
+	// inAM applies everything but the application, and stores the application in the AM mock as the operator
+	// writes it, then as AM returns it after a console change: the spec, with the fields remote overrides.
 	inAM := func(remote func(*internal.Application)) *v1alpha1.AMApplication {
 		app := applyAllButApplication(constants.AMApplicationFullFile).AMApplication
 
 		dto, err := internal.ToApplicationDTO(app)
 		Expect(err).ToNot(HaveOccurred())
-		remote(&dto)
+		// written as the controller writes it, AM's answer kept in the status: drift only runs for a resource AM
+		// accepted
 		resp, err := am.NewSDKClient().UpsertApplicationWithResponse(ctx, dto.DomainKey, nil, dto.Application)
 		Expect(err).ToNot(HaveOccurred())
 		Expect(resp.JSON200).ToNot(BeNil(), string(resp.Body))
-		// synced as the controller leaves it: drift only runs for a resource AM accepted
 		app.Status.Key = resp.JSON200.Key
+		app.Status.LastRemotePayload = am.StoredAnswer(resp.Body)
+
+		// then changed in the console
+		remote(&dto)
+		resp, err = am.NewSDKClient().UpsertApplicationWithResponse(ctx, dto.DomainKey, nil, dto.Application)
+		Expect(err).ToNot(HaveOccurred())
+		Expect(resp.JSON200).ToNot(BeNil(), string(resp.Body))
 		return app
 	}
 	validateUpdate := func(app *v1alpha1.AMApplication) func() error {
@@ -56,9 +63,9 @@ var _ = Describe("Validate drift", func() {
 		}
 	}
 
-	It("should not drift on the clientId and OAuth settings AM computed", func() {
+	// AM generated the clientId at the write: it is in the stored answer, unchanged since.
+	It("should not drift on the clientId AM generated and OAuth settings the resource leaves to AM", func() {
 		app := inAM(func(remote *internal.Application) {
-			remote.ClientId = new("generated-by-am")
 			remote.Settings.Oauth.ResponseTypes = []string{"code"}
 			remote.Settings.Oauth.TokenEndpointAuthMethod = new("none")
 			remote.Settings.Oauth.ForcePKCE = new(true)

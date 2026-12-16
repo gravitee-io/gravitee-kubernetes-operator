@@ -23,6 +23,13 @@ import (
 type BaseResponse struct {
 	OrgEnv `json:",inline"`
 	Key    string `json:"key"`
+	// Answer is AM's answer to the upsert as received, kept in the status for drift detection.
+	Answer []byte `json:"-"`
+}
+
+// StoredAnswer returns AM's answer to an upsert, for lifecycle.ResourceLifecycle.StoredAnswer.
+func (r BaseResponse) StoredAnswer() ([]byte, bool) {
+	return r.Answer, r.Answer != nil
 }
 
 // DomainSubResourceResponse is the upsert response of a resource that lives under a domain.

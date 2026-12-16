@@ -81,7 +81,8 @@ var _ = Describe("Validate drift", func() {
 
 		Eventually(func() error {
 			_, err := admissionCtrl.ValidateUpdate(ctx, fixtures.AMSecurityDomain, newSD)
-			return assert.DriftDetected(`description: "local CRD change" != "remote change"`, err)
+			return assert.DriftDetected("--- GKO\n+++ Remote\n@@\n"+
+				"-description: local CRD change\n+description: remote change", err)
 		}, constants.EventualTimeout, constants.Interval).Should(Succeed())
 	})
 
@@ -160,10 +161,8 @@ var _ = Describe("Validate drift - lists AM stores as sets", func() {
 
 		Eventually(func() error {
 			_, err := admissionCtrl.ValidateUpdate(ctx, fixtures.AMSecurityDomain, newSD)
-			return assert.DriftDetected(`tags: (2 unchanged)
-  <unchanged>
-              !=
-                 + "prod"`, err)
+			return assert.DriftDetected("--- GKO\n+++ Remote\n@@\n"+
+				"-tags:\n-- drift-test\n-- gko\n+tags:\n+- drift-test\n+- gko\n+- prod", err)
 		}, constants.EventualTimeout, constants.Interval).Should(Succeed())
 	})
 })
@@ -262,20 +261,20 @@ var _ = Describe("Validate drift - templated fields", func() {
 	admissionCtrl := amsecuritydomain.NewAdmissionCtrl()
 
 	It("should not drift when a templated value is changed locally", func() {
-		secret := &coreV1.Secret{
+		configMap := &coreV1.ConfigMap{
 			ObjectMeta: metaV1.ObjectMeta{Name: random.GetName(), Namespace: constants.Namespace},
-			Data:       map[string][]byte{"description": []byte("from secret")},
+			Data:       map[string]string{"description": "from config map"},
 		}
-		Expect(manager.Client().Create(ctx, secret)).To(Succeed())
+		Expect(manager.Client().Create(ctx, configMap)).To(Succeed())
 		DeferCleanup(func() {
-			Expect(client.IgnoreNotFound(manager.Client().Delete(ctx, secret))).To(Succeed())
+			Expect(client.IgnoreNotFound(manager.Client().Delete(ctx, configMap))).To(Succeed())
 		})
 
 		fixtures := fixture.Builder().
 			WithAMContext(constants.AMContextFile).
 			WithAMSecurityDomain(constants.AMSecurityDomainBasicFile).
 			Build()
-		template := "[[ secret `" + secret.Name + "/description` ]]"
+		template := "[[ configmap `" + configMap.Name + "/description` ]]"
 		fixtures.AMSecurityDomain.Spec.Description = &template
 		fixtures.Apply()
 
@@ -284,7 +283,7 @@ var _ = Describe("Validate drift - templated fields", func() {
 		resp, err := am.NewSDKClient().GetDomainWithResponse(ctx, fixtures.AMSecurityDomain.Status.Key)
 		Expect(err).ToNot(HaveOccurred())
 		Expect(resp.JSON200).ToNot(BeNil())
-		Expect(*resp.JSON200.Description).To(Equal("from secret"))
+		Expect(*resp.JSON200.Description).To(Equal("from config map"))
 
 		By("replacing the template with a literal value")
 		newSD := fixtures.AMSecurityDomain.DeepCopy()
@@ -292,5 +291,29 @@ var _ = Describe("Validate drift - templated fields", func() {
 
 		_, err = admissionCtrl.ValidateUpdate(ctx, fixtures.AMSecurityDomain, newSD)
 		Expect(err).ToNot(HaveOccurred())
+	})
+
+	// The answer AM gives at the write would hold the secret's value, and the status keeps that answer.
+	It("should refuse a secret template while drift detection is on", func() {
+		secret := &coreV1.Secret{
+			ObjectMeta: metaV1.ObjectMeta{Name: random.GetName(), Namespace: constants.Namespace},
+			Data:       map[string][]byte{"description": []byte("from secret")},
+		}
+		Expect(manager.Client().Create(ctx, secret)).To(Succeed())
+		DeferCleanup(func() {
+			Expect(client.IgnoreNotFound(manager.Client().Delete(ctx, secret))).To(Succeed())
+		})
+		fixtures := fixture.Builder().
+			WithAMContext(constants.AMContextFile).
+			WithAMSecurityDomain(constants.AMSecurityDomainBasicFile).
+			Build()
+		domain := fixtures.AMSecurityDomain
+		domain.Spec.Description = new("[[ secret `" + secret.Name + "/description` ]]")
+		fixtures.AMSecurityDomain = nil
+		fixtures.Apply()
+
+		_, err := admissionCtrl.ValidateCreate(ctx, domain)
+
+		Expect(err).To(MatchError(ContainSubstring("secret templates are not allowed when drift detection is enabled")))
 	})
 })

@@ -30,6 +30,7 @@ var _ core.ContextAwareObject = &AMClientSecret{}
 var _ core.Spec = &AMClientSecretSpec{}
 var _ core.Status = &AMClientSecretStatus{}
 var _ core.ConditionAware = &AMClientSecret{}
+var _ core.RemotePayloadAware = &AMClientSecret{}
 
 // AMClientSecretSpec defines the desired state of an AM client secret.
 // +kubebuilder:object:generate=true
@@ -52,6 +53,11 @@ func (spec *AMClientSecretSpec) Hash() string {
 // AMClientSecretStatus defines the observed state of an AM client secret.
 type AMClientSecretStatus struct {
 	am.ClientSecretStatus `json:",inline"`
+	// The client secret AM answered at the operator's last write, as its version, then gzip then base64 of its JSON.
+	// Drift detection compares the resource only on the paths AM changed since.
+	// Left empty when the payload is too large.
+	// +kubebuilder:validation:Optional
+	LastRemotePayload string `json:"lastRemotePayload,omitempty"`
 }
 
 func (s *AMClientSecretStatus) DeepCopyFrom(obj client.Object) error {
@@ -172,4 +178,12 @@ func (c *AMClientSecret) GetConditions() map[string]metav1.Condition {
 
 func (c *AMClientSecret) SetConditions(conditions []metav1.Condition) {
 	c.Status.Conditions = conditions
+}
+
+func (c *AMClientSecret) GetRemotePayload() string {
+	return c.Status.LastRemotePayload
+}
+
+func (c *AMClientSecret) SetRemotePayload(payload string) {
+	c.Status.LastRemotePayload = payload
 }

@@ -1089,6 +1089,10 @@ spec:
                 key:
                   description: The Key of the security domain in the AM instance.
                   type: string
+                lastRemotePayload:
+                  description: The domain AM answered at the operator's last write, as its
+                    version, then gzip then base64 of its...
+                  type: string
                 organizationId:
                   description: The organization Key defined in the AM context.
                   type: string

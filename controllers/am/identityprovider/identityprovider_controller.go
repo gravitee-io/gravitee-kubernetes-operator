@@ -57,6 +57,7 @@ func NewLifecycle() Lifecycle {
 		Delete:        identityprovider.Delete,
 		Upsert:        identityprovider.Upsert,
 		PostUpsert:    identityprovider.UpdateStatus,
+		StoredAnswer:  identityprovider.Response.StoredAnswer,
 	})
 }
 

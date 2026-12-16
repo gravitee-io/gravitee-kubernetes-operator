@@ -24,6 +24,8 @@ import (
 	pkg "github.com/gravitee-io/gravitee-automation-sdk/am-sdk/v2/pkg"
 	"github.com/gravitee-io/gravitee-automation-sdk/common/pkg/apicontext"
 	"github.com/gravitee-io/gravitee-automation-sdk/common/pkg/auth"
+
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift/remote"
 )
 
 const (
@@ -109,4 +111,13 @@ func AuthConfig() auth.Config {
 			},
 		},
 	}
+}
+
+// StoredAnswer is AM's answer to a write as the operator keeps it in a resource status.
+func StoredAnswer(answer []byte) string {
+	payload, err := remote.Encode(answer)
+	if err != nil {
+		panic(fmt.Sprintf("failed to encode AM's answer: %v", err))
+	}
+	return payload
 }

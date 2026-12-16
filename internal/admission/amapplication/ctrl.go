@@ -41,6 +41,9 @@ func NewAdmissionCtrl() AdmissionCtrl {
 			ToDTO:         internal.ToApplicationDTO,
 			DryRun:        internal.DryRun,
 			GetRemote:     internal.GetRemote,
+			StoredRemote:  internal.StoredRemote,
+			DriftSpecs:    internal.DriftSpecs,
+			DriftKeys:     internal.DriftKeys,
 		}),
 	}
 }

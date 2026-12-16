@@ -32,3 +32,12 @@ Upgrade APIM to a version whose Automation API sends that header before relying 
 With drift detection on, `[[ secret ]]` templates are refused on resources synced with a management context: the
 stored answer would hold the secret's value. Use an APIM secret reference `{#secrets.get(...)}` instead, or keep drift
 detection off on that resource with the annotation `gravitee.io/drift-detection: "false"`.
+
+An `AMSecurityDomain` follows the same rule: keep drift detection off on a domain that needs a secret template. The
+other AM resources get their context from their domain: a secret template is accepted, but GKO then stores no answer
+for them, and each update is admitted without a drift check, with the warning above.
+
+## AM resources
+
+A field an AM resource leaves out is no longer compared: a console change to it is overwritten by the next update
+without a drift. The sharding `tags` of an `AMSecurityDomain` are the exception, and still refuse the update.
