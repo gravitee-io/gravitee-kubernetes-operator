@@ -15,6 +15,8 @@
 package lifecycle
 
 import (
+	"reflect"
+
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift/remote"
@@ -23,12 +25,19 @@ import (
 const secretWithDriftMessage = "secret templates are not allowed when drift detection is enabled: " +
 	"use an APIM secret reference {#secrets.get(...)}, or set gravitee.io/drift-detection: \"false\" on this resource"
 
-// secretWithDrift tells whether obj resolved a secret template while drift detection is on for it and it syncs with a
-// management context of its own: drift detection compares with the stored answer, which would hold the secret's value.
-// A resource that takes its context from another one (a subscription from its API) is not refused: its write stores
-// nothing, so drift is skipped with a warning.
-func secretWithDrift(obj core.ContextAwareObject, resolvedSecrets []string) bool {
-	return len(resolvedSecrets) > 0 && obj.HasContext() && drift.IsDriftEnabled(obj)
+// secretWithDrift tells whether obj resolved a secret template of its own while drift detection is on for it and it
+// syncs with a remote, through its own management context or another resource's (a subscription through its API's):
+// drift detection compares with the stored answer, which would hold the secret's value. A resource that reaches no
+// remote stores nothing. A management context's own secret template is not obj's: it is never recorded.
+func secretWithDrift(obj core.ContextAwareObject, resolvedSecrets []string, reachesRemote bool) bool {
+	return len(resolvedSecrets) > 0 && reachesRemote && drift.IsDriftEnabled(obj)
+}
+
+// reachesRemote tells whether client, built by a ClientFactory, reaches a remote: it is nil for a resource with no
+// management context, its own or another resource's.
+func reachesRemote[C any](client C) bool {
+	v := reflect.ValueOf(any(client))
+	return v.IsValid() && !(v.Kind() == reflect.Pointer && v.IsNil())
 }
 
 // storeAnswer keeps APIM's answer in the status, whether drift detection is on or off: turning it on later must
