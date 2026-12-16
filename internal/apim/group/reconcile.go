@@ -15,6 +15,8 @@
 package group
 
 import (
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift/remote"
+
 	"context"
 	"net/http"
 
@@ -60,7 +62,7 @@ func upsert(ctx context.Context, client *apim.SDKClient, dto DTO, dryRun bool) (
 	if resp.JSON200 == nil {
 		return sdk.GroupState{}, nil, errors.UnexpectedSDKResponse(resp.HTTPResponse)
 	}
-	return *resp.JSON200, resp.Body, nil
+	return *resp.JSON200, remote.StoredState(resp.HTTPResponse.Header, resp.Body), nil
 }
 
 // StoredAnswer returns APIM's answer to an upsert, for ResourceLifecycle.StoredAnswer.

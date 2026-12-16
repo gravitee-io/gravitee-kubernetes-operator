@@ -36,6 +36,8 @@ import (
 // instead of the previous version of the resource. A default member role APIM does not know is reported as a
 // warning and left out of the group: the stored answer holds the group without it, so it is not drift.
 var _ = Describe("Validate group drift against APIM's answer at the last write", labels.WithContext, func() {
+	BeforeEach(apim.SkipUnlessAnswersStoredState)
+
 	ctx := context.Background()
 	admissionCtrl := admission.NewAdmissionCtrl()
 

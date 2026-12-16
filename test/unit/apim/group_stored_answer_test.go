@@ -49,6 +49,22 @@ var _ = Describe("apimgroup.StoredAnswer", func() {
 		Expect(answer).To(MatchJSON(groupState))
 		Expect(fake.lastRequest().Method).To(Equal(http.MethodPut), "no call to APIM after the PUT")
 	})
+
+	It("keeps no answer that APIM does not mark as the stored state: an older APIM answers the request back", func() {
+		ctx := context.Background()
+		fake := newFakeAutomationAPI()
+		fake.headers = http.Header{}
+		DeferCleanup(fake.Close)
+		client, err := apim.NewSDKClient(ctx, managementContext(fake.URL, bearer("token")))
+		Expect(err).ToNot(HaveOccurred())
+
+		resp, err := apimgroup.Upsert(ctx, client, toDTO(developers()))
+		Expect(err).ToNot(HaveOccurred())
+
+		_, ok := apimgroup.StoredAnswer(resp)
+
+		Expect(ok).To(BeFalse())
+	})
 })
 
 var _ = Describe("apimgroup.StoredRemote", func() {
