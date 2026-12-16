@@ -31,6 +31,8 @@ import (
 // Response is what Upsert returns: the state the platform answers.
 type Response struct {
 	State sdk.AuthzPdpState
+	// Answer is APIM's answer to the upsert as received, kept in the status for drift detection.
+	Answer []byte
 }
 
 // GetOrgID is the organization the state reports, as the status has always shown it.
@@ -47,24 +49,35 @@ func (r Response) GetEnvID() string {
 // the routing scope and the AuthZEN discovery path. A refusal is a 400 whose body carries the findings, see
 // model.AutomationRefusal.
 func Upsert(ctx context.Context, client *apim.SDKClient, dto sdk.AuthzPdp) (Response, error) {
-	state, err := upsert(ctx, client, dto, false)
+	state, answer, err := upsert(ctx, client, dto, false)
 	if err != nil {
 		return Response{}, err
 	}
-	return Response{State: state}, nil
+	return Response{State: state, Answer: answer}, nil
 }
 
-func upsert(ctx context.Context, client *apim.SDKClient, dto sdk.AuthzPdp, dryRun bool) (sdk.AuthzPdpState, error) {
+// upsert sends the PDP and returns the state APIM answered, decoded and as received.
+func upsert(ctx context.Context, client *apim.SDKClient, dto sdk.AuthzPdp, dryRun bool) (
+	sdk.AuthzPdpState, []byte, error,
+) {
 	resp, err := client.UpsertAuthzPdpWithResponse(ctx, &sdk.UpsertAuthzPdpParams{DryRun: &dryRun}, dto)
 	if err = errors.FromSDKResponse(err, func() (*http.Response, []byte) {
 		return resp.HTTPResponse, resp.Body
 	}); err != nil {
-		return sdk.AuthzPdpState{}, err
+		return sdk.AuthzPdpState{}, nil, err
 	}
 	if resp.JSON200 == nil {
-		return sdk.AuthzPdpState{}, errors.UnexpectedSDKResponse(resp.HTTPResponse)
+		return sdk.AuthzPdpState{}, nil, errors.UnexpectedSDKResponse(resp.HTTPResponse)
 	}
-	return *resp.JSON200, nil
+	return *resp.JSON200, resp.Body, nil
+}
+
+// StoredAnswer returns APIM's answer to an upsert, for ResourceLifecycle.StoredAnswer.
+func StoredAnswer(resp Response) ([]byte, bool) {
+	if resp.Answer == nil {
+		return nil, false
+	}
+	return resp.Answer, true
 }
 
 // OnUpsertError records the findings of a refused apply in the status. Admission ran the same checks as a dry

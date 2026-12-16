@@ -49,6 +49,16 @@ func grp(key, value string) client.Object {
 	}, key, value)
 }
 
+// annotated builds a resource of an empty spec with the annotation.
+func annotated(empty func() client.Object) func(key, value string) client.Object {
+	return func(key, value string) client.Object {
+		obj := empty()
+		obj.SetName("obj")
+		obj.SetNamespace("default")
+		return withAnnotation(obj, key, value)
+	}
+}
+
 var _ = Describe("LastSpecHashPredicate ignore annotations", func() {
 	p := predicate.LastSpecHashPredicate{}
 
@@ -62,6 +72,18 @@ var _ = Describe("LastSpecHashPredicate ignore annotations", func() {
 		Entry("ApiV4Definition drift detection turned back on", apiV4, core.DriftDetectionAnnotation, "false", ""),
 		Entry("Application ignore-groups added", application, core.IgnoreGroupsAnnotation, "", "true"),
 		Entry("Group ignore-members flipped", grp, core.IgnoreMembersAnnotation, "true", "false"),
+		Entry("AuthzEntity drift detection turned off", annotated(func() client.Object { return &v1alpha1.AuthzEntity{} }),
+			core.DriftDetectionAnnotation, "", "false"),
+		Entry("AuthzPdp drift detection turned off", annotated(func() client.Object { return &v1alpha1.AuthzPdp{} }),
+			core.DriftDetectionAnnotation, "", "false"),
+		Entry("AuthzPolicy drift detection turned off", annotated(func() client.Object { return &v1alpha1.AuthzPolicy{} }),
+			core.DriftDetectionAnnotation, "", "false"),
+		Entry("AuthzSchema drift detection turned off", annotated(func() client.Object { return &v1alpha1.AuthzSchema{} }),
+			core.DriftDetectionAnnotation, "", "false"),
+		Entry("CatalogMcpServer drift detection turned off", annotated(func() client.Object { return &v1alpha1.CatalogMcpServer{} }),
+			core.DriftDetectionAnnotation, "", "false"),
+		Entry("McpProxy drift detection turned off", annotated(func() client.Object { return &v1alpha1.McpProxy{} }),
+			core.DriftDetectionAnnotation, "", "false"),
 	)
 
 	DescribeTable("skips an update when neither spec nor annotation changes",
