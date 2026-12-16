@@ -23,7 +23,6 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/utils"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim"
-	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/navigation"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/mapper"
 )
 
@@ -41,17 +40,6 @@ func ToDTO(obj *v1alpha1.Portal) (sdk.Portal, error) {
 		dto.ActiveThemeHrid = &hrid
 	}
 	return dto, nil
-}
-
-// DriftDTO returns a copy of the payload in which every top navbar entry carries the visibility APIM
-// stores for it, so drift compares the field exactly. It is applied to both sides of the comparison and
-// never to the payload sent: see navigation.WithResolvedTopNavbar. The input is never written to.
-func DriftDTO(dto sdk.Portal) sdk.Portal {
-	if dto.Structure == nil || len(dto.Structure.TopNavbar) == 0 {
-		return dto
-	}
-	dto.Structure = &sdk.PortalNavigationStructure{TopNavbar: navigation.WithResolvedTopNavbar(dto.Structure.TopNavbar)}
-	return dto
 }
 
 // CreateAPIMClient builds the SDK client of the management context the portal references.
