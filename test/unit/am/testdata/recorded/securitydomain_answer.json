@@ -1,0 +1,96 @@
+{
+  "name": "GKO-3504 check",
+  "description": "after",
+  "enabled": false,
+  "master": false,
+  "alertEnabled": false,
+  "path": "/gko3504-check",
+  "tags": [
+    "zeta",
+    "alpha"
+  ],
+  "vhostMode": false,
+  "dataPlaneId": "apollo-launchpad",
+  "createdAt": "2026-12-16T08:29:47.535Z",
+  "updatedAt": "2026-12-16T08:29:48.520Z",
+  "loginSettings": {
+    "inherited": true,
+    "forgotPasswordEnabled": true,
+    "registerEnabled": false,
+    "rememberMeEnabled": false,
+    "passwordlessEnabled": false,
+    "passwordlessRememberDeviceEnabled": false,
+    "passwordlessEnforcePasswordEnabled": false,
+    "passwordlessDeviceNamingEnabled": false,
+    "certificateBasedAuthEnabled": false,
+    "magicLinkAuthEnabled": false,
+    "hideForm": false,
+    "identifierFirstEnabled": false
+  },
+  "corsSettings": {
+    "enabled": true,
+    "allowedOrigins": [
+      "https://b.example.com",
+      "https://a.example.com"
+    ],
+    "allowedMethods": [
+      "POST",
+      "GET",
+      "PUT"
+    ],
+    "allowedHeaders": [
+      "Authorization",
+      "Content-Type"
+    ],
+    "maxAge": 3600,
+    "allowCredentials": true
+  },
+  "keyRetrievalSettings": {
+    "allowUnsecuredHttpUri": false,
+    "allowPrivateIpAddress": false,
+    "fetchTimeoutMs": 5000,
+    "maxResponseSizeKb": 32,
+    "cacheTtlSeconds": 300,
+    "cacheMaxEntries": 50
+  },
+  "oidc": {
+    "clientRegistrationSettings": {
+      "allowLocalhostRedirectUri": false,
+      "allowHttpSchemeRedirectUri": false,
+      "allowWildCardRedirectUri": false,
+      "allowRedirectUriParamsExpressionLanguage": false,
+      "restrictEphemeralPortsToIpLiterals": false,
+      "dynamicClientRegistrationEnabled": false,
+      "openDynamicClientRegistrationEnabled": false,
+      "allowedScopesEnabled": false,
+      "clientTemplateEnabled": false
+    },
+    "securityProfileSettings": {
+      "enablePlainFapi": false,
+      "enableFapiBrazil": false
+    },
+    "workloadIdentitySettings": {
+      "enabled": false,
+      "maxJwtLifetimeSeconds": 300,
+      "clockSkewSeconds": 30,
+      "defaultAllowedAlgorithms": [
+        "RS256",
+        "RS384",
+        "RS512",
+        "ES256",
+        "ES384",
+        "ES512",
+        "EdDSA"
+      ]
+    },
+    "redirectUriStrictMatching": false,
+    "allowAllToolScopes": false,
+    "cibaSettings": {
+      "enabled": false,
+      "authReqExpiry": 600,
+      "tokenReqInterval": 5,
+      "bindingMessageLength": 256
+    }
+  },
+  "key": "gko3504-check"
+}

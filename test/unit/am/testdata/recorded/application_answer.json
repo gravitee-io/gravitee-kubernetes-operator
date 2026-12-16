@@ -1,0 +1,94 @@
+{
+  "name": "Check app",
+  "description": "after",
+  "type": "service",
+  "enabled": true,
+  "template": false,
+  "clientId": "54375eb4-c89f-4a46-b75e-b4c89fca4609",
+  "certificate": "gko3504-cert",
+  "metadata": {
+    "owner": "gko"
+  },
+  "identityProviders": [
+    {
+      "identity": "gko3504-idp",
+      "priority": 0
+    }
+  ],
+  "settings": {
+    "oauth": {
+      "grantTypes": [
+        "client_credentials"
+      ],
+      "scopeSettings": [
+        {
+          "scope": "openid",
+          "defaultScope": true,
+          "requiredScope": false
+        }
+      ],
+      "enhanceScopesWithUserPermissions": false,
+      "optInScopeSelection": true,
+      "accessTokenValiditySeconds": 7200,
+      "refreshTokenValiditySeconds": 14400,
+      "idTokenValiditySeconds": 14400,
+      "idJagValiditySeconds": 300,
+      "disableRefreshTokenRotation": false,
+      "tokenExchangeOAuthSettings": {
+        "inherited": true,
+        "scopeHandling": "downscoping"
+      },
+      "tlsClientCertificateBoundAccessTokens": false,
+      "dpopBoundAccessTokens": false,
+      "forcePKCE": false,
+      "forceS256CodeChallengeMethod": false,
+      "singleSignOut": false,
+      "silentReAuthentication": false,
+      "requireAuthTime": false,
+      "clientName": "Check app",
+      "clientType": "confidential",
+      "applicationType": "web"
+    },
+    "login": {
+      "inherited": true,
+      "forgotPasswordEnabled": false,
+      "registerEnabled": false,
+      "rememberMeEnabled": false,
+      "passwordlessEnabled": false,
+      "passwordlessRememberDeviceEnabled": false,
+      "passwordlessEnforcePasswordEnabled": false,
+      "passwordlessDeviceNamingEnabled": false,
+      "certificateBasedAuthEnabled": false,
+      "magicLinkAuthEnabled": false,
+      "hideForm": false,
+      "identifierFirstEnabled": false
+    },
+    "account": {
+      "inherited": true,
+      "loginAttemptsDetectionEnabled": false,
+      "sendRecoverAccountEmail": false,
+      "sendVerifyRegistrationAccountEmail": false,
+      "completeRegistrationWhenResetPassword": false,
+      "autoLoginAfterRegistration": false,
+      "dynamicUserRegistration": false,
+      "autoLoginAfterResetPassword": false,
+      "deletePasswordlessDevicesAfterResetPassword": false,
+      "rememberMe": false,
+      "resetPasswordCustomForm": false,
+      "resetPasswordConfirmIdentity": false,
+      "resetPasswordInvalidateTokens": false,
+      "mfaChallengeAttemptsDetectionEnabled": false,
+      "mfaChallengeSendVerifyAlertEmail": false
+    },
+    "cookieSettings": {
+      "inherited": true
+    },
+    "advanced": {
+      "skipConsent": false,
+      "flowsInherited": true
+    }
+  },
+  "createdAt": "2026-12-16T08:29:55.419Z",
+  "updatedAt": "2026-12-16T08:29:56.030Z",
+  "key": "gko3504-app"
+}

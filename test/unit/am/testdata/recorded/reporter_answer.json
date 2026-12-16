@@ -1,0 +1,21 @@
+{
+  "name": "Audit to file 2",
+  "type": "reporter-am-file",
+  "configuration": "{\"filename\":\"gko3504-audit\",\"retainDays\":7}",
+  "enabled": true,
+  "attributeMappings": [
+    {
+      "expression": "{#context.attributes['client']}",
+      "exportedName": "client"
+    }
+  ],
+  "attributeMappingEventTypes": [
+    "USER_LOGOUT",
+    "USER_LOGIN"
+  ],
+  "dataType": "AUDIT",
+  "createdAt": "2026-12-16T08:29:53.835Z",
+  "updatedAt": "2026-12-16T08:29:54.425Z",
+  "key": "gko3504-rep",
+  "system": false
+}
