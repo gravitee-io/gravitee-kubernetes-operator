@@ -13,8 +13,8 @@
 # limitations under the License.
 
 apiVersion: v2
-appVersion: 4.10.49
-version: 4.10.49
+appVersion: 4.10.50
+version: 4.10.50
 kubeVersion: ">=1.18.0-0"
 type: application
 name: gko
