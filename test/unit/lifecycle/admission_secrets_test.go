@@ -111,11 +111,22 @@ var _ = Describe("AdmissionLifecycle with a stored answer refuses secret templat
 		Expect(errs.Severe).To(ConsistOf(HaveField("Message", ContainSubstring(secretWithDriftMessage))))
 	})
 
-	It("admits a secret template on a resource without a management context: nothing is stored", func() {
+	It("refuses a secret template on a resource that reaches APIM through another resource's context", func() {
 		g := groupWithSecret(env.TrueString)
 		g.Spec.Context = nil
 
 		errs := storingAdmission().ValidateCreate(ctx, g)
+
+		Expect(errs.Severe).To(ConsistOf(HaveField("Message", ContainSubstring(secretWithDriftMessage))))
+	})
+
+	It("admits a secret template on a resource that reaches no APIM: nothing is stored", func() {
+		a := storingAdmission()
+		a.ClientFactory = func(context.Context, *v1alpha1.Group) (*testClient, error) { return nil, nil }
+		g := groupWithSecret(env.TrueString)
+		g.Spec.Context = nil
+
+		errs := a.ValidateCreate(ctx, g)
 
 		Expect(errs.IsSevere()).To(BeFalse())
 	})
