@@ -33,6 +33,8 @@ var _ = Describe("Validate drift", labels.WithContext, func() {
 	ctx := context.Background()
 	admissionCtrl := admission.NewAdmissionCtrl()
 
+	BeforeEach(apim.SkipUnlessAnswersStoredState)
+
 	It("should not drift on a simple update", func() {
 		fixtures := fixture.
 			Builder().
@@ -79,7 +81,9 @@ var _ = Describe("Validate drift", labels.WithContext, func() {
 
 		Eventually(func() error {
 			_, err := admissionCtrl.ValidateUpdate(ctx, fixtures.SharedPolicyGroup, newSpg)
-			return assert.DriftDetected("description: \"local CRD description\" != \"remote updated description\"", err)
+			return assert.DriftDetected(
+				"--- GKO\n+++ Remote\n@@\n-description: local CRD description\n+description: remote updated description", err,
+			)
 		}, constants.EventualTimeout, interval).Should(Succeed())
 	})
 })

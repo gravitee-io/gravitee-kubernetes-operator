@@ -1902,6 +1902,7 @@ _Appears in:_
 | `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.32/#condition-v1-meta) array_ | Conditions describe the current conditions of the SharedPolicyGroup.<br />Known condition types are:<br />* "Accepted" | \{  \} | MaxItems: 8 <br />Optional: \{\} <br /> |
 | `processingStatus` _[ProcessingStatus](#processingstatus)_ | The processing status of the SharedPolicyGroup. *** DEPRECATED ***<br />The value is `Completed` if the sync with APIM succeeded, Failed otherwise. |  |  |
 | `errors` _[Errors](#errors)_ | When SharedPolicyGroup has been created regardless of errors, this field is<br />used to persist the error message encountered during admission |  |  |
+| `lastRemotePayload` _string_ | The shared policy group APIM answered at the operator's last write, as its version, then gzip then base64 of<br />its JSON. Drift detection compares the resource only on the paths APIM changed since.<br />Left empty when the payload is too large. |  | Optional: \{\} <br /> |
 
 
 #### Subscription

@@ -1,0 +1,28 @@
+{
+  "id": "5e2a7c1d-0000-0000-0000-000000000001",
+  "crossId": "5e2a7c1d-0000-0000-0000-000000000002",
+  "hrid": "default-limits",
+  "environmentId": "env1",
+  "organizationId": "org1",
+  "name": "Limits",
+  "description": "Rate limits shared by the APIs",
+  "prerequisiteMessage": "Requires an API key",
+  "apiType": "PROXY",
+  "phase": "REQUEST",
+  "steps": [
+    {
+      "enabled": true,
+      "policy": "rate-limit",
+      "name": "Rate Limit",
+      "description": "k8s rate limit",
+      "configuration": {
+        "async": false,
+        "addHeaders": true,
+        "errorStrategy": "FALLBACK_PASS_TROUGH",
+        "rate": {"useKeyOnly": false, "periodTime": 1, "limit": 10, "periodTimeUnit": "MINUTES", "key": ""}
+      },
+      "condition": "{#request.headers['x-limited'] != null}",
+      "messageCondition": "{#message.headers['x-limited'] != null}"
+    }
+  ]
+}

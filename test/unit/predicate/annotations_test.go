@@ -16,6 +16,7 @@ package predicate_test
 
 import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/group"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/sharedpolicygroups"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
@@ -73,6 +74,13 @@ func grp(key, value string) client.Object {
 	}, key, value)
 }
 
+func sharedPolicyGroup(key, value string) client.Object {
+	return withAnnotation(&v1alpha1.SharedPolicyGroup{
+		ObjectMeta: metav1.ObjectMeta{Name: "spg", Namespace: "default"},
+		Spec:       v1alpha1.SharedPolicyGroupSpec{SharedPolicyGroup: &sharedpolicygroups.SharedPolicyGroup{Name: "limits"}},
+	}, key, value)
+}
+
 var _ = Describe("LastSpecHashPredicate ignore annotations", func() {
 	p := predicate.LastSpecHashPredicate{}
 
@@ -96,6 +104,8 @@ var _ = Describe("LastSpecHashPredicate ignore annotations", func() {
 		Entry("Group drift detection turned back on", grp, core.DriftDetectionAnnotation, "false", ""),
 		Entry("Dictionary drift detection turned off", dict, core.DriftDetectionAnnotation, "", "false"),
 		Entry("Dictionary drift detection turned back on", dict, core.DriftDetectionAnnotation, "false", ""),
+		Entry("SharedPolicyGroup drift detection turned off", sharedPolicyGroup, core.DriftDetectionAnnotation, "", "false"),
+		Entry("SharedPolicyGroup drift detection turned back on", sharedPolicyGroup, core.DriftDetectionAnnotation, "false", ""),
 	)
 
 	DescribeTable("skips an update when neither spec nor annotation changes",
@@ -106,6 +116,7 @@ var _ = Describe("LastSpecHashPredicate ignore annotations", func() {
 		Entry("Application", application, core.IgnoreGroupsAnnotation),
 		Entry("Group", grp, core.IgnoreMembersAnnotation),
 		Entry("Dictionary", dict, core.DriftDetectionAnnotation),
+		Entry("SharedPolicyGroup", sharedPolicyGroup, core.DriftDetectionAnnotation),
 	)
 
 	It("ignores an unrelated annotation", func() {
