@@ -23,6 +23,7 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/authz"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift/remote"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s/dynamic"
@@ -72,7 +73,8 @@ func Upsert(ctx context.Context, client *apim.SDKClient, dto sdk.AuthzPolicy) (R
 	return Response{State: state, Answer: answer}, nil
 }
 
-// upsert sends the policy and returns the state APIM answered, decoded and as received.
+// upsert sends the policy and returns the state APIM answered, decoded and as received when APIM marks it
+// as the stored state.
 func upsert(ctx context.Context, client *apim.SDKClient, dto sdk.AuthzPolicy, dryRun bool) (
 	sdk.AuthzPolicyState, []byte, error,
 ) {
@@ -85,7 +87,7 @@ func upsert(ctx context.Context, client *apim.SDKClient, dto sdk.AuthzPolicy, dr
 	if resp.JSON200 == nil {
 		return sdk.AuthzPolicyState{}, nil, errors.UnexpectedSDKResponse(resp.HTTPResponse)
 	}
-	return *resp.JSON200, resp.Body, nil
+	return *resp.JSON200, remote.StoredState(resp.HTTPResponse.Header, resp.Body), nil
 }
 
 // StoredAnswer returns APIM's answer to an upsert, for ResourceLifecycle.StoredAnswer.
