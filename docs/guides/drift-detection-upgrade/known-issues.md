@@ -114,7 +114,7 @@ service account reads anyway.
   answers. AM's rewrites (CORS headers reordered, duplicates collapsed, secrets masked, defaults filled, the client
   secret answered as `{"key"}`) are covered by the AM rules; the recorded bodies back the model-alignment tests.
 - Integration: compile everywhere; drift specs fail against APIM `master-latest` until the APIM PRs merge (risk 2).
-- e2e: see the run below.
+- e2e: no failure from this change (see the run below).
 
 ## Follow-ups
 
@@ -139,5 +139,14 @@ service account reads anyway.
 
 ## e2e run
 
-Pending: images built from the merged branches; the run waits for a cluster (a second Gravitee cluster does not fit
-beside the existing one on the test machine).
+Run on 2026-12-16, drift detection on with the `deny` policy, on a local cluster:
+
+- GKO built from #2043 (every GKO branch merged, drift engine removed); APIM Management API built from the APIM base
+  merged with the six APIM branches (the base is 114 commits behind APIM master, so it ran on the APIM image of
+  2026-12-11); e2e from platform-e2e #239 merged with #247. The stored-state header was still in these builds; it
+  changes nothing when APIM answers its stored state.
+- APIM suite, GKO arm: 327 passed, 9 failed, 14 skipped. The 9 failures are the Kafka journeys: the cluster has no
+  Kafka ("Kafka Gateway listener is not configured"). No failure reports drift. The re-enabled portal navigation
+  journeys pass.
+- AM suite, GKO arm: 12 of 12 passed (AM applications as code run in the APIM suite, and pass there).
+- Not covered: the Kafka journeys; an APIM built on top of current APIM master.
