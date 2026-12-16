@@ -21,7 +21,6 @@ import (
 
 	admission "github.com/gravitee-io/gravitee-kubernetes-operator/internal/admission/application"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/env"
-	"github.com/gravitee-io/gravitee-kubernetes-operator/test/internal/integration/apim"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/test/internal/integration/assert"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/test/internal/integration/constants"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/test/internal/integration/fixture"
@@ -33,8 +32,6 @@ import (
 )
 
 var _ = Describe("Validate drift policies", labels.WithContext, func() {
-	BeforeEach(apim.SkipUnlessAnswersStoredState)
-
 	ctx := context.Background()
 	admissionCtrl := admission.NewAdmissionCtrl()
 
