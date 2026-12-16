@@ -188,8 +188,9 @@ Documentation, AuthzEntity, AuthzPdp, AuthzPolicy, AuthzSchema, McpProxy, Catalo
   properties, metadata APIM adds, members, categories and groups APIM dropped at the write, sets sorted);
   `AdmissionLifecycle.DriftKeys` pairs lists of objects by identity (e.g. `apiv4.DriftKeys`: plans and pages by hrid).
   The SDK's `drift:` tags are not read.
-- With drift detection on, a `[[ secret ]]` template is refused on a resource synced with a management context of its
-  own, by the webhook and by the reconcile (a management context's own secret template does not count).
+- With drift detection on, a resource's own `[[ secret ]]` template is refused by the webhook and by the reconcile
+  when the resource reaches a server, through its own management context or another resource's (a subscription
+  through its API's). A management context's own secret template does not count.
 
 #### Testing
 
