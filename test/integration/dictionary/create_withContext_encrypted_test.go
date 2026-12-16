@@ -20,6 +20,8 @@ import (
 	sdk "github.com/gravitee-io/gravitee-automation-sdk/apim-sdk/pkg/sdk"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/refs"
 	apimdictionary "github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/dictionary"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/env"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/test/internal/integration/constants"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/test/internal/integration/fixture"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/test/internal/integration/labels"
@@ -36,8 +38,10 @@ var _ = Describe("Create an encrypted dictionary", labels.WithContext, func() {
 			AddSecret(constants.DictionarySecretFile).
 			WithContext(constants.ContextWithCredentialsFile).
 			WithDictionary(constants.DictionaryEncryptedFile).
-			Build().
-			Apply()
+			Build()
+		// A secret template is refused while drift detection is on.
+		fixtures.Dictionary.Annotations = map[string]string{core.DriftDetectionAnnotation: env.FalseString}
+		fixtures.Apply()
 
 		apimClient, err := apimdictionary.CreateAPIMClient(ctx, fixtures.Dictionary)
 		Expect(err).ToNot(HaveOccurred())

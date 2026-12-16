@@ -30,6 +30,7 @@ var _ core.ContextAwareObject = &Dictionary{}
 var _ core.Spec = &DictionarySpec{}
 var _ core.Status = &DictionaryStatus{}
 var _ core.ConditionAware = &Dictionary{}
+var _ core.RemotePayloadAware = &Dictionary{}
 
 // DictionarySpec defines the desired state of a Dictionary.
 // +kubebuilder:object:generate=true
@@ -46,6 +47,11 @@ func (spec *DictionarySpec) Hash() string {
 // DictionaryStatus defines the observed state of a Dictionary.
 type DictionaryStatus struct {
 	dictionary.Status `json:",inline"`
+	// The dictionary APIM answered at the operator's last write, as its version, then gzip then base64 of its JSON.
+	// Drift detection compares the resource only on the paths APIM changed since.
+	// Left empty when the payload is too large.
+	// +kubebuilder:validation:Optional
+	LastRemotePayload string `json:"lastRemotePayload,omitempty"`
 }
 
 func (s *DictionaryStatus) DeepCopyFrom(obj client.Object) error {
@@ -106,6 +112,14 @@ type DictionaryList struct {
 	metav1.TypeMeta `json:",inline"`
 	metav1.ListMeta `json:"metadata,omitempty"`
 	Items           []Dictionary `json:"items"`
+}
+
+func (d *Dictionary) GetRemotePayload() string {
+	return d.Status.LastRemotePayload
+}
+
+func (d *Dictionary) SetRemotePayload(payload string) {
+	d.Status.LastRemotePayload = payload
 }
 
 func (d *Dictionary) GetRef() core.ObjectRef {
