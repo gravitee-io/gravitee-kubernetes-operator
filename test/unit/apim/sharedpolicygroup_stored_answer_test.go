@@ -135,6 +135,23 @@ var _ = Describe("spg.StoredAnswer", func() {
 		Expect(fake.lastRequest().Method).To(Equal(http.MethodPut), "no call to APIM after the PUT")
 	})
 
+	It("keeps no answer that APIM does not mark as the stored state: an older APIM answers the request back", func() {
+		ctx := context.Background()
+		fake := newFakeAutomationAPI()
+		fake.response = spgState
+		fake.headers = http.Header{}
+		DeferCleanup(fake.Close)
+		client, err := apim.NewSDKClient(ctx, managementContext(fake.URL, bearer("token")))
+		Expect(err).ToNot(HaveOccurred())
+
+		resp, err := spg.Upsert(ctx, client, toSPGDTO(limits()))
+		Expect(err).ToNot(HaveOccurred())
+
+		_, ok := spg.StoredAnswer(resp)
+
+		Expect(ok).To(BeFalse())
+	})
+
 	It("has no answer to keep for an upsert that reached no remote", func() {
 		_, ok := spg.StoredAnswer(spg.Response{})
 
@@ -274,7 +291,7 @@ var _ = Describe("SharedPolicyGroup drift on APIM's answer at the last write", f
 			state["steps"] = []any{headers, map[string]any{"enabled": true, "policy": "rate-limit", "name": "Rate Limit",
 				"description": "k8s rate limit", "configuration": map[string]any{"addHeaders": true,
 					"rate": map[string]any{"limit": 10, "periodTime": 1, "periodTimeUnit": "MINUTES"}},
-				"condition": "{#request.headers['x-limited'] != null}",
+				"condition":        "{#request.headers['x-limited'] != null}",
 				"messageCondition": "{#message.headers['x-limited'] != null}"}}
 		})
 		resource.Steps = withHeaders.Steps

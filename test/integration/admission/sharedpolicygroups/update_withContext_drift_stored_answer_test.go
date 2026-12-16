@@ -38,6 +38,8 @@ var _ = Describe("Validate shared policy group drift against APIM's answer at th
 	ctx := context.Background()
 	admissionCtrl := admission.NewAdmissionCtrl()
 
+	BeforeEach(apim.SkipUnlessAnswersStoredState)
+
 	It("should keep APIM's answer in the status after the first sync", func() {
 		fixtures := applySharedPolicyGroup()
 
