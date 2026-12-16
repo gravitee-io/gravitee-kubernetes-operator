@@ -125,6 +125,23 @@ var _ = Describe("apimsubscription.StoredAnswer", func() {
 		Expect(fake.lastRequest().Method).To(Equal(http.MethodPut), "no call to APIM after the PUT")
 	})
 
+	It("keeps no answer that APIM does not mark as the stored state: an older APIM answers the request back", func() {
+		ctx := context.Background()
+		fake := newFakeAutomationAPI()
+		fake.response = webhookSubscriptionState
+		fake.headers = http.Header{}
+		DeferCleanup(fake.Close)
+		client, err := apim.NewSDKClient(ctx, managementContext(fake.URL, bearer("token")))
+		Expect(err).ToNot(HaveOccurred())
+
+		resp, err := apimsubscription.Upsert(ctx, client, subDTO(resolvedSub(nil)))
+		Expect(err).ToNot(HaveOccurred())
+
+		_, ok := apimsubscription.StoredAnswer(resp)
+
+		Expect(ok).To(BeFalse())
+	})
+
 	It("has no answer to keep from a response without one", func() {
 		_, ok := apimsubscription.StoredAnswer(apimsubscription.Response{})
 
