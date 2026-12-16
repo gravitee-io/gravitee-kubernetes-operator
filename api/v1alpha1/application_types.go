@@ -32,6 +32,7 @@ var _ core.ApplicationObject = &Application{}
 var _ core.Spec = &ApplicationSpec{}
 var _ core.SubscribableStatus = &ApplicationStatus{}
 var _ core.ConditionAware = &Application{}
+var _ core.RemotePayloadAware = &Application{}
 
 // Application is the main resource handled by the Kubernetes Operator
 // +kubebuilder:object:generate=true
@@ -44,6 +45,11 @@ type ApplicationSpec struct {
 // ApplicationStatus defines the observed state of Application.
 type ApplicationStatus struct {
 	application.Status `json:",inline"`
+	// The application APIM answered at the operator's last write, as its version, then gzip then base64 of its JSON.
+	// Drift detection compares the resource only on the paths APIM changed since.
+	// Left empty when the payload is too large.
+	// +kubebuilder:validation:Optional
+	LastRemotePayload string `json:"lastRemotePayload,omitempty"`
 }
 
 // GetSubscriptionCount implements core.SubscribableStatus.
@@ -133,6 +139,14 @@ func (app *Application) GetEnvID() string {
 
 func (app *Application) DeepCopyResource() core.Object {
 	return app.DeepCopy()
+}
+
+func (app *Application) GetRemotePayload() string {
+	return app.Status.LastRemotePayload
+}
+
+func (app *Application) SetRemotePayload(payload string) {
+	app.Status.LastRemotePayload = payload
 }
 
 func (app *Application) GetRef() core.ObjectRef {

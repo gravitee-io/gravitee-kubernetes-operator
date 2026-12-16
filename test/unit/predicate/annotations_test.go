@@ -99,6 +99,8 @@ var _ = Describe("LastSpecHashPredicate ignore annotations", func() {
 		Entry("PortalTheme drift detection turned off", theme, core.DriftDetectionAnnotation, "", "false"),
 		Entry("Documentation drift detection turned off", page, core.DriftDetectionAnnotation, "", "false"),
 		Entry("Application ignore-groups added", application, core.IgnoreGroupsAnnotation, "", "true"),
+		Entry("Application drift detection turned off", application, core.DriftDetectionAnnotation, "", "false"),
+		Entry("Application drift detection turned back on", application, core.DriftDetectionAnnotation, "false", ""),
 		Entry("Group ignore-members flipped", grp, core.IgnoreMembersAnnotation, "true", "false"),
 		Entry("Group drift detection turned off", grp, core.DriftDetectionAnnotation, "", "false"),
 		Entry("Group drift detection turned back on", grp, core.DriftDetectionAnnotation, "false", ""),

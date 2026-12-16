@@ -22,25 +22,28 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift/remote"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
 )
 
 // Upsert creates or updates the application in APIM.
 func Upsert(ctx context.Context, client *apim.SDKClient, dto DTO) (Response, error) {
-	state, err := upsert(ctx, client, dto, false)
+	state, answer, err := upsert(ctx, client, dto, false)
 	if err != nil {
 		return Response{}, err
 	}
 	return Response{
 		State:  state,
+		Answer: answer,
 		OrgID:  client.GetOrgID(),
 		EnvID:  client.GetEnvID(),
 		Legacy: dto.Legacy,
 	}, nil
 }
 
-func upsert(ctx context.Context, client *apim.SDKClient, dto DTO, dryRun bool) (sdk.ApplicationState, error) {
+// upsert sends the application and returns the state APIM answered, decoded and as received.
+func upsert(ctx context.Context, client *apim.SDKClient, dto DTO, dryRun bool) (sdk.ApplicationState, []byte, error) {
 	params := &sdk.UpsertApplicationParams{DryRun: &dryRun}
 	if dto.IgnoreGroups {
 		params.IgnoreGroups = new(true)
@@ -50,12 +53,20 @@ func upsert(ctx context.Context, client *apim.SDKClient, dto DTO, dryRun bool) (
 	if err = errors.FromSDKResponse(err, func() (*http.Response, []byte) {
 		return resp.HTTPResponse, resp.Body
 	}); err != nil {
-		return sdk.ApplicationState{}, err
+		return sdk.ApplicationState{}, nil, err
 	}
 	if resp.JSON200 == nil {
-		return sdk.ApplicationState{}, errors.UnexpectedSDKResponse(resp.HTTPResponse)
+		return sdk.ApplicationState{}, nil, errors.UnexpectedSDKResponse(resp.HTTPResponse)
 	}
-	return *resp.JSON200, nil
+	return *resp.JSON200, remote.StoredState(resp.HTTPResponse.Header, resp.Body), nil
+}
+
+// StoredAnswer returns APIM's answer to an upsert, for ResourceLifecycle.StoredAnswer.
+func StoredAnswer(resp Response) ([]byte, bool) {
+	if resp.Answer == nil {
+		return nil, false
+	}
+	return resp.Answer, true
 }
 
 // Delete removes the application from APIM. An application already gone counts as deleted.
