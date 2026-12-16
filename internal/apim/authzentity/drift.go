@@ -27,7 +27,8 @@ var DriftKeys = []plain.ListKey{{Path: "parents", Key: plain.Fields("entityType"
 // resource's and APIM's current one. Targets are compared sorted: APIM answers them sorted, the resource sends them in
 // declaration order.
 func DriftSpecs(stored, newer, remote sdk.AuthzEntity, _ string) (sdk.AuthzEntity, sdk.AuthzEntity, sdk.AuthzEntity) {
-	stored.Targets, newer.Targets, remote.Targets = authz.SortedTargets(stored.Targets), authz.SortedTargets(newer.Targets),
-		authz.SortedTargets(remote.Targets)
+	stored.Targets = authz.SortedTargets(stored.Targets)
+	newer.Targets = authz.SortedTargets(newer.Targets)
+	remote.Targets = authz.SortedTargets(remote.Targets)
 	return stored, newer, remote
 }

@@ -23,7 +23,8 @@ import (
 // resource's and APIM's current one. Targets are compared sorted: APIM answers them sorted, the resource sends them in
 // declaration order.
 func DriftSpecs(stored, newer, remote sdk.AuthzPolicy, _ string) (sdk.AuthzPolicy, sdk.AuthzPolicy, sdk.AuthzPolicy) {
-	stored.Targets, newer.Targets, remote.Targets = authz.SortedTargets(stored.Targets), authz.SortedTargets(newer.Targets),
-		authz.SortedTargets(remote.Targets)
+	stored.Targets = authz.SortedTargets(stored.Targets)
+	newer.Targets = authz.SortedTargets(newer.Targets)
+	remote.Targets = authz.SortedTargets(remote.Targets)
 	return stored, newer, remote
 }
