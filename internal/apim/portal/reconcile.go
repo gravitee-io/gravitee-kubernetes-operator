@@ -15,8 +15,6 @@
 package portal
 
 import (
-	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift/remote"
-
 	"context"
 	"net/http"
 
@@ -53,7 +51,7 @@ func put(ctx context.Context, client *apim.SDKClient, dto sdk.Portal, dryRun boo
 	if resp.JSON200 == nil {
 		return sdk.PortalState{}, nil, errors.UnexpectedSDKResponse(resp.HTTPResponse)
 	}
-	return *resp.JSON200, remote.StoredState(resp.HTTPResponse.Header, resp.Body), nil
+	return *resp.JSON200, resp.Body, nil
 }
 
 // StoredAnswer returns APIM's answer to an upsert, for ResourceLifecycle.StoredAnswer.

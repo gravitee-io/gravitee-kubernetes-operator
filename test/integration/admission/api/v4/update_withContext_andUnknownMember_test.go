@@ -62,17 +62,13 @@ var _ = Describe("Validate create", labels.WithContext, func() {
 			if err != nil {
 				return err
 			}
-			if err = assert.SliceOfSize("warnings", warnings, 1); err != nil {
-				return err
-			}
-			return assert.Equals(
-				"warning",
+			// Against an APIM that does not mark its stored state, drift adds a warning that no answer is stored.
+			return assert.ContainsInOrder("warnings", []string{
 				errors.NewWarningf(
 					"member [%s] of source [gravitee] could not be found in organization [DEFAULT]",
 					unknownMemberName,
 				).Error(),
-				warnings[0],
-			)
+			}, warnings)
 		}, constants.EventualTimeout, interval).Should(Succeed())
 	})
 })
