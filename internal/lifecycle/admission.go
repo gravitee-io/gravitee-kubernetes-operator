@@ -31,13 +31,15 @@ func (a AdmissionLifecycle[T, D, C]) ValidateCreate(ctx context.Context, obj T) 
 
 	ctx, resolvedSecrets := template.WithSecretRecorder(ctx)
 	a.templateAndRefs(ctx, obj, errs)
-	a.refuseSecretWithDrift(obj, resolvedSecrets(), errs)
 	if errs.IsSevere() {
 		return errs
 	}
 
 	api, ok := a.resolveContext(ctx, obj, errs)
 	if !ok {
+		return errs
+	}
+	if a.refuseSecretWithDrift(obj, resolvedSecrets(), api, errs) {
 		return errs
 	}
 
@@ -86,13 +88,15 @@ func (a AdmissionLifecycle[T, D, C]) ValidateUpdate(
 	}
 
 	a.checkRefs(ctx, newObj, errs)
-	a.refuseSecretWithDrift(newObj, resolvedSecrets(), errs)
 	if errs.IsSevere() {
 		return errs
 	}
 
 	apiClient, ok := a.resolveContext(ctx, newObj, errs)
 	if !ok {
+		return errs
+	}
+	if a.refuseSecretWithDrift(newObj, resolvedSecrets(), apiClient, errs) {
 		return errs
 	}
 
@@ -149,10 +153,14 @@ func (a AdmissionLifecycle[T, D, C]) templateAndRefs(
 	a.checkRefs(ctx, obj, errs)
 }
 
-func (a AdmissionLifecycle[T, D, C]) refuseSecretWithDrift(obj T, resolvedSecrets []string, errs *errors.AdmissionErrors) {
-	if a.StoredRemote != nil && secretWithDrift(obj, resolvedSecrets) {
+func (a AdmissionLifecycle[T, D, C]) refuseSecretWithDrift(
+	obj T, resolvedSecrets []string, client C, errs *errors.AdmissionErrors,
+) bool {
+	if a.StoredRemote != nil && secretWithDrift(obj, resolvedSecrets, reachesRemote(client)) {
 		errs.AddSevere(secretWithDriftMessage)
+		return true
 	}
+	return false
 }
 
 func (a AdmissionLifecycle[T, D, C]) checkRefs(ctx context.Context, obj T, errs *errors.AdmissionErrors) {

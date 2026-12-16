@@ -17,7 +17,9 @@
 // That answer and APIM's current state are both in APIM's form, so a path where they differ was changed in APIM
 // since the write: values APIM rewrote at the write are on both sides and never differ. Such a path is drift
 // unless the resource already holds APIM's current value there, or leaves the field out: a field the resource
-// leaves out belongs to APIM (GKO-3454). An item missing from a list the resource sets is not left out: it is drift.
+// leaves out belongs to APIM (GKO-3454). An item missing from a list the resource sets is not left out: it is drift,
+// and so is an entry missing from a Go map of typed values the resource sets (metadata). A free-form JSON object
+// (map[string]any, an unstructured plugin configuration) keeps its keys as fields.
 //
 // The three values are compared as their JSON, path by path: objects by key, lists of objects by position or, for
 // the lists the caller names (ListKey), by identity, other lists and values as a whole. Rules the comparison must not
@@ -147,7 +149,7 @@ func render(at string, value any) string {
 		body = []byte(fmt.Sprint(value))
 	}
 	switch value.(type) {
-	case map[string]any:
+	case map[string]any, mapEntries:
 		return at + ":\n" + indent(string(body), "  ")
 	case []any:
 		return at + ":\n" + string(body)
@@ -179,6 +181,12 @@ func redact(value any, secrets []string) any {
 			out[k] = redact(item, secrets)
 		}
 		return out
+	case mapEntries:
+		out := make(mapEntries, len(v))
+		for k, item := range v {
+			out[k] = redact(item, secrets)
+		}
+		return out
 	case []any:
 		out := make([]any, len(v))
 		for i, item := range v {
@@ -201,7 +209,92 @@ func tree(value any) (any, error) {
 	if err = dec.Decode(&t); err != nil {
 		return nil, err
 	}
-	return t, nil
+	return markMaps(t, reflect.ValueOf(value)), nil
+}
+
+// mapEntries is a JSON object made from a Go map: its keys are entries, not fields. An entry missing from a map the
+// resource sets is set, to nothing, as an item missing from a list: an entry added in APIM is drift.
+type mapEntries map[string]any
+
+var marshalerType = reflect.TypeFor[json.Marshaler]()
+
+// markMaps turns, in t, the objects that v holds as Go maps of typed values into mapEntries. A map of untyped values
+// (map[string]any) is a free-form JSON object, as is a value with its own JSON encoding (an unstructured plugin
+// configuration): their keys stay fields, which the resource may leave to the server.
+func markMaps(t any, v reflect.Value) any {
+	for v.IsValid() && (v.Kind() == reflect.Pointer || v.Kind() == reflect.Interface) {
+		if v.IsNil() {
+			return t
+		}
+		v = v.Elem()
+	}
+	if !v.IsValid() || v.Type().Implements(marshalerType) || reflect.PointerTo(v.Type()).Implements(marshalerType) {
+		return t
+	}
+	switch v.Kind() {
+	case reflect.Map:
+		obj, ok := t.(map[string]any)
+		if !ok || v.Type().Elem().Kind() == reflect.Interface {
+			return t
+		}
+		entries := make(mapEntries, len(obj))
+		for k, item := range obj {
+			entries[k] = item
+		}
+		for iter := v.MapRange(); iter.Next(); {
+			k := fmt.Sprint(iter.Key().Interface())
+			if item, ok := obj[k]; ok {
+				entries[k] = markMaps(item, iter.Value())
+			}
+		}
+		return entries
+	case reflect.Struct:
+		if obj, ok := t.(map[string]any); ok {
+			markFields(obj, v)
+		}
+	case reflect.Slice, reflect.Array:
+		if items, ok := t.([]any); ok {
+			for i := range min(len(items), v.Len()) {
+				items[i] = markMaps(items[i], v.Index(i))
+			}
+		}
+	}
+	return t
+}
+
+// markFields marks the maps the fields of struct v hold in obj, the fields of an embedded struct included.
+func markFields(obj map[string]any, v reflect.Value) {
+	for i := range v.NumField() {
+		field := v.Type().Field(i)
+		name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
+		if !field.IsExported() || name == "-" {
+			continue
+		}
+		value := v.Field(i)
+		if field.Anonymous && name == "" {
+			if embedded := reflect.Indirect(value); embedded.IsValid() && embedded.Kind() == reflect.Struct {
+				markFields(obj, embedded)
+				continue
+			}
+		}
+		if name == "" {
+			name = field.Name
+		}
+		if item, ok := obj[name]; ok {
+			obj[name] = markMaps(item, value)
+		}
+	}
+}
+
+// asObject returns v as an object, whether it holds fields or map entries.
+func asObject(v any) (map[string]any, bool) {
+	switch o := v.(type) {
+	case map[string]any:
+		return o, true
+	case mapEntries:
+		return o, true
+	}
+	return nil, false
 }
 
 // keyedList is a list of objects paired by identity: each item under its identity.
@@ -233,9 +326,9 @@ func pairByIdentity(trees []any, at []string, key func(map[string]any) string) {
 
 // listAt returns the list of objects at the given keys and the object holding it, or nil when there is none.
 func listAt(t any, at []string) (map[string]any, []any) {
-	parent, _ := t.(map[string]any)
+	parent, _ := asObject(t)
 	for _, key := range at[:len(at)-1] {
-		parent, _ = parent[key].(map[string]any)
+		parent, _ = asObject(parent[key])
 	}
 	items, ok := parent[at[len(at)-1]].([]any)
 	if !ok || !allObjects(items) {
@@ -247,7 +340,8 @@ func listAt(t any, at []string) (map[string]any, []any) {
 func identities(items []any, key func(map[string]any) string) (keyedList, bool) {
 	byID := make(keyedList, len(items))
 	for _, item := range items {
-		id := key(item.(map[string]any))
+		obj, _ := asObject(item)
+		id := key(obj)
 		if _, taken := byID[id]; id == "" || taken {
 			return nil, false
 		}
@@ -270,8 +364,8 @@ func changedPaths(at path, a, b any) []path {
 		}
 		return changed
 	}
-	am, aIsMap := a.(map[string]any)
-	bm, bIsMap := b.(map[string]any)
+	am, aIsMap := asObject(a)
+	bm, bIsMap := asObject(b)
 	if aIsMap && bIsMap {
 		var changed []path
 		for _, key := range sortedKeys(am, bm) {
@@ -302,6 +396,8 @@ func sameShape(value, other any) any {
 	switch o := other.(type) {
 	case keyedList:
 		return keyedList{}
+	case mapEntries:
+		return mapEntries{}
 	case map[string]any:
 		return map[string]any{}
 	case []any:
@@ -328,7 +424,7 @@ func sortedKeys[M ~map[string]any](a, b M) []string {
 
 func allObjects(items []any) bool {
 	for _, item := range items {
-		if _, ok := item.(map[string]any); !ok {
+		if _, ok := asObject(item); !ok {
 			return false
 		}
 	}
@@ -357,7 +453,8 @@ func (p path) index(i int) path  { return append(slices.Clone(p), segment{index:
 func (p path) id(id string) path { return append(slices.Clone(p), segment{key: id, isID: true}) }
 
 // lookupSet returns the value at p, and false when an object along p leaves the key out: the resource does not set
-// that field. A position past the end of a list, or an identity the list does not hold, is set, to nothing.
+// that field. A position past the end of a list, an identity the list does not hold, or an entry a map does not hold,
+// is set, to nothing.
 func (p path) lookupSet(value any) (any, bool) {
 	for _, seg := range p {
 		if seg.isID {
@@ -368,10 +465,11 @@ func (p path) lookupSet(value any) (any, bool) {
 			}
 			value = v
 		} else if seg.isKey {
-			obj, _ := value.(map[string]any)
+			obj, _ := asObject(value)
 			v, ok := obj[seg.key]
 			if !ok {
-				return nil, false
+				_, isEntry := value.(mapEntries)
+				return nil, isEntry
 			}
 			value = v
 		} else {
@@ -391,7 +489,7 @@ func (p path) lookup(value any) any {
 			items, _ := value.(keyedList)
 			value = items[seg.key]
 		} else if seg.isKey {
-			obj, _ := value.(map[string]any)
+			obj, _ := asObject(value)
 			value = obj[seg.key]
 		} else {
 			items, _ := value.([]any)

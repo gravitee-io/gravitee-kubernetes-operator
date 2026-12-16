@@ -66,13 +66,14 @@ templates:
 
 Workaround: an APIM secret reference `{#secrets.get(...)}`, or `gravitee.io/drift-detection: "false"` on the resource.
 
-### Kinds whose context comes from a parent are not refused, and not checked
+### Kinds whose context comes from a parent are refused too
 
-The rule above checks a context of the resource's own. Subscription, PortalLink, PortalListing, Documentation,
-AMCertificate, AMIdentityProvider and AMReporter take theirs from a parent: a secret template there is admitted, the
-write stores nothing, and drift is skipped with a warning for that resource. Nothing is exposed, but drift is off for
-it, which is not what "keep refusing" says. A fix needs a shared lifecycle hook ("syncs through a context, own or
-inherited") wired per kind. **Open: for a decision.**
+Decided: the rule is about the resource's own template, whatever its context. Subscription, PortalLink, PortalListing,
+Documentation, AMCertificate, AMIdentityProvider and AMReporter reach the server through another resource's context;
+a `[[ secret ]]` in them is refused with drift detection on, as on a resource with its own context. A management
+context's own secret template never counts. A resource that reaches no server (an API synced to its gateway ConfigMap
+only) still accepts secret templates. The repo's AM certificate and reporter examples and the subscription example
+that read a Secret through a template are refused with drift on: they need `gravitee.io/drift-detection: "false"`.
 
 ### A field the resource leaves out belongs to the server
 
@@ -81,11 +82,11 @@ Decided in the ADR. Changes from master the user can hit:
 - Application: a group added in the console to an application whose resource sets no `groups` is admitted.
 - Dictionary: `encryptOnFetch` turned on in the console while the resource leaves it out is admitted, and GKO's next
   write resets it to false.
-- Map keys: a key added in the console to a map the resource sets is admitted (e.g. subscription metadata
-  `{team: orders}` plus `{owner: ops}` from the console), and the next write may drop it. On master it was refused.
-  A missing list item is still refused, so maps and lists now differ. Same for any map a resource sets (API v4
-  `responseTemplates`; Dictionary manual properties were already tolerated). A fix is in `plain.lookupSet`.
-  **Open: for a decision.**
+- Map keys, decided: a key added in the console to a map the resource sets (e.g. subscription metadata `{team: orders}`
+  plus `{owner: ops}` from the console) is refused, as an item missing from a list, and as on master. A key the server
+  adds at the write is in its stored answer, so it is never drift. A free-form object (`map[string]any`, an
+  unstructured plugin configuration) keeps its keys as fields: a key the resource leaves out belongs to the server, as
+  on master. Dictionary manual properties: a key added in the console is now refused (master tolerated it).
 
 ### Writes require read in APIM
 
@@ -114,7 +115,7 @@ service account reads anyway.
   answers. AM's rewrites (CORS headers reordered, duplicates collapsed, secrets masked, defaults filled, the client
   secret answered as `{"key"}`) are covered by the AM rules; the recorded bodies back the model-alignment tests.
 - Integration: compile everywhere; drift specs fail against APIM `master-latest` until the APIM PRs merge (risk 2).
-- e2e: see the run below.
+- e2e: no failure from this change (see the run below).
 
 ## Follow-ups
 
@@ -139,5 +140,14 @@ service account reads anyway.
 
 ## e2e run
 
-Pending: images built from the merged branches; the run waits for a cluster (a second Gravitee cluster does not fit
-beside the existing one on the test machine).
+Run on 2026-12-16, drift detection on with the `deny` policy, on a local cluster:
+
+- GKO built from #2043 (every GKO branch merged, drift engine removed); APIM Management API built from the APIM base
+  merged with the six APIM branches (the base is 114 commits behind APIM master, so it ran on the APIM image of
+  2026-12-11); e2e from platform-e2e #239 merged with #247. The stored-state header was still in these builds; it
+  changes nothing when APIM answers its stored state.
+- APIM suite, GKO arm: 327 passed, 9 failed, 14 skipped. The 9 failures are the Kafka journeys: the cluster has no
+  Kafka ("Kafka Gateway listener is not configured"). No failure reports drift. The re-enabled portal navigation
+  journeys pass.
+- AM suite, GKO arm: 12 of 12 passed (AM applications as code run in the APIM suite, and pass there).
+- Not covered: the Kafka journeys; an APIM built on top of current APIM master.
