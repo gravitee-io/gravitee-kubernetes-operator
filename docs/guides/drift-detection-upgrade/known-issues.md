@@ -19,22 +19,23 @@ AM gave to GKO's last write; the drift engine is deleted (gravitee-io/gravitee-k
 
 ## Risks
 
-### 1. Drift detection is off until APIM ships the Automation API change
+### 1. GKO needs the APIM of the same version
 
-GKO stores an answer only when APIM marks it with `X-Gravitee-Stored-State: true`. No released APIM does. Against
-one, nothing is stored and every update of an APIM kind is admitted with the warning
-`drift detection skipped: no answer from APIM is stored for this resource yet, the next sync stores it`.
+GKO stores the write's answer as APIM's stored state. An APIM without the Automation API change (every released
+APIM today) answers with the request instead: GKO stores that, and every value APIM rewrites on save then reads as
+drift and refuses the next update.
 
-- Case: AuthzPolicy with drift on, GKO upgraded, APIM not → a console edit is overwritten with only that warning.
-  On master the old engine refused it.
-- The upgrade guide says so ("APIM version"). The APIM version to name is unknown until the APIM PRs ship.
+- Case: an API sent with listener path `qa-x` → APIM stores `/qa-x/` but answers `qa-x` → the next update is refused
+  on `paths.path`, though nobody changed anything.
+- Decided: GKO ships with the APIM of the same version; nothing tells an older APIM apart. The upgrade guide says
+  so ("APIM version").
 - AM kinds are not affected: AM's write answers its stored state (checked on a cluster, see below).
 
-### 2. CI does not exercise drift against a stored answer
+### 2. CI fails the drift specs until the APIM PRs merge
 
-GKO's CI runs APIM `master-latest`, which has none of the APIM PRs. Every drift integration spec starts with
-`apim.SkipUnlessAnswersStoredState` and skips there. Until the APIM PRs merge, that behaviour is covered by unit tests
-and by the e2e run on an APIM built from the PoC branches only.
+GKO's CI runs APIM `master-latest`, which has none of the APIM PRs, so it hits risk 1: drift integration specs that
+update a resource whose value APIM rewrites fail there (e.g. "should dry-run the groups when the ignore-groups
+annotation is removed"). They pass once the APIM changes reach APIM master.
 
 ### 3. The first update after the upgrade is not checked
 
@@ -88,8 +89,8 @@ Decided in the ADR. Changes from master the user can hit:
 
 ### Writes require read in APIM
 
-Decided: an Automation API write needs the read permission its GET needs. A caller without it gets 403, on the write
-and the dry run, instead of its request back. A new API needs no read before creation (its creator owns it). GKO's
+Decided: an Automation API write needs the read permission its GET needs, since it answers what the GET answers. A
+caller without it gets 403, on the write and the dry run. A new API needs no read before creation (its creator owns it). GKO's
 service account reads anyway.
 
 ## Known limits
@@ -101,20 +102,18 @@ service account reads anyway.
   Such a token cannot update the group anyway.
 - AM: a privileged GET can unmask a plugin secret while the write masks it; a console change to that secret prints
   both values in the drift report. The old engine did the same.
-- Authz and MCP: the stored-state header cannot be declared in the OpenAPI from the APIM repo: those paths come from
-  the module's own OpenAPI fragment, outside APIM. The fragment can reference `#/components/headers/StoredState`.
 - Application, legacy (UUID) applications: the write now answers the stored hrid, which can be empty, instead of the
   request's. Never compared, never read by the status update.
 
 ## Tests
 
-- Unit: every kind tests `StoredAnswer`, `StoredRemote` (no answer, other version, unreadable, unmarked), each drift
+- Unit: every kind tests `StoredAnswer`, `StoredRemote` (no answer, other version, unreadable), each drift
   rule, list pairing and model alignment. Except for AM, the server answers in GKO's unit tests are written from the
   APIM mappers, not recorded from a server.
 - AM: the write-vs-GET check ran on a cluster for all six kinds (create and update): the write answers what a GET
   answers. AM's rewrites (CORS headers reordered, duplicates collapsed, secrets masked, defaults filled, the client
   secret answered as `{"key"}`) are covered by the AM rules; the recorded bodies back the model-alignment tests.
-- Integration: compile everywhere; drift specs skip against APIM `master-latest` (risk 2).
+- Integration: compile everywhere; drift specs fail against APIM `master-latest` until the APIM PRs merge (risk 2).
 - e2e: see the run below.
 
 ## Follow-ups
@@ -133,7 +132,8 @@ service account reads anyway.
 - Every PR edited the same kind lists in AGENTS.md and this guide → left to the coordinating branch.
 - Portal content: the theme write skipped the read check → read required on every write.
 - API v4 plan order no longer compared once plans paired by hrid → compared again when every plan declares an order.
-- CI: false drift against APIM `master-latest`, which answers the request back → the stored-state header.
+- CI: false drift against APIM `master-latest`, which answers the request back → a stored-state header was tried,
+  then dropped: GKO ships with the APIM of the same version (risk 2 until the APIM PRs merge).
 - CI: two API v4 specs counted warnings exactly and broke on the "no stored answer" warning → they check the expected
   warning is present.
 

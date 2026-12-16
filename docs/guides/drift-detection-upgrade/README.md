@@ -86,10 +86,9 @@ AMSecurityDomain.
 
 ## APIM version
 
-GKO stores an answer only when APIM says it holds what APIM stored, with the response header
-`X-Gravitee-Stored-State: true`. An older APIM answers a write with the request and sends no such header: GKO then
-stores nothing, and every update is admitted without a drift check, with the warning above, until APIM is upgraded.
-Upgrade APIM to a version whose Automation API sends that header before relying on drift detection.
+Use the APIM of the same version as GKO. Its Automation API answers a write with what APIM stored, read back the way
+a GET reads it. An older APIM answers with the request: GKO would store that, and every value APIM rewrites on save
+would then read as drift and refuse the next update.
 
 ## Secret templates
 
