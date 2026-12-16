@@ -24,8 +24,9 @@ const secretWithDriftMessage = "secret templates are not allowed when drift dete
 	"use an APIM secret reference {#secrets.get(...)}, or set gravitee.io/drift-detection: \"false\" on this resource"
 
 // secretWithDrift tells whether obj resolved a secret template while drift detection is on for it and it syncs with a
-// management context: drift detection compares with the stored answer, which would hold the secret's value. Without
-// a context nothing is stored.
+// management context of its own: drift detection compares with the stored answer, which would hold the secret's value.
+// A resource that takes its context from another one (a subscription from its API) is not refused: its write stores
+// nothing, so drift is skipped with a warning.
 func secretWithDrift(obj core.ContextAwareObject, resolvedSecrets []string) bool {
 	return len(resolvedSecrets) > 0 && obj.HasContext() && drift.IsDriftEnabled(obj)
 }
