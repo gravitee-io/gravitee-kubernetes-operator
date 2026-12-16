@@ -24,6 +24,7 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	admission "github.com/gravitee-io/gravitee-kubernetes-operator/internal/admission/application"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift/remote"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/test/internal/integration/apim"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/test/internal/integration/constants"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/test/internal/integration/fixture"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/test/internal/integration/labels"
@@ -33,6 +34,8 @@ import (
 // version of the resource. APIM gives each metadata entry a key the resource does not set: the stored answer holds it,
 // so it is not drift.
 var _ = Describe("Validate application drift against APIM's answer at the last write", labels.WithContext, func() {
+	BeforeEach(apim.SkipUnlessAnswersStoredState)
+
 	ctx := context.Background()
 	admissionCtrl := admission.NewAdmissionCtrl()
 
