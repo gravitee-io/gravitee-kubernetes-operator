@@ -36,8 +36,6 @@ import (
 // answer at the last write, and drift compares APIM with it, so the conversion is not drift; a change made in APIM
 // still is.
 var _ = Describe("Validate drift against APIM's answer at the last write", labels.WithContext, func() {
-	BeforeEach(apim.SkipUnlessAnswersStoredState)
-
 	ctx := context.Background()
 	admissionCtrl := admission.AdmissionCtrl{}
 
