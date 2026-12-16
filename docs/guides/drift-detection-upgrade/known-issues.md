@@ -66,13 +66,14 @@ templates:
 
 Workaround: an APIM secret reference `{#secrets.get(...)}`, or `gravitee.io/drift-detection: "false"` on the resource.
 
-### Kinds whose context comes from a parent are not refused, and not checked
+### Kinds whose context comes from a parent are refused too
 
-The rule above checks a context of the resource's own. Subscription, PortalLink, PortalListing, Documentation,
-AMCertificate, AMIdentityProvider and AMReporter take theirs from a parent: a secret template there is admitted, the
-write stores nothing, and drift is skipped with a warning for that resource. Nothing is exposed, but drift is off for
-it, which is not what "keep refusing" says. A fix needs a shared lifecycle hook ("syncs through a context, own or
-inherited") wired per kind. **Open: for a decision.**
+Decided: the rule is about the resource's own template, whatever its context. Subscription, PortalLink, PortalListing,
+Documentation, AMCertificate, AMIdentityProvider and AMReporter reach the server through another resource's context;
+a `[[ secret ]]` in them is refused with drift detection on, as on a resource with its own context. A management
+context's own secret template never counts. A resource that reaches no server (an API synced to its gateway ConfigMap
+only) still accepts secret templates. The repo's AM certificate and reporter examples and the subscription example
+that read a Secret through a template are refused with drift on: they need `gravitee.io/drift-detection: "false"`.
 
 ### A field the resource leaves out belongs to the server
 
