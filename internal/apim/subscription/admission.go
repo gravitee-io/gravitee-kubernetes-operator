@@ -19,7 +19,9 @@ import (
 	"net/http"
 
 	sdk "github.com/gravitee-io/gravitee-automation-sdk/apim-sdk/pkg/sdk"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift/remote"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
 )
 
@@ -30,6 +32,20 @@ func GetRemote(ctx context.Context, client *apim.SDKClient, dto DTO) (DTO, error
 		return DTO{}, err
 	}
 	return FromState(state, dto), nil
+}
+
+// StoredRemote returns the remote as of the operator's last write, from the answer the status of old keeps, mapped
+// as GetRemote maps a fetched one. False when the status keeps no answer of the current version.
+func StoredRemote(old *v1alpha1.Subscription, dto DTO) (DTO, bool, error) {
+	payload := old.GetRemotePayload()
+	if !remote.IsCurrentVersion(payload) {
+		return DTO{}, false, nil
+	}
+	var state sdk.SubscriptionState
+	if err := remote.Decode(payload, &state); err != nil {
+		return DTO{}, false, err
+	}
+	return FromState(state, dto), true, nil
 }
 
 // FromState turns the state APIM answers into the payload a PUT would send, addressed as dto is. APIM sets no hrid

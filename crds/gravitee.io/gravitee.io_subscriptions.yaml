@@ -177,6 +177,10 @@ spec:
                 id:
                   description: Subscription ID
                   type: string
+                lastRemotePayload:
+                  description: The subscription APIM answered at the operator's last write, as its
+                    version, then gzip then base64...
+                  type: string
                 processingStatus:
                   description: This value is `Completed` if the sync with APIM succeeded, Failed
                     otherwise. *** DEPRECATED ***

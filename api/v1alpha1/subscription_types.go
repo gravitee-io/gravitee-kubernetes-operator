@@ -31,6 +31,7 @@ var _ core.ContextAwareObject = &Subscription{}
 var _ core.Spec = &SubscriptionSpec{}
 var _ core.Status = &SubscriptionStatus{}
 var _ core.ConditionAware = &Subscription{}
+var _ core.RemotePayloadAware = &Subscription{}
 
 // +kubebuilder:object:generate=true
 type SubscriptionSpec struct {
@@ -48,6 +49,11 @@ type SubscriptionStatus struct {
 	StartedAt string `json:"startedAt,omitempty"`
 	// The expiry date for the subscription (no date means no expiry)
 	EndingAt string `json:"endingAt,omitempty"`
+	// The subscription APIM answered at the operator's last write, as its version, then gzip then base64 of its JSON.
+	// Drift detection compares the resource only on the paths APIM changed since.
+	// Left empty when the payload is too large.
+	// +kubebuilder:validation:Optional
+	LastRemotePayload string `json:"lastRemotePayload,omitempty"`
 	// Conditions describe the current conditions of the Subscription.
 	//
 	// Known condition types are:
@@ -151,6 +157,14 @@ func (s *Subscription) HasContext() bool {
 
 func (s *Subscription) GetID() string {
 	return s.Status.ID
+}
+
+func (s *Subscription) GetRemotePayload() string {
+	return s.Status.LastRemotePayload
+}
+
+func (s *Subscription) SetRemotePayload(payload string) {
+	s.Status.LastRemotePayload = payload
 }
 
 // GetOrgID is empty: the status holds no organization.
