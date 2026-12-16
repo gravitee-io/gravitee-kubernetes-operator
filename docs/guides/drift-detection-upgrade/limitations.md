@@ -46,7 +46,8 @@ change to it in the console is not reported. Depending on the field, the next sy
   sync turns it off again.
 
 Lists and maps the resource sets are compared whole: an item or a key added in the console is reported. Free-form
-plugin configurations are the exception: a configuration key the resource leaves out belongs to the server.
+plugin configurations are the exception: a configuration key the resource leaves out belongs to the server. The
+sharding `tags` of an `AMSecurityDomain` are compared even when the resource leaves them out.
 
 ### Secret templates are refused
 
