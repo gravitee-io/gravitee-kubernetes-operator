@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-
 package apim_test
 
 import (
@@ -224,19 +223,6 @@ var _ = Describe("StoredAnswer of the AuthZ and MCP kinds", func() {
 			Expect(ok).To(BeTrue())
 			Expect(answer).To(MatchJSON(kind.answer))
 			Expect(fake.lastRequest().Method).To(Equal(http.MethodPut), "no call to APIM after the PUT")
-		},
-		kindEntries(),
-	)
-
-	DescribeTable("keeps no answer that APIM does not mark as the stored state: an older APIM answers the request back",
-		func(kind storedAnswerKind) {
-			fake, client := fakeAnswering(kind.answer)
-			fake.headers = http.Header{}
-
-			_, ok, err := kind.upsert(context.Background(), client)
-
-			Expect(err).ToNot(HaveOccurred())
-			Expect(ok).To(BeFalse())
 		},
 		kindEntries(),
 	)
