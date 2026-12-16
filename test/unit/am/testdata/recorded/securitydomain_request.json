@@ -1,0 +1,33 @@
+{
+  "key": "gko3504-check",
+  "name": "GKO-3504 check",
+  "path": "/gko3504-check",
+  "enabled": false,
+  "description": "after",
+  "tags": [
+    "zeta",
+    "alpha",
+    "alpha"
+  ],
+  "corsSettings": {
+    "enabled": true,
+    "allowedOrigins": [
+      "https://b.example.com",
+      "https://a.example.com"
+    ],
+    "allowedMethods": [
+      "PUT",
+      "GET",
+      "POST"
+    ],
+    "allowedHeaders": [
+      "Content-Type",
+      "Authorization"
+    ],
+    "allowCredentials": true,
+    "maxAge": 3600
+  },
+  "loginSettings": {
+    "forgotPasswordEnabled": true
+  }
+}

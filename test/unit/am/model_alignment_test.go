@@ -16,6 +16,8 @@
 package am_test
 
 import (
+	"encoding/json"
+
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
@@ -112,5 +114,104 @@ var _ = Describe("AM model alignment", func() {
 		}, reporter.DriftKeys)
 
 		Expect(report.Drifted()).To(BeFalse(), report.String())
+	})
+
+	// Bodies recorded from AM (gravitee-am master, 2026-12-16): the request of an update and AM's answer to it, which a
+	// GET answered the same. The resource is built from the request, as a CR declares it.
+	Describe("against bodies recorded from AM", func() {
+		fromRequest := func(name string) []byte {
+			GinkgoHelper()
+			spec := fromJSON[map[string]any](recorded("recorded/" + name + "_request.json"))
+			delete(spec, "key")
+			if configuration, ok := spec["configuration"].(string); ok {
+				spec["configuration"] = fromJSON[map[string]any]([]byte(configuration))
+			}
+			cr, err := json.Marshal(map[string]any{
+				"metadata": map[string]any{"name": "recorded", "namespace": "default"},
+				"spec":     spec,
+			})
+			Expect(err).ToNot(HaveOccurred())
+			return cr
+		}
+		answer := func(name string) []byte {
+			return recorded("recorded/" + name + "_answer.json")
+		}
+
+		It("maps an AMSecurityDomain as AM answers it", func() {
+			crd := fromJSON[v1alpha1.AMSecurityDomain](fromRequest("securitydomain"))
+			dto, err := securitydomain.ToDomainDTO(&crd)
+			Expect(err).ToNot(HaveOccurred())
+			remote := fromJSON[amsdk.Domain](answer("securitydomain"))
+
+			report := alignment(func() (any, any, any) {
+				return securitydomain.DriftSpecs(amsdk.Domain{Key: remote.Key}, dto, remote, "default")
+			}, securitydomain.DriftKeys)
+
+			Expect(report.Drifted()).To(BeFalse(), report.String())
+		})
+
+		It("maps an AMApplication as AM answers it", func() {
+			crd := fromJSON[v1alpha1.AMApplication](fromRequest("application"))
+			dto, err := application.ToApplicationDTO(&crd)
+			Expect(err).ToNot(HaveOccurred())
+			remote := application.Application{Application: fromJSON[amsdk.Application](answer("application"))}
+
+			report := alignment(func() (any, any, any) {
+				return application.DriftSpecs(application.Application{Application: amsdk.Application{Key: remote.Key}},
+					dto, remote, "default")
+			}, application.DriftKeys)
+
+			Expect(report.Drifted()).To(BeFalse(), report.String())
+		})
+
+		It("maps an AMCertificate as AM answers it, its keystore and passwords masked", func() {
+			crd := fromJSON[v1alpha1.AMCertificate](fromRequest("certificate"))
+			dto, err := certificate.ToCertificateDTOForDrift(&crd)
+			Expect(err).ToNot(HaveOccurred())
+			remote := certificate.Certificate{Certificate: fromJSON[amsdk.Certificate](answer("certificate"))}
+
+			report := alignment(func() (any, any, any) {
+				return certificate.DriftSpecs(certificate.Certificate{Certificate: amsdk.Certificate{Key: remote.Key}},
+					dto, remote, "default")
+			}, nil)
+
+			Expect(report.Drifted()).To(BeFalse(), report.String())
+		})
+
+		It("maps an AMIdentityProvider as AM answers it, its password masked", func() {
+			crd := fromJSON[v1alpha1.AMIdentityProvider](fromRequest("identityprovider"))
+			dto, err := identityprovider.ToIdentityProviderDTOForDrift(&crd)
+			Expect(err).ToNot(HaveOccurred())
+			remote := identityprovider.IdentityProvider{
+				IdentityProvider: fromJSON[amsdk.IdentityProvider](answer("identityprovider")),
+			}
+
+			report := alignment(func() (any, any, any) {
+				return identityprovider.DriftSpecs(
+					identityprovider.IdentityProvider{IdentityProvider: amsdk.IdentityProvider{Key: remote.Key}},
+					dto, remote, "default")
+			}, nil)
+
+			Expect(report.Drifted()).To(BeFalse(), report.String())
+		})
+
+		It("maps an AMReporter as AM answers it, its event types collapsed", func() {
+			crd := fromJSON[v1alpha1.AMReporter](fromRequest("reporter"))
+			dto, err := reporter.ToReporterDTOForDrift(&crd)
+			Expect(err).ToNot(HaveOccurred())
+			remote := reporter.Reporter{Reporter: fromJSON[amsdk.Reporter](answer("reporter"))}
+
+			report := alignment(func() (any, any, any) {
+				return reporter.DriftSpecs(reporter.Reporter{Reporter: amsdk.Reporter{Key: remote.Key}},
+					dto, remote, "default")
+			}, reporter.DriftKeys)
+
+			Expect(report.Drifted()).To(BeFalse(), report.String())
+		})
+
+		It("keeps no client secret value: AM answers the key only", func() {
+			Expect(fromJSON[map[string]any](recorded("recorded/clientsecret_answer.json"))).
+				To(Equal(map[string]any{"key": "gko3504-cs"}))
+		})
 	})
 })
