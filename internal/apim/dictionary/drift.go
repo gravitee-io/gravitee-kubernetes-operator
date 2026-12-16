@@ -30,21 +30,20 @@ var DriftKeys = []plain.ListKey{{Path: "dynamic.provider.headers", Key: plain.Fi
 // DriftSpecs returns the specs drift compares when the status keeps APIM's answer at the last write: stored, the
 // resource's and APIM's current one. Encrypted property values are all the mask: APIM answers nothing else, so a
 // value changed in the console cannot be seen, and a report naming an encrypted property never prints the value the
-// resource holds. So is the plain value of a key the stored answer or the resource holds as encrypted: a key the
-// console made plain is reported without its value. A dynamic dictionary needs no rule: the resource leaves out the
-// properties its provider fetches, so they are never compared.
+// resource holds. So is the plain value of a key the stored answer holds as encrypted: a key the console made plain
+// is reported without its value. A key only the resource makes encrypted keeps its plain values: masked, a console
+// change to the plain value it replaces would not be seen. A dynamic dictionary needs no rule: the resource leaves out
+// the properties its provider fetches, so they are never compared.
 func DriftSpecs(stored, newer, remote DTO) (sdk.Dictionary, sdk.Dictionary, sdk.Dictionary) {
-	secret := encryptedKeys(stored.Dictionary, newer.Dictionary)
+	secret := encryptedKeys(stored.Dictionary)
 	return mask(stored.Dictionary, secret), mask(newer.Dictionary, secret), mask(remote.Dictionary, secret)
 }
 
-func encryptedKeys(specs ...sdk.Dictionary) map[string]bool {
+func encryptedKeys(spec sdk.Dictionary) map[string]bool {
 	keys := map[string]bool{}
-	for _, spec := range specs {
-		if spec.Manual != nil {
-			for key := range spec.Manual.EncryptedProperties {
-				keys[key] = true
-			}
+	if spec.Manual != nil {
+		for key := range spec.Manual.EncryptedProperties {
+			keys[key] = true
 		}
 	}
 	return keys
