@@ -38,6 +38,8 @@ import (
 const encryptedSecretValue = "a secret value APIM stores encrypted"
 
 var _ = Describe("Validate drift of encrypted properties", labels.WithContext, func() {
+	BeforeEach(apim.SkipUnlessAnswersStoredState)
+
 	interval := constants.Interval
 	ctx := context.Background()
 	admissionCtrl := admission.NewAdmissionCtrl()
@@ -82,6 +84,8 @@ var _ = Describe("Validate drift of encrypted properties", labels.WithContext, f
 
 // GKO-3504: the status keeps APIM's answer at the last write, which holds the mask in place of an encrypted value.
 var _ = Describe("Keep APIM's answer for an encrypted dictionary", labels.WithContext, func() {
+	BeforeEach(apim.SkipUnlessAnswersStoredState)
+
 	It("should keep the mask, never the value, in the status after the first sync", func() {
 		fixtures := encryptedDictionary()
 
