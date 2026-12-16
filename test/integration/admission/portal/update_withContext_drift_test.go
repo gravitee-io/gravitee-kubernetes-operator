@@ -39,6 +39,8 @@ const (
 )
 
 var _ = Describe("Validate drift", labels.WithContext, func() {
+	BeforeEach(apim.SkipUnlessAnswersStoredState)
+
 	ctx := context.Background()
 	admissionCtrl := admission.AdmissionCtrl{}
 

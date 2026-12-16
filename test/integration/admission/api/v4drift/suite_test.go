@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/admission/drift"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/test/internal/integration/apim"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/test/internal/integration/constants"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/test/internal/integration/fixture"
 
@@ -45,6 +46,9 @@ var _ = SynchronizedBeforeSuite(func() {
 		Build().
 		Apply()
 })
+
+// Drift compares APIM with its answer at the last write: these specs need an APIM that marks its stored state.
+var _ = BeforeEach(apim.SkipUnlessAnswersStoredState)
 
 var _ = SynchronizedAfterSuite(func() {
 	By("Tearing down the test environment")

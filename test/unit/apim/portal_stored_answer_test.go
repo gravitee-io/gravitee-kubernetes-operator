@@ -116,6 +116,16 @@ var _ = Describe("Portal stored answer", func() {
 			Expect(fake.lastRequest().Method).To(Equal(http.MethodPut), "no call to APIM after the PUT")
 		})
 
+		It("keeps no answer that APIM does not mark as the stored state: an older APIM answers the request back", func() {
+			fake.headers = http.Header{}
+			resp, err := apimportal.Upsert(ctx, client, portalDTO(portalOnDeprecatedNavigation()))
+			Expect(err).ToNot(HaveOccurred())
+
+			_, ok := apimportal.StoredAnswer(resp)
+
+			Expect(ok).To(BeFalse())
+		})
+
 		It("has no answer to keep from an upsert that reached no remote", func() {
 			_, ok := apimportal.StoredAnswer(apimportal.Response{})
 
