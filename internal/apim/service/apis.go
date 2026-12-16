@@ -15,8 +15,6 @@
 package service
 
 import (
-	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift/remote"
-
 	"encoding/json"
 	"strconv"
 
@@ -122,7 +120,7 @@ func (svc *APIs) importV2(spec *v2.Api, dryRun bool) (*base.Status, error) {
 // hridContainsUUID=true. It is the only v4 write left on GKO's HTTP client: APIM reads hridContainsUUID on
 // PUT /apis but its Automation OAS does not declare it, so the generated SDK cannot send it (APIM-16599, Issue 01).
 // Delete it once APIM declares the parameter and the SDK syncs it. Every other v4 call goes through
-// internal/apim/apiv4. It returns APIM's answer as received too, when APIM marks it as the stored state.
+// internal/apim/apiv4. It returns APIM's answer as received too.
 func (svc *APIs) UpsertV4Legacy(payload sdk.ApiV4, dryRun, ignoreGroups bool) (*sdk.ApiV4State, []byte, error) {
 	url := svc.AutomationTarget("apis").
 		WithQueryParam("dryRun", strconv.FormatBool(dryRun)).
@@ -132,15 +130,14 @@ func (svc *APIs) UpsertV4Legacy(payload sdk.ApiV4, dryRun, ignoreGroups bool) (*
 	}
 
 	var answer json.RawMessage
-	header, err := svc.HTTP.PutWithHeader(url.String(), payload, &answer)
-	if err != nil {
+	if err := svc.HTTP.Put(url.String(), payload, &answer); err != nil {
 		return nil, nil, err
 	}
 	state := new(sdk.ApiV4State)
 	if err := json.Unmarshal(answer, state); err != nil {
 		return nil, nil, err
 	}
-	return state, remote.StoredState(header, answer), nil
+	return state, answer, nil
 }
 
 func (svc *APIs) UpdateState(apiID string, action model.Action) error {
