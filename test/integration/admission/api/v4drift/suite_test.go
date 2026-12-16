@@ -15,10 +15,13 @@
 package v4
 
 import (
+	"context"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/admission/drift"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/test/internal/integration/apim"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/test/internal/integration/constants"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/test/internal/integration/fixture"
 
@@ -44,6 +47,18 @@ var _ = SynchronizedBeforeSuite(func() {
 		AddConfigMap(constants.ApiWithTemplatingConfigMapFile).
 		Build().
 		Apply()
+})
+
+// Drift compares APIM with its answer at the last write: an APIM that answers the request back gives GKO no answer to
+// store, so these specs need an APIM that marks its stored state (GKO-3504).
+var _ = BeforeEach(func() {
+	if !answersStoredState() {
+		Skip("this APIM answers its writes with the request: GKO stores no answer to compare with")
+	}
+})
+
+var answersStoredState = sync.OnceValue(func() bool {
+	return apim.NewClient(context.Background()).AnswersStoredState()
 })
 
 var _ = SynchronizedAfterSuite(func() {
