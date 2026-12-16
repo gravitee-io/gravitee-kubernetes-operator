@@ -178,13 +178,12 @@ func (l ResourceLifecycle[T, D, C, R]) upsert(ctx context.Context, dc T, resolve
 			ResolveRefs("All References successfully resolved").Build())
 	}
 
-	if l.StoredAnswer != nil && secretWithDrift(dc, resolvedSecrets()) {
-		return gerrors.NewIllegalStateError(gerrors.NewUnrecoverableError(secretWithDriftMessage))
-	}
-
 	api, dto, err := l.clientAndDTO(ctx, dc)
 	if err != nil {
 		return err
+	}
+	if l.StoredAnswer != nil && secretWithDrift(dc, resolvedSecrets(), reachesRemote(api)) {
+		return gerrors.NewIllegalStateError(gerrors.NewUnrecoverableError(secretWithDriftMessage))
 	}
 	resp, err := l.Upsert(ctx, api, dto)
 	if err != nil {
