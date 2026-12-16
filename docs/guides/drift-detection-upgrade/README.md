@@ -2,9 +2,9 @@
 
 ## What changes
 
-From this version, GKO keeps the answer APIM or AM gave to its last write in the status of every resource that checks
-drift. Drift detection compares with that answer, so values APIM rewrites on save (path slashes, CORS header case,
-defaults) no longer read as changes made in the console.
+From this version, GKO keeps APIM's answer to its last write in the status of each `ApiV4Definition`. Drift detection
+compares with that answer, so values APIM rewrites on save (path slashes, CORS header case, defaults) no longer read as
+changes made in the console.
 
 ## Resources synced before the upgrade
 
@@ -94,14 +94,10 @@ would then read as drift and refuse the next update.
 
 With drift detection on, a `[[ secret ]]` template in a resource that syncs with APIM or AM is refused, whether the
 resource holds its management context or reaches it through another resource (a subscription through its API): the
-stored answer would hold the secret's value. A management context's own secret template does not count. Use an APIM secret reference `{#secrets.get(...)}` instead, or keep drift
-detection off on that resource with the annotation `gravitee.io/drift-detection: "false"`.
+stored answer would hold the secret's value. A management context's own secret template does not count. Use an APIM
+secret reference `{#secrets.get(...)}` instead, or keep drift detection off on that resource with the annotation
+`gravitee.io/drift-detection: "false"`.
 
-An `AMSecurityDomain` follows the same rule: keep drift detection off on a domain that needs a secret template. The
-other AM resources get their context from their domain: a secret template is accepted, but GKO then stores no answer
-for them, and each update is admitted without a drift check, with the warning above.
+## Limitations
 
-## AM resources
-
-A field an AM resource leaves out is no longer compared: a console change to it is overwritten by the next update
-without a drift. The sharding `tags` of an `AMSecurityDomain` are the exception, and still refuse the update.
+What drift detection does not cover, and what it requires: [Drift detection: limitations](limitations.md).
