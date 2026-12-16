@@ -216,7 +216,32 @@ var _ = Describe("ResourceLifecycle.Reconcile with a stored answer and drift det
 		Entry("in the global configuration", nil, true),
 	)
 
-	It("syncs a resource without a management context: nothing is stored", func() {
+	It("fails on a secret template of a resource that reaches APIM through another resource's context", func() {
+		templating := env.Config.EnableTemplating
+		env.Config.EnableTemplating = true
+		DeferCleanup(func() { env.Config.EnableTemplating = templating })
+		api := newAPIV4("api", map[string]string{core.DriftDetectionAnnotation: env.TrueString})
+		api.Spec.Description = new("[[ secret `client/token` ]]")
+		cli := newAPIV4Cluster(api, &corev1.Secret{
+			ObjectMeta: metav1.ObjectMeta{Name: "client", Namespace: testNs},
+			Data:       map[string][]byte{"token": []byte("s3cr3t")},
+		})
+		l := newAPIV4Lifecycle(answerWith("s3cr3t"))
+		upserts := 0
+		l.Upsert = func(context.Context, *testClient, testDTO) (answerResponse, error) {
+			upserts++
+			return answerWith("s3cr3t"), nil
+		}
+
+		stored := reconcileAPIV4(l, cli, "api")
+
+		Expect(upserts).To(BeZero())
+		accepted := stored.GetConditions()[k8s.ConditionAccepted]
+		Expect(accepted.Status).To(Equal(metav1.ConditionFalse))
+		Expect(accepted.Message).To(ContainSubstring("secret templates are not allowed when drift detection is enabled"))
+	})
+
+	It("syncs a resource that reaches no APIM: nothing is stored", func() {
 		templating := env.Config.EnableTemplating
 		env.Config.EnableTemplating = true
 		DeferCleanup(func() { env.Config.EnableTemplating = templating })
@@ -227,7 +252,10 @@ var _ = Describe("ResourceLifecycle.Reconcile with a stored answer and drift det
 			Data:       map[string][]byte{"token": []byte("s3cr3t")},
 		})
 
-		stored := reconcileAPIV4(newAPIV4Lifecycle(answerResponse{}), cli, "api")
+		l := newAPIV4Lifecycle(answerResponse{})
+		l.ClientFactory = func(context.Context, *v1alpha1.ApiV4Definition) (*testClient, error) { return nil, nil }
+
+		stored := reconcileAPIV4(l, cli, "api")
 
 		Expect(stored.GetConditions()[k8s.ConditionAccepted].Status).To(Equal(metav1.ConditionTrue))
 	})
