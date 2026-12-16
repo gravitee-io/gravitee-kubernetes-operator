@@ -67,6 +67,10 @@ func dict(key, value string) client.Object {
 	return withAnnotation(&v1alpha1.Dictionary{ObjectMeta: metav1.ObjectMeta{Name: "dict", Namespace: "default"}}, key, value)
 }
 
+func sub(key, value string) client.Object {
+	return withAnnotation(&v1alpha1.Subscription{ObjectMeta: metav1.ObjectMeta{Name: "sub", Namespace: "default"}}, key, value)
+}
+
 func grp(key, value string) client.Object {
 	return withAnnotation(&v1alpha1.Group{
 		ObjectMeta: metav1.ObjectMeta{Name: "grp", Namespace: "default"},
@@ -130,6 +134,8 @@ var _ = Describe("LastSpecHashPredicate ignore annotations", func() {
 		Entry("AMIdentityProvider drift detection turned on", amIdentityProvider, core.DriftDetectionAnnotation,
 			"false", ""),
 		Entry("AMReporter drift detection turned on", amReporter, core.DriftDetectionAnnotation, "false", ""),
+		Entry("Subscription drift detection turned off", sub, core.DriftDetectionAnnotation, "", "false"),
+		Entry("Subscription drift detection turned back on", sub, core.DriftDetectionAnnotation, "false", ""),
 	)
 
 	DescribeTable("skips an update when neither spec nor annotation changes",
