@@ -163,6 +163,47 @@ var _ = Describe("apiv4.DriftSpecs", func() {
 		))
 	})
 
+	It("refuses a member, a category and a group added in the console when the resource lists only unknown ones", func() {
+		ops := sdk.Member{Source: "memory", SourceId: "ops", Role: "USER"}
+		resource := sdk.ApiV4{
+			Members:    []sdk.Member{{Source: "memory", SourceId: "typo", Role: "USER"}},
+			Categories: []string{"typo"},
+			Groups:     []string{"ns-typo"},
+		}
+
+		report := compare(
+			sdk.ApiV4{},
+			resource,
+			sdk.ApiV4{Members: []sdk.Member{ops}, Categories: []string{"ops"}, Groups: []string{"ops"}},
+		)
+
+		Expect(report.String()).To(SatisfyAll(
+			ContainSubstring("+members[memory:ops].sourceId: ops"),
+			ContainSubstring("+categories:\n+- ops"),
+			ContainSubstring("+groups:\n+- ops"),
+		))
+	})
+
+	It("leaves APIM the categories and groups of a resource that sets none: the CRD defaults them to empty lists", func() {
+		report := compare(
+			sdk.ApiV4{},
+			sdk.ApiV4{Categories: []string{}, Groups: []string{}},
+			sdk.ApiV4{Categories: []string{"ops"}, Groups: []string{"ops"}},
+		)
+
+		Expect(report.Drifted()).To(BeFalse())
+	})
+
+	It("admits a resource listing only unknown groups after the console removed every group", func() {
+		report := compare(
+			sdk.ApiV4{Groups: []string{"dev"}},
+			sdk.ApiV4{Groups: []string{"ns-typo"}},
+			sdk.ApiV4{},
+		)
+
+		Expect(report.Drifted()).To(BeFalse())
+	})
+
 	It("compares groups without the namespace prefix, as a set", func() {
 		inAPIM := apiV4DTO(sdk.ApiV4{Groups: []string{"b", "a"}})
 		newer := apiV4DTO(sdk.ApiV4{Groups: []string{"ns-a", "ns-b"}})
