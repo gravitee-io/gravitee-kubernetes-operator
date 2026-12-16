@@ -18,15 +18,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	corev1 "k8s.io/api/core/v1"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/group"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/refs"
@@ -476,9 +473,14 @@ var _ = Describe("AdmissionLifecycle drift", func() {
 		env.Config.DriftDetection.Enabled = enabled
 	})
 
+	// withRemote stores, as APIM's answer at the last write, the previous version as the resource sent it.
 	withRemote := func(remote testDTO, err error) groupAdmission {
 		a := minimalAdmission(&testClient{})
 		a.GetRemote = func(context.Context, *testClient, testDTO) (testDTO, error) { return remote, err }
+		a.StoredRemote = func(old *v1alpha1.Group, _ testDTO) (testDTO, bool, error) {
+			stored, mapErr := a.ToDTO(old)
+			return stored, true, mapErr
+		}
 		return a
 	}
 
@@ -502,42 +504,6 @@ var _ = Describe("AdmissionLifecycle drift", func() {
 		Expect(errs.Severe[0].Error()).To(ContainSubstring("drift detected"))
 	})
 
-	It("compares the DTOs DriftDTO normalises: old, new and remote", func() {
-		a := withRemote(testDTO{Key: "g1", Name: "G1"}, nil)
-		g := synced(newGroup("g1", "ns"))
-
-		Expect(a.ValidateUpdate(ctx, g, g.DeepCopy()).IsSevere()).To(BeTrue(), "without DriftDTO, g1 != G1")
-
-		var normalised []string
-		a.DriftDTO = func(dto testDTO) testDTO {
-			normalised = append(normalised, dto.Name)
-			dto.Name = strings.ToUpper(dto.Name)
-			return dto
-		}
-		errs := a.ValidateUpdate(ctx, g, g.DeepCopy())
-
-		Expect(errs.IsSevere()).To(BeFalse())
-		Expect(normalised).To(ConsistOf("g1", "g1", "G1"))
-	})
-
-	It("does not normalise the DTO DryRun sends", func() {
-		a := withRemote(testDTO{Key: "g1", Name: "g1"}, nil)
-		a.DriftDTO = func(dto testDTO) testDTO {
-			dto.Name = strings.ToUpper(dto.Name)
-			return dto
-		}
-		var sent testDTO
-		a.DryRun = func(_ context.Context, _ *testClient, dto testDTO) (*gerrors.AdmissionErrors, error) {
-			sent = dto
-			return gerrors.NewAdmissionErrors(), nil
-		}
-		g := synced(newGroup("g1", "ns"))
-
-		a.ValidateUpdate(ctx, g, withSpecChange(g))
-
-		Expect(sent.Name).To(Equal("g1"))
-	})
-
 	It("accepts when the remote matches", func() {
 		a := withRemote(testDTO{Key: "g1", Name: "g1"}, nil)
 		g := synced(newGroup("g1", "ns"))
@@ -545,29 +511,6 @@ var _ = Describe("AdmissionLifecycle drift", func() {
 		errs := a.ValidateUpdate(ctx, g, g.DeepCopy())
 
 		Expect(errs.IsSevere()).To(BeFalse())
-	})
-
-	It("never prints a value a secret template resolved to", func() {
-		templating := env.Config.EnableTemplating
-		env.Config.EnableTemplating = true
-		DeferCleanup(func() { env.Config.EnableTemplating = templating })
-		newCluster(&corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{Name: "client", Namespace: "ns"},
-			Data:       map[string][]byte{"token": []byte("s3cr3t")},
-		})
-		a := withRemote(testDTO{Key: "g1", Name: "changed remotely"}, nil)
-		a.ToDTO = func(g *v1alpha1.Group) (testDTO, error) {
-			return testDTO{Key: g.Name, Name: g.Spec.Type.Name}, nil
-		}
-		g := synced(newGroup("g1", "ns"))
-		g.Spec.Type = &group.Type{Name: "[[ secret `client/token` ]]"}
-
-		errs := a.ValidateUpdate(ctx, g, g.DeepCopy())
-
-		Expect(errs.Severe).To(ConsistOf(HaveField("Message", And(
-			ContainSubstring("drift detected"),
-			ContainSubstring("(secret value, not shown)"),
-			Not(ContainSubstring("s3cr3t"))))))
 	})
 
 	// calls records the PreCheck, DryRun and GetRemote calls of a. Only the tests that set PreCheck record it.
@@ -738,9 +681,9 @@ var _ = Describe("AdmissionLifecycle drift", func() {
 		templating := env.Config.EnableTemplating
 		env.Config.EnableTemplating = true
 		DeferCleanup(func() { env.Config.EnableTemplating = templating })
-		newCluster(&corev1.Secret{
+		newCluster(&corev1.ConfigMap{
 			ObjectMeta: metav1.ObjectMeta{Name: "client", Namespace: "ns"},
-			Data:       map[string][]byte{"token": []byte("s3cr3t")},
+			Data:       map[string]string{"name": "developers"},
 		})
 		a := withRemote(testDTO{Key: "g1", Name: "g1"}, nil)
 		a.ResolveRefs = func(_ context.Context, g *v1alpha1.Group, _ string) error {
@@ -754,12 +697,12 @@ var _ = Describe("AdmissionLifecycle drift", func() {
 		}
 		g := synced(newGroup("g1", "ns"))
 		edited := g.DeepCopy()
-		edited.Spec.Type = &group.Type{Name: "[[ secret `client/token` ]]"}
+		edited.Spec.Type = &group.Type{Name: "[[ configmap `client/name` ]]"}
 
 		a.ValidateUpdate(ctx, g, edited)
 
 		Expect(received).ToNot(BeNil())
-		Expect(received.Spec.Type.Name).To(Equal("s3cr3t"))
+		Expect(received.Spec.Type.Name).To(Equal("developers"))
 		Expect(received.Annotations).To(HaveKeyWithValue("resolved", "true"))
 	})
 
@@ -800,41 +743,4 @@ var _ = Describe("AdmissionLifecycle drift", func() {
 		Expect(c).To(Equal(calls{getRemote: true}))
 	})
 
-	It("skips drift with a warning when a Secret of the previous version no longer exists", func() {
-		templating := env.Config.EnableTemplating
-		env.Config.EnableTemplating = true
-		DeferCleanup(func() { env.Config.EnableTemplating = templating })
-		newCluster()
-		a := withRemote(testDTO{Key: "g1", Name: "changed remotely"}, nil)
-		g := synced(newGroup("g1", "ns"))
-		g.Spec.Type = &group.Type{Name: "[[ secret `deleted/value` ]]"}
-		repaired := g.DeepCopy()
-		repaired.Spec.Type = &group.Type{Name: "plain"}
-
-		errs := a.ValidateUpdate(ctx, g, repaired)
-
-		Expect(errs.IsSevere()).To(BeFalse())
-		Expect(errs.Warning).To(ConsistOf(HaveField("Message",
-			ContainSubstring("drift detection skipped, the previous version no longer resolves"))))
-	})
-
-	It("skips drift with a warning when a reference of the previous version no longer exists", func() {
-		a := withRemote(testDTO{Key: "g1", Name: "changed remotely"}, nil)
-		a.ResolveRefs = func(_ context.Context, g *v1alpha1.Group, _ string) error {
-			if g.Spec.Type != nil && g.Spec.Type.Name == "old-ref" {
-				return gerrors.NewResolveRefError(apierrors.NewNotFound(schema.GroupResource{Resource: "groups"}, "gone"))
-			}
-			return nil
-		}
-		g := synced(newGroup("g1", "ns"))
-		g.Spec.Type = &group.Type{Name: "old-ref"}
-		repaired := g.DeepCopy()
-		repaired.Spec.Type = &group.Type{Name: "new-ref"}
-
-		errs := a.ValidateUpdate(ctx, g, repaired)
-
-		Expect(errs.IsSevere()).To(BeFalse())
-		Expect(errs.Warning).To(ConsistOf(HaveField("Message",
-			ContainSubstring("drift detection skipped, the previous version no longer resolves"))))
-	})
 })

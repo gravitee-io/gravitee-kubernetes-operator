@@ -15,14 +15,10 @@
 package drift
 
 import (
-	"context"
 	stderrors "errors"
 
-	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/dictionary"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	admdrift "github.com/gravitee-io/gravitee-kubernetes-operator/internal/admission/drift"
-	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim"
-	apimdictionary "github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/dictionary"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/env"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
 	. "github.com/onsi/ginkgo/v2"
@@ -105,7 +101,7 @@ var _ = Describe("Drift policies fetch policies", func() {
 		if expectWarning {
 			Expect(errs.Warning).NotTo(BeEmpty())
 			Expect(errs.Warning[0].Message).To(ContainSubstring("drift detected"))
-			Expect(errs.Warning).To(ContainElement(HaveField("Message", ContainSubstring(`"updated" != "remote"`))))
+			Expect(errs.Warning).To(ContainElement(HaveField("Message", ContainSubstring("+name: remote"))))
 			for _, w := range errs.Warning {
 				_, err := net.NewWarningHeader(299, "-", w.Message)
 				Expect(err).NotTo(HaveOccurred(), "the API server drops a warning it cannot put in a header: %q", w.Message)
@@ -123,7 +119,7 @@ var _ = Describe("Drift policies fetch policies", func() {
 		env.Config.DriftDetection.Policy = env.DriftPolicyWarn
 		errs := validateWithRemoteName("re\tmote")
 
-		Expect(errs.Warning).To(ContainElement(HaveField("Message", ContainSubstring("re mote"))))
+		Expect(errs.Warning).To(ContainElement(HaveField("Message", ContainSubstring(`+name: "re\tmote"`))))
 		for _, w := range errs.Warning {
 			_, err := net.NewWarningHeader(299, "-", w.Message)
 			Expect(err).NotTo(HaveOccurred(), "the API server drops a warning it cannot put in a header: %q", w.Message)
@@ -131,79 +127,34 @@ var _ = Describe("Drift policies fetch policies", func() {
 	})
 })
 
-func validateWithRemoteError(remoteErr error) *errors.AdmissionErrors {
-	dict := &v1alpha1.Dictionary{
+// dictionary is the resource whose drift the policies are checked on.
+func dictionary() *v1alpha1.Dictionary {
+	return &v1alpha1.Dictionary{
 		ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "test"},
-		TypeMeta: metav1.TypeMeta{
-			Kind:       "Dictionary",
-			APIVersion: "gravitee.io/v1alpha1",
-		},
+		TypeMeta:   metav1.TypeMeta{Kind: "Dictionary", APIVersion: "gravitee.io/v1alpha1"},
 	}
-	return admdrift.ValidateDriftWithContext(
-		context.Background(),
-		dict,
-		dict.DeepCopy(),
-		func(context.Context) (*apim.APIM, error) {
-			return &apim.APIM{}, nil
-		},
-		func(context.Context, *v1alpha1.Dictionary) error {
-			return nil
-		},
-		func(*apim.APIM, *v1alpha1.Dictionary) (any, error) {
-			return nil, remoteErr
-		},
-		func(*v1alpha1.Dictionary) any {
-			return struct{}{}
-		},
-	)
+}
+
+func validateWithRemoteError(remoteErr error) *errors.AdmissionErrors {
+	errs := errors.NewAdmissionErrors()
+	admdrift.ApplyRemoteFetchPolicy(dictionary(), remoteErr, errs)
+	return errs
 }
 
 func validateWithDrift() *errors.AdmissionErrors {
 	return validateWithRemoteName("remote")
 }
 
+// validateWithRemoteName compares a resource that sets name "updated" with an APIM that changed it, since the last
+// write stored "original", to remoteName.
 func validateWithRemoteName(remoteName string) *errors.AdmissionErrors {
-	stored := &v1alpha1.Dictionary{
-		ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "test"},
-		TypeMeta: metav1.TypeMeta{
-			Kind:       "Dictionary",
-			APIVersion: "gravitee.io/v1alpha1",
-		},
-		Spec: v1alpha1.DictionarySpec{
-			Type: dictionary.Type{
-				Name: "original",
-			},
-		},
-	}
-	updated := stored.DeepCopy()
-	updated.Spec.Name = "updated"
-	remote := stored.DeepCopy()
-	remote.Spec.Name = remoteName
-
-	return admdrift.ValidateDriftWithContext(
-		context.Background(),
-		stored,
-		updated,
-		func(context.Context) (*apim.APIM, error) {
-			return &apim.APIM{}, nil
-		},
-		func(context.Context, *v1alpha1.Dictionary) error {
-			return nil
-		},
-		func(*apim.APIM, *v1alpha1.Dictionary) (any, error) {
-			return toDTO(remote, "default-test"), nil
-		},
-		func(crd *v1alpha1.Dictionary) any {
-			return toDTO(crd, "default-test")
-		},
+	errs := errors.NewAdmissionErrors()
+	admdrift.CompareSinceLastWrite(
+		dictionary(),
+		map[string]any{"name": "original"},
+		map[string]any{"name": "updated"},
+		map[string]any{"name": remoteName},
+		nil, nil, errs,
 	)
-}
-
-// toDTO maps a dictionary to the payload the webhook compares, addressed by hrid.
-func toDTO(obj *v1alpha1.Dictionary, hrid string) apimdictionary.DTO {
-	GinkgoHelper()
-	dto, err := apimdictionary.ToDTO(obj)
-	Expect(err).ToNot(HaveOccurred())
-	dto.Hrid = hrid
-	return dto
+	return errs
 }
