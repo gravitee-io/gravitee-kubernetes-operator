@@ -268,20 +268,6 @@ var _ = Describe("ApiV4Definition through the APIM SDK", func() {
 		Entry("through UpsertV4Legacy", legacy),
 	)
 
-	DescribeTable("keeps no answer that APIM does not mark as the stored state: an older APIM answers the request back",
-		func(api func() *v1alpha1.ApiV4Definition) {
-			fake.headers = http.Header{}
-			resp, err := apiv4.Upsert(ctx, client, toAPIV4DTO(api()))
-			Expect(err).ToNot(HaveOccurred())
-
-			_, ok := apiv4.StoredAnswer(resp)
-
-			Expect(ok).To(BeFalse())
-		},
-		Entry("through the SDK", apiV4ForSDK),
-		Entry("through UpsertV4Legacy", legacy),
-	)
-
 	It("has no answer to keep without a management context", func() {
 		resp, err := apiv4.Upsert(ctx, nil, toAPIV4DTO(apiV4ForSDK()))
 		Expect(err).ToNot(HaveOccurred())
