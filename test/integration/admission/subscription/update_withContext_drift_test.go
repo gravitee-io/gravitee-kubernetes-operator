@@ -33,8 +33,6 @@ import (
 // limitations under the License.
 
 var _ = Describe("Validate drift", labels.WithContext, func() {
-	BeforeEach(apimtest.SkipUnlessAnswersStoredState)
-
 	interval := constants.Interval
 	ctx := context.Background()
 	admissionCtrl := admission.NewAdmissionCtrl()

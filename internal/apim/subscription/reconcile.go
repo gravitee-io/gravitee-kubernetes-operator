@@ -23,7 +23,6 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
-	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift/remote"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
 )
@@ -39,7 +38,7 @@ func Upsert(ctx context.Context, client *apim.SDKClient, dto DTO) (Response, err
 	if resp.JSON200 == nil {
 		return Response{}, errors.UnexpectedSDKResponse(resp.HTTPResponse)
 	}
-	return Response{State: *resp.JSON200, Answer: remote.StoredState(resp.HTTPResponse.Header, resp.Body), Legacy: dto.Legacy}, nil
+	return Response{State: *resp.JSON200, Answer: resp.Body, Legacy: dto.Legacy}, nil
 }
 
 // StoredAnswer returns APIM's answer to an upsert, for ResourceLifecycle.StoredAnswer.
