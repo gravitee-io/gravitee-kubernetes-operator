@@ -110,6 +110,15 @@ func (client *Client) Put(url string, entity, target any, transformers ...Reques
 	return client.do(req, target)
 }
 
+// PutWithHeader is Put, and also returns the headers of the response.
+func (client *Client) PutWithHeader(url string, entity, target any) (http.Header, error) {
+	req, err := client.preparePut(url, entity)
+	if err != nil {
+		return nil, errors.FromNewRequestError(http.MethodPut, url, err)
+	}
+	return client.doWithHeader(req, target)
+}
+
 // Delete returns the result of a DELETE request to the specified URL, marshaling the result into target.
 // If the target is nil, the response is discarded.
 func (client *Client) Delete(url string, target any, transformers ...RequestTransformer) error {
@@ -126,18 +135,23 @@ func (client *Client) Delete(url string, target any, transformers ...RequestTran
 }
 
 func (client *Client) do(req *http.Request, target any) error {
+	_, err := client.doWithHeader(req, target)
+	return err
+}
+
+func (client *Client) doWithHeader(req *http.Request, target any) (http.Header, error) {
 	resp, err := client.http.Do(req)
 	if err != nil {
-		return errors.FromDoRequestError(req, err)
+		return nil, errors.FromDoRequestError(req, err)
 	}
 
 	defer resp.Body.Close()
 
 	if err = errors.FromResponse(resp); err != nil {
-		return err
+		return nil, err
 	}
 
-	return WriteJSON(resp, target)
+	return resp.Header, WriteJSON(resp, target)
 }
 
 func (client *Client) doYAML(req *http.Request, target any) error {
