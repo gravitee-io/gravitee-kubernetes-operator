@@ -169,16 +169,16 @@ Documentation, AuthzEntity, AuthzPdp, AuthzPolicy, AuthzSchema, McpProxy, Catalo
 | Package | Role |
 |---------|------|
 | `internal/drift/` | `IsDriftEnabled`: the global setting, the annotation, the kinds that never check drift |
-| `internal/drift/remote/` | Encoding of the stored answer (`v1:` then gzip + base64), `StoredState` |
+| `internal/drift/remote/` | Encoding of the stored answer (`v1:` then gzip + base64) |
 | `internal/drift/plain/` | `Compare`: the comparison, its report |
 | `internal/admission/drift/` | Policies: `ApplyRemoteFetchPolicy`, `CompareSinceLastWrite` |
 
 `drift.Init()` (`internal/admission/drift`) must run at startup (`main.go`).
 
 - Storing: `ResourceLifecycle.StoredAnswer` returns the write's answer as received; after each write the lifecycle sets
-  `status.lastRemotePayload`, whether drift detection is on or off, empty over 256 KiB. An APIM kind keeps an answer
-  only when APIM marks it with `X-Gravitee-Stored-State: true` (`remote.StoredState`): an older APIM answers with the
-  request. A write whose compile resolved a `[[ secret ]]` template stores nothing: the answer would hold its value.
+  `status.lastRemotePayload`, whether drift detection is on or off, empty over 256 KiB. It needs the APIM of the same
+  version, whose write answers what it stored; an older APIM answers with the request. A write whose compile resolved
+  a `[[ secret ]]` template stores nothing: the answer would hold its value.
 - Admission (`AdmissionLifecycle.StoredRemote`, with `GetRemote`): a sync still pending skips drift with a warning; no
   stored answer (or one of another version, or one that cannot be read) admits with a warning, and the next write
   stores it. Otherwise `plain.Compare` looks only at the paths where the server differs from the stored answer, and
@@ -194,9 +194,9 @@ Documentation, AuthzEntity, AuthzPdp, AuthzPolicy, AuthzSchema, McpProxy, Catalo
 #### Testing
 
 Unit: `StoredAnswer`, `StoredRemote`, each `DriftSpecs` rule and `DriftKeys` pairing through `plain.Compare`, and
-model alignment against a recorded server answer (e.g. `test/unit/apim/apiv4_drift_specs_test.go`). Integration: a
-drift spec starts with `BeforeEach(apim.SkipUnlessAnswersStoredState)`, since an APIM without the stored-state header
-gives no answer to compare with. Behaviour against a live APIM belongs in the e2e repo (see [Testing](#testing)).
+model alignment against a recorded server answer (e.g. `test/unit/apim/apiv4_drift_specs_test.go`). Integration
+drift specs need an APIM whose write answers what it stored. Behaviour against a live APIM belongs in the e2e repo
+(see [Testing](#testing)).
 
 ### Internal Packages (internal/)
 
