@@ -42,6 +42,8 @@ var _ = Describe("Validate drift", labels.WithContext, func() {
 	ctx := context.Background()
 	admissionCtrl := admission.AdmissionCtrl{}
 
+	BeforeEach(apim.SkipUnlessAnswersStoredState)
+
 	It("should not drift with minimal fields", func() {
 		fixtures := fixture.
 			Builder().

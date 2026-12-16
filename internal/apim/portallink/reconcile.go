@@ -23,6 +23,7 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/navigation"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift/remote"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
 )
@@ -71,8 +72,8 @@ func put(ctx context.Context, client *apim.SDKClient, dto DTO, dryRun bool) (sdk
 		resp, _ := httpResp()
 		return sdk.PortalLinkState{}, nil, errors.UnexpectedSDKResponse(resp)
 	}
-	_, body := httpResp()
-	return *state, body, nil
+	answered, body := httpResp()
+	return *state, remote.StoredState(answered.Header, body), nil
 }
 
 // StoredAnswer returns APIM's answer to an upsert, for ResourceLifecycle.StoredAnswer.

@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-
 package apim_test
 
 import (
@@ -83,6 +82,17 @@ var _ = Describe("Documentation stored answer", func() {
 			Expect(ok).To(BeTrue())
 			Expect(answer).To(MatchJSON(pageAnswer))
 			Expect(fake.lastRequest().Method).To(Equal(http.MethodPut), "no call to APIM after the PUT")
+		})
+
+		It("keeps no answer that APIM does not mark as the stored state: an older APIM answers the request back", func() {
+			client, fake := sdkClientOf(pageAnswer)
+			fake.headers = http.Header{}
+
+			resp, err := apimdocs.Upsert(context.Background(), client, pageDTO(myPage()))
+			Expect(err).ToNot(HaveOccurred())
+			_, ok := apimdocs.StoredAnswer(resp)
+
+			Expect(ok).To(BeFalse())
 		})
 
 		It("has no answer to keep from an upsert that reached no remote", func() {
