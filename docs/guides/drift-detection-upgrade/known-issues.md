@@ -81,11 +81,11 @@ Decided in the ADR. Changes from master the user can hit:
 - Application: a group added in the console to an application whose resource sets no `groups` is admitted.
 - Dictionary: `encryptOnFetch` turned on in the console while the resource leaves it out is admitted, and GKO's next
   write resets it to false.
-- Map keys: a key added in the console to a map the resource sets is admitted (e.g. subscription metadata
-  `{team: orders}` plus `{owner: ops}` from the console), and the next write may drop it. On master it was refused.
-  A missing list item is still refused, so maps and lists now differ. Same for any map a resource sets (API v4
-  `responseTemplates`; Dictionary manual properties were already tolerated). A fix is in `plain.lookupSet`.
-  **Open: for a decision.**
+- Map keys, decided: a key added in the console to a map the resource sets (e.g. subscription metadata `{team: orders}`
+  plus `{owner: ops}` from the console) is refused, as an item missing from a list, and as on master. A key the server
+  adds at the write is in its stored answer, so it is never drift. A free-form object (`map[string]any`, an
+  unstructured plugin configuration) keeps its keys as fields: a key the resource leaves out belongs to the server, as
+  on master. Dictionary manual properties: a key added in the console is now refused (master tolerated it).
 
 ### Writes require read in APIM
 
