@@ -38,6 +38,8 @@ type api struct {
 	Path        string `json:"path,omitempty"`
 	Cors        *cors  `json:"cors,omitempty"`
 	Plans       []plan `json:"plans,omitempty"`
+	// Metadata is a Go map: its keys are entries, not fields.
+	Metadata map[string]string `json:"metadata,omitempty"`
 }
 
 // atLastWrite is APIM's answer at the operator's last write: path and CORS header as APIM rewrote them.
@@ -145,6 +147,73 @@ var _ = Describe("Plain drift", func() {
 
 		Expect(err).ToNot(HaveOccurred())
 		Expect(report.Drifted()).To(BeFalse(), report.String())
+	})
+
+	Describe("a map the resource sets", func() {
+		withMetadata := func(spec api, entries map[string]string) api {
+			spec.Metadata = entries
+			return spec
+		}
+
+		It("reports a key added in APIM that the resource does not list, as an item missing from a list", func() {
+			report, err := plain.Compare(
+				withMetadata(atLastWrite(), map[string]string{"team": "orders"}),
+				withMetadata(inTheCR(), map[string]string{"team": "orders"}),
+				withMetadata(atLastWrite(), map[string]string{"team": "orders", "owner": "ops"}),
+			)
+
+			Expect(err).ToNot(HaveOccurred())
+			Expect(report.String()).To(Equal("--- GKO\n+++ Remote\n@@\n+metadata.owner: ops\n"))
+		})
+
+		It("finds none on a key APIM added at the last write: its answer holds it", func() {
+			report, err := plain.Compare(
+				withMetadata(atLastWrite(), map[string]string{"team": "orders", "default": "yes"}),
+				withMetadata(inTheCR(), map[string]string{"team": "orders"}),
+				withMetadata(atLastWrite(), map[string]string{"team": "orders", "default": "yes"}),
+			)
+
+			Expect(err).ToNot(HaveOccurred())
+			Expect(report.Drifted()).To(BeFalse(), report.String())
+		})
+
+		It("finds none on a key added in APIM to a map the resource leaves out: the map belongs to APIM", func() {
+			report, err := plain.Compare(
+				atLastWrite(),
+				inTheCR(),
+				withMetadata(atLastWrite(), map[string]string{"owner": "ops"}),
+			)
+
+			Expect(err).ToNot(HaveOccurred())
+			Expect(report.Drifted()).To(BeFalse(), report.String())
+		})
+
+		It("keeps the keys of a free-form object as fields: a key the resource leaves out belongs to APIM", func() {
+			stored := map[string]any{"configuration": map[string]any{"timeout": 10}}
+			inAPIM := map[string]any{"configuration": map[string]any{"timeout": 10, "retries": 3}}
+
+			report, err := plain.Compare(stored, stored, inAPIM)
+
+			Expect(err).ToNot(HaveOccurred())
+			Expect(report.Drifted()).To(BeFalse(), report.String())
+		})
+
+		It("reports an entry added in APIM to a map nested in a list item", func() {
+			type endpoint struct {
+				Name    string            `json:"name"`
+				Headers map[string]string `json:"headers,omitempty"`
+			}
+			type spec struct {
+				Endpoints []endpoint `json:"endpoints"`
+			}
+			stored := spec{Endpoints: []endpoint{{Name: "a", Headers: map[string]string{"x": "1"}}}}
+			inAPIM := spec{Endpoints: []endpoint{{Name: "a", Headers: map[string]string{"x": "1", "y": "2"}}}}
+
+			report, err := plain.Compare(stored, stored, inAPIM)
+
+			Expect(err).ToNot(HaveOccurred())
+			Expect(report.String()).To(ContainSubstring("+endpoints[0].headers.y: \"2\""))
+		})
 	})
 
 	It("compares a list of values as a whole", func() {
