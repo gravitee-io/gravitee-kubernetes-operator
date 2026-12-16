@@ -15,8 +15,6 @@
 package v4
 
 import (
-	"context"
-	"sync"
 	"testing"
 	"time"
 
@@ -49,17 +47,8 @@ var _ = SynchronizedBeforeSuite(func() {
 		Apply()
 })
 
-// Drift compares APIM with its answer at the last write: an APIM that answers the request back gives GKO no answer to
-// store, so these specs need an APIM that marks its stored state (GKO-3504).
-var _ = BeforeEach(func() {
-	if !answersStoredState() {
-		Skip("this APIM answers its writes with the request: GKO stores no answer to compare with")
-	}
-})
-
-var answersStoredState = sync.OnceValue(func() bool {
-	return apim.NewClient(context.Background()).AnswersStoredState()
-})
+// Drift compares APIM with its answer at the last write: these specs need an APIM that marks its stored state.
+var _ = BeforeEach(apim.SkipUnlessAnswersStoredState)
 
 var _ = SynchronizedAfterSuite(func() {
 	By("Tearing down the test environment")
