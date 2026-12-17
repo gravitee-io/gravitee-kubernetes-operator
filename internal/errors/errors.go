@@ -22,6 +22,7 @@ import (
 	"net"
 	"net/http"
 
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/env"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	kErrors "k8s.io/apimachinery/pkg/util/errors"
 )
@@ -110,7 +111,12 @@ func NewServerError(resp *http.Response) ServerError {
 
 	defer resp.Body.Close()
 
-	body, err := io.ReadAll(resp.Body)
+	// An error body is read up to the response limit, like any other.
+	var reader io.Reader = resp.Body
+	if limit := env.Config.HTTPClientMaxResponseBytes; limit > 0 {
+		reader = io.LimitReader(resp.Body, limit)
+	}
+	body, err := io.ReadAll(reader)
 
 	if err != nil {
 		return serverError

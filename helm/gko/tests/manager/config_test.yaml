@@ -158,6 +158,21 @@ tests:
           path: data.HTTP_CLIENT_PROXY_USE_SYSTEM_PROXY
           value: "true"
 
+  - it: Should leave the HTTP client response limit to its default
+    asserts:
+      - notExists:
+          path: data.HTTP_CLIENT_MAX_RESPONSE_BYTES
+
+  - it: Should set the HTTP client response limit
+    set:
+      manager:
+        httpClient:
+          maxResponseBytes: 134217728
+    asserts:
+      - equal:
+          path: data.HTTP_CLIENT_MAX_RESPONSE_BYTES
+          value: "134217728"
+
   - it: Should allow cross-namespace Secret and ConfigMap refs by default
     asserts:
       - notExists:
