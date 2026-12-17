@@ -268,6 +268,36 @@ var _ = Describe("apimapp.DriftSpecs", func() {
 
 			Expect(compare(stored, newer, stored).Drifted()).To(BeFalse())
 		})
+
+		DescribeTable("compares a resource without groups after the console added one, through the stored answer and "+
+			"the fetched remote",
+			func(annotations map[string]string, drifted bool) {
+				// stateWith is APIM's state of the application, holding groups.
+				stateWith := func(groups ...string) sdk.ApplicationState {
+					return sdk.ApplicationState{Hrid: "default-app", Name: "app", Description: "before", Groups: groups}
+				}
+				old := newApplication("", "", true)
+				old.Annotations = annotations
+				answer, err := json.Marshal(stateWith("default-dev"))
+				Expect(err).ToNot(HaveOccurred())
+				payload, err := remote.Encode(answer)
+				Expect(err).ToNot(HaveOccurred())
+				old.SetRemotePayload(payload)
+				edited := old.DeepCopy()
+				edited.Spec.Description = "after"
+				newer := appDTO(edited)
+
+				stored, ok, err := apimapp.StoredRemote(old, newer)
+				Expect(err).ToNot(HaveOccurred())
+				Expect(ok).To(BeTrue())
+				report := compare(stored, newer, apimapp.RemoteDTO(newer, stateWith("default-dev", "default-ops")))
+
+				Expect(report.Drifted()).To(Equal(drifted), report.String())
+			},
+			Entry("admits it under gravitee.io/ignore-groups: APIM owns the groups",
+				map[string]string{core.IgnoreGroupsAnnotation: "true"}, false),
+			Entry("refuses it without the annotation: the next sync would clear the group", nil, true),
+		)
 	})
 
 	Describe("OAuth settings", func() {
