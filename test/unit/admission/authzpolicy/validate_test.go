@@ -383,6 +383,25 @@ var _ = Describe("Detecting drift on an AuthzPolicy", func() {
 		Expect(warnings).To(BeEmpty(), "the stored answer is compared, not skipped")
 	})
 
+	// The platform answers targets sorted; the policy lists them in its own order. The console added a target since
+	// the last write, and the edit copies it.
+	It("admits an edit holding the console's target in another order than the platform's", func() {
+		cluster()
+		answer := func(targets string) string {
+			return strings.Replace(remote(policyText, "DEPLOYED"), `"targets":["default"]`, `"targets":`+targets, 1)
+		}
+		platform.answerGet(http.StatusOK, answer(`["default","hotels@eu","orders@eu"]`))
+		old := answered(applied(), answer(`["default","orders@eu"]`))
+		old.Spec.Targets = []authzpdp.Target{{Scope: "orders@eu"}, {Scope: "default"}}
+		edited := renamed(old)
+		edited.Spec.Targets = []authzpdp.Target{{Scope: "orders@eu"}, {Scope: "hotels@eu"}, {Scope: "default"}}
+
+		warnings, err := ctrl.ValidateUpdate(ctx, old, edited)
+
+		Expect(err).ToNot(HaveOccurred())
+		Expect(warnings).To(BeEmpty(), "the stored answer is compared, not skipped")
+	})
+
 	// Comparing would apply the remote-missing policy, deny here, and refuse the very edit that
 	// unblocks a policy waiting on its AuthzPdp.
 	It("compares nothing for a policy the platform never received", func() {
