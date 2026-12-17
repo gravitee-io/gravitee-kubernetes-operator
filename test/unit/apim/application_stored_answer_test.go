@@ -169,6 +169,29 @@ var _ = Describe("apimapp.DriftSpecs", func() {
 			Expect(report.String()).To(ContainSubstring("-members[memory:b].sourceId: b\n"))
 		})
 
+		DescribeTable("refuses a member added in the console when the resource sets none: APIM's write clears them",
+			func(members []sdk.Member) {
+				stored := app(func(a *sdk.Application) { a.Description = "before" })
+				inAPIM := app(func(a *sdk.Application) { a.Description = "before"; a.Members = []sdk.Member{member("ops")} })
+				newer := app(func(a *sdk.Application) { a.Description = "after"; a.Members = members })
+
+				Expect(compare(stored, newer, inAPIM).String()).To(ContainSubstring("+members[memory:ops].sourceId: ops\n"))
+			},
+			Entry("resource without members", nil),
+			Entry("resource with an empty list", []sdk.Member{}),
+		)
+
+		DescribeTable("admits a resource that sets no members when the console added none",
+			func(members []sdk.Member) {
+				stored := app(func(a *sdk.Application) { a.Description = "before" })
+				newer := app(func(a *sdk.Application) { a.Description = "after"; a.Members = members })
+
+				Expect(compare(stored, newer, stored).Drifted()).To(BeFalse())
+			},
+			Entry("resource without members", nil),
+			Entry("resource with an empty list", []sdk.Member{}),
+		)
+
 		It("names the member whose role the console changed", func() {
 			admin := member("bob")
 			admin.Role = "ADMIN"
@@ -231,12 +254,19 @@ var _ = Describe("apimapp.DriftSpecs", func() {
 			Expect(report.String()).To(ContainSubstring("ops"))
 		})
 
-		It("leaves APIM the groups of a resource that sets none", func() {
+		It("refuses a group added in the console when the resource sets none: APIM's write clears them", func() {
 			stored := app(func(a *sdk.Application) { a.Description = "before" })
-			inAPIM := app(func(a *sdk.Application) { a.Description = "before"; a.Groups = []string{"dev"} })
+			inAPIM := app(func(a *sdk.Application) { a.Description = "before"; a.Groups = []string{"default-ops"} })
 			newer := app(func(a *sdk.Application) { a.Description = "after" })
 
-			Expect(compare(stored, newer, inAPIM).Drifted()).To(BeFalse())
+			Expect(compare(stored, newer, inAPIM).String()).To(Equal("--- GKO\n+++ Remote\n@@\n-groups:\n-[]\n+groups:\n+- ops\n"))
+		})
+
+		It("admits a resource that sets no groups when the console added none", func() {
+			stored := app(func(a *sdk.Application) { a.Description = "before" })
+			newer := app(func(a *sdk.Application) { a.Description = "after" })
+
+			Expect(compare(stored, newer, stored).Drifted()).To(BeFalse())
 		})
 	})
 

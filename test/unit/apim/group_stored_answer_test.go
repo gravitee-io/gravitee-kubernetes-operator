@@ -17,6 +17,7 @@ package apim_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 
 	sdk "github.com/gravitee-io/gravitee-automation-sdk/apim-sdk/pkg/sdk"
@@ -172,6 +173,30 @@ var _ = Describe("apimgroup.DriftSpecs", func() {
 		Expect(compare(stored, withMembers(owner), inAPIM).Drifted()).To(BeFalse())
 	})
 
+	DescribeTable("refuses a member added in the console when the resource sets none: APIM's write clears them",
+		func(members []sdk.GroupMember) {
+			stored := apimgroup.DTO{Group: sdk.Group{Name: "Developers"}}
+			newer := apimgroup.DTO{Group: sdk.Group{Name: "Devs", Members: members}}
+
+			report := compare(stored, newer, withMembers(member("console-added")))
+
+			Expect(report.String()).To(ContainSubstring("+members[memory:console-added].sourceId: console-added\n"))
+		},
+		Entry("resource without members", nil),
+		Entry("resource with an empty list", []sdk.GroupMember{}),
+	)
+
+	DescribeTable("admits a resource that sets no members when the console added none",
+		func(members []sdk.GroupMember) {
+			stored := apimgroup.DTO{Group: sdk.Group{Name: "Developers"}}
+			newer := apimgroup.DTO{Group: sdk.Group{Name: "Devs", Members: members}}
+
+			Expect(compare(stored, newer, stored).Drifted()).To(BeFalse())
+		},
+		Entry("resource without members", nil),
+		Entry("resource with an empty list", []sdk.GroupMember{}),
+	)
+
 	It("still refuses a member added in the console that the resource does not list", func() {
 		stored := withMembers(member("known"))
 		inAPIM := withMembers(member("known"), member("console-added"))
@@ -215,6 +240,26 @@ var _ = Describe("Group webhook drift with a stored answer", func() {
 		grp.SetRemotePayload(payload)
 		return grp
 	}
+
+	It("refuses a rename of a group without members after the console added one", func() {
+		old := storedWith()
+		updated := old.DeepCopy()
+		updated.Spec.Name = "Devs"
+
+		errs := webhook(member("console-added")).ValidateUpdate(context.Background(), old, updated)
+
+		Expect(fmt.Sprint(errs.Severe)).To(ContainSubstring("members[memory:console-added]"))
+	})
+
+	It("admits a rename of a group without members when the console added none", func() {
+		old := storedWith()
+		updated := old.DeepCopy()
+		updated.Spec.Name = "Devs"
+
+		errs := webhook().ValidateUpdate(context.Background(), old, updated)
+
+		Expect(errs.Severe).To(BeEmpty())
+	})
 
 	It("pairs members by identity: an order APIM changed on its own is not drift", func() {
 		old := storedWith(member("a"), member("b"))

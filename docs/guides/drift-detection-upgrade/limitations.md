@@ -41,13 +41,17 @@ admitted without a drift check, with the warning above.
 Drift detection compares only what the resource sets. A field the resource leaves out is managed by APIM or AM: a
 change to it in the console is not reported. Depending on the field, the next sync may reset it. For example:
 
-- an application whose resource sets no `groups`: a group added in the console is not reported;
+- an API whose resource sets no `tags`: a sharding tag added in the console is not reported;
 - a dictionary whose resource leaves out `encryptOnFetch`: turning it on in the console is not reported, and the next
   sync turns it off again.
 
 Lists and maps the resource sets are compared whole: an item or a key added in the console is reported. Free-form
-plugin configurations are the exception: a configuration key the resource leaves out belongs to the server. The
-sharding `tags` of an `AMSecurityDomain` are compared even when the resource leaves them out.
+plugin configurations are the exception: a configuration key the resource leaves out belongs to the server.
+
+Some lists are compared even when the resource leaves them out or sets them empty, because the next sync clears them:
+the `members`, `groups` and `categories` of an `ApiV4Definition`, the `members` and `groups` of an `Application`, and
+the `members` of a `Group`. A member, group or category added in the console is reported. The sharding `tags` of an
+`AMSecurityDomain` are compared the same way.
 
 ### Secret templates are refused
 
