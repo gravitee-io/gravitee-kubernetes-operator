@@ -30,6 +30,7 @@ var _ core.ContextAwareObject = &Portal{}
 var _ core.Spec = &PortalSpec{}
 var _ core.Status = &PortalStatus{}
 var _ core.ConditionAware = &Portal{}
+var _ core.RemotePayloadAware = &Portal{}
 
 // PortalSpec defines the desired state of a Portal.
 // +kubebuilder:object:generate=true
@@ -51,6 +52,11 @@ func (spec *PortalSpec) Hash() string {
 // PortalStatus defines the observed state of a Portal.
 type PortalStatus struct {
 	portal.Status `json:",inline"`
+	// The portal APIM answered at the operator's last write, as its version, then gzip then base64 of its JSON.
+	// Drift detection compares the resource only on the paths APIM changed since.
+	// Left empty when the payload is too large.
+	// +kubebuilder:validation:Optional
+	LastRemotePayload string `json:"lastRemotePayload,omitempty"`
 }
 
 func (s *PortalStatus) DeepCopyFrom(obj client.Object) error {
@@ -110,6 +116,14 @@ type PortalList struct {
 	metav1.TypeMeta `json:",inline"`
 	metav1.ListMeta `json:"metadata,omitempty"`
 	Items           []Portal `json:"items"`
+}
+
+func (p *Portal) GetRemotePayload() string {
+	return p.Status.LastRemotePayload
+}
+
+func (p *Portal) SetRemotePayload(payload string) {
+	p.Status.LastRemotePayload = payload
 }
 
 func (p *Portal) GetRef() core.ObjectRef {
