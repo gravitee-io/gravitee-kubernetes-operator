@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-
 package apim_test
 
 import (
@@ -65,6 +64,40 @@ var _ = Describe("apiv4.DriftSpecs", func() {
 			)
 
 			Expect(report.Drifted()).To(BeFalse())
+		})
+	})
+
+	Describe("response templates, Go maps of the SDK type", func() {
+		withTemplates := func(templates map[string]map[string]sdk.ResponseTemplate) sdk.ApiV4 {
+			return sdk.ApiV4{ResponseTemplates: templates}
+		}
+		jsonTemplate := func(headers map[string]string) map[string]sdk.ResponseTemplate {
+			return map[string]sdk.ResponseTemplate{"application/json": {Status: 504, Headers: headers}}
+		}
+		declared := map[string]map[string]sdk.ResponseTemplate{
+			"GATEWAY_TIMEOUT": jsonTemplate(map[string]string{"x-reason": "timeout"}),
+		}
+
+		It("refuses a template the console added: a key missing from a map the resource sets is drift", func() {
+			inAPIM := map[string]map[string]sdk.ResponseTemplate{
+				"GATEWAY_TIMEOUT": declared["GATEWAY_TIMEOUT"],
+				"API_KEY_MISSING": {"*/*": {Status: 401}},
+			}
+
+			report := compare(withTemplates(declared), withTemplates(declared), withTemplates(inAPIM))
+
+			Expect(report.String()).To(Equal("--- GKO\n+++ Remote\n@@\n+responseTemplates.API_KEY_MISSING.*/*.status: 401\n"))
+		})
+
+		It("refuses a header the console added to a template the resource sets", func() {
+			inAPIM := map[string]map[string]sdk.ResponseTemplate{
+				"GATEWAY_TIMEOUT": jsonTemplate(map[string]string{"x-reason": "timeout", "retry-after": "5"}),
+			}
+
+			report := compare(withTemplates(declared), withTemplates(declared), withTemplates(inAPIM))
+
+			Expect(report.String()).To(Equal("--- GKO\n+++ Remote\n@@\n" +
+				"+responseTemplates.GATEWAY_TIMEOUT.application/json.headers.retry-after: \"5\"\n"))
 		})
 	})
 
@@ -161,6 +194,82 @@ var _ = Describe("apiv4.DriftSpecs", func() {
 			ContainSubstring("-categories:\n-- finance\n-- orders\n+categories:\n+- orders"),
 			ContainSubstring("-groups:\n-- dev\n-- ops\n+groups:\n+- dev"),
 		))
+	})
+
+	It("refuses a member, a category and a group added in the console when the resource lists only unknown ones", func() {
+		ops := sdk.Member{Source: "memory", SourceId: "ops", Role: "USER"}
+		resource := sdk.ApiV4{
+			Members:    []sdk.Member{{Source: "memory", SourceId: "typo", Role: "USER"}},
+			Categories: []string{"typo"},
+			Groups:     []string{"ns-typo"},
+		}
+
+		report := compare(
+			sdk.ApiV4{},
+			resource,
+			sdk.ApiV4{Members: []sdk.Member{ops}, Categories: []string{"ops"}, Groups: []string{"ops"}},
+		)
+
+		Expect(report.String()).To(SatisfyAll(
+			ContainSubstring("+members[memory:ops].sourceId: ops"),
+			ContainSubstring("+categories:\n+- ops"),
+			ContainSubstring("+groups:\n+- ops"),
+		))
+	})
+
+	Describe("members, categories and groups a resource leaves out or empty: APIM's write clears them", func() {
+		ops := sdk.Member{Source: "memory", SourceId: "ops", Role: "USER"}
+		atLastWrite := sdk.ApiV4{Description: new("v1")}
+		addedInAPIM := map[string]sdk.ApiV4{
+			"members":    {Description: new("v1"), Members: []sdk.Member{ops}},
+			"categories": {Description: new("v1"), Categories: []string{"ops"}},
+			"groups":     {Description: new("v1"), Groups: []string{"ops"}},
+		}
+		resource := func(empty bool) sdk.ApiV4 {
+			spec := sdk.ApiV4{Description: new("v2")}
+			if empty {
+				spec.Members, spec.Categories, spec.Groups = []sdk.Member{}, []string{}, []string{}
+			}
+			return spec
+		}
+
+		DescribeTable("refuses an update after the console added one",
+			func(list string, empty bool, reported string) {
+				report := compare(atLastWrite, resource(empty), addedInAPIM[list])
+
+				Expect(report.String()).To(ContainSubstring(reported))
+			},
+			Entry("a member, resource without members", "members", false, "+members[memory:ops]"),
+			Entry("a member, resource with no members", "members", true, "+members[memory:ops]"),
+			Entry("a category, resource without categories", "categories", false, "+categories:\n+- ops"),
+			Entry("a category, resource with no categories", "categories", true, "+categories:\n+- ops"),
+			Entry("a group, resource without groups", "groups", false, "+groups:\n+- ops"),
+			Entry("a group, resource with no groups", "groups", true, "+groups:\n+- ops"),
+		)
+
+		DescribeTable("admits the update when the console added none",
+			func(empty bool) {
+				Expect(compare(atLastWrite, resource(empty), atLastWrite).Drifted()).To(BeFalse())
+			},
+			Entry("resource without them", false),
+			Entry("resource with empty lists", true),
+		)
+
+		It("admits the update when APIM added one at the last write: its answer holds it", func() {
+			withOps := addedInAPIM["members"]
+
+			Expect(compare(withOps, resource(false), withOps).Drifted()).To(BeFalse())
+		})
+	})
+
+	It("admits a resource listing only unknown groups after the console removed every group", func() {
+		report := compare(
+			sdk.ApiV4{Groups: []string{"dev"}},
+			sdk.ApiV4{Groups: []string{"ns-typo"}},
+			sdk.ApiV4{},
+		)
+
+		Expect(report.Drifted()).To(BeFalse())
 	})
 
 	It("compares groups without the namespace prefix, as a set", func() {

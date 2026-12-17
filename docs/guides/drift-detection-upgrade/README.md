@@ -92,6 +92,13 @@ would then read as drift and refuse the next update.
 
 ## Secret templates
 
-With drift detection on, `[[ secret ]]` templates are refused on resources synced with a management context: the
-stored answer would hold the secret's value. Use an APIM secret reference `{#secrets.get(...)}` instead, or keep drift
-detection off on that resource with the annotation `gravitee.io/drift-detection: "false"`.
+With drift detection on, a `[[ secret ]]` template in a resource that syncs with APIM or AM is refused, whether the
+resource holds its management context or reaches it through another resource (a subscription through its API): the
+stored answer would hold the secret's value. Only templates in the resource itself count: one in its management
+context or in a resource it refers to (the API of a subscription) does not. Use an APIM
+secret reference `{#secrets.get(...)}` instead, or keep drift detection off on that resource with the annotation
+`gravitee.io/drift-detection: "false"`.
+
+## Limitations
+
+What drift detection does not cover, and what it requires: [Drift detection: limitations](limitations.md).
