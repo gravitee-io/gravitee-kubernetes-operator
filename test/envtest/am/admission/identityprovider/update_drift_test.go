@@ -33,7 +33,8 @@ var _ = Describe("Validate drift", func() {
 	admissionCtrl := amidentityprovider.NewAdmissionCtrl()
 
 	// inAM applies the domain only, edits the identity provider spec with local, and stores the identity provider
-	// in the AM mock as AM returns it: the spec, with the fields remote overrides.
+	// in the AM mock as the operator writes it, then as AM returns it after a console change: the spec, with the
+	// fields remote overrides.
 	inAM := func(
 		local func(*v1alpha1.AMIdentityProviderSpec), remote func(*internal.IdentityProvider),
 	) *v1alpha1.AMIdentityProvider {
@@ -45,12 +46,19 @@ var _ = Describe("Validate drift", func() {
 
 		dto, err := internal.ToIdentityProviderDTO(idp)
 		Expect(err).ToNot(HaveOccurred())
-		remote(&dto)
+		// written as the controller writes it, AM's answer kept in the status: drift only runs for a resource AM
+		// accepted
 		resp, err := am.NewSDKClient().UpsertIdentityProviderWithResponse(ctx, dto.DomainKey, nil, dto.IdentityProvider)
 		Expect(err).ToNot(HaveOccurred())
 		Expect(resp.JSON200).ToNot(BeNil(), string(resp.Body))
-		// synced as the controller leaves it: drift only runs for a resource AM accepted
 		idp.Status.Key = resp.JSON200.Key
+		idp.Status.LastRemotePayload = am.StoredAnswer(resp.Body)
+
+		// then changed in the console
+		remote(&dto)
+		resp, err = am.NewSDKClient().UpsertIdentityProviderWithResponse(ctx, dto.DomainKey, nil, dto.IdentityProvider)
+		Expect(err).ToNot(HaveOccurred())
+		Expect(resp.JSON200).ToNot(BeNil(), string(resp.Body))
 		return idp
 	}
 	validateUpdate := func(idp *v1alpha1.AMIdentityProvider) func() error {

@@ -31,6 +31,7 @@ var _ core.ContextAwareObject = &AMSecurityDomain{}
 var _ core.Spec = &AMSecurityDomainSpec{}
 var _ core.Status = &AMSecurityDomainStatus{}
 var _ core.ConditionAware = &AMSecurityDomain{}
+var _ core.RemotePayloadAware = &AMSecurityDomain{}
 
 // AMSecurityDomainSpec defines the desired state of an AM security domain.
 // +kubebuilder:object:generate=true
@@ -48,6 +49,11 @@ func (spec *AMSecurityDomainSpec) Hash() string {
 // AMSecurityDomainStatus defines the observed state of an AM security domain.
 type AMSecurityDomainStatus struct {
 	am.Status `json:",inline"`
+	// The domain AM answered at the operator's last write, as its version, then gzip then base64 of its JSON.
+	// Drift detection compares the resource only on the paths AM changed since.
+	// Left empty when the payload is too large.
+	// +kubebuilder:validation:Optional
+	LastRemotePayload string `json:"lastRemotePayload,omitempty"`
 }
 
 func (s *AMSecurityDomainStatus) DeepCopyFrom(obj client.Object) error {
@@ -156,4 +162,12 @@ func (d *AMSecurityDomain) GetConditions() map[string]metav1.Condition {
 
 func (d *AMSecurityDomain) SetConditions(conditions []metav1.Condition) {
 	d.Status.Conditions = conditions
+}
+
+func (d *AMSecurityDomain) GetRemotePayload() string {
+	return d.Status.LastRemotePayload
+}
+
+func (d *AMSecurityDomain) SetRemotePayload(payload string) {
+	d.Status.LastRemotePayload = payload
 }

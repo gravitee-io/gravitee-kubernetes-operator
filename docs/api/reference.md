@@ -142,6 +142,7 @@ _Appears in:_
 | `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.32/#condition-v1-meta) array_ | Conditions describe the current conditions of the security domain.<br />Known condition types are:<br />* "Accepted"<br />* "ResolvedRefs" | \{  \} | MaxItems: 8 <br />Optional: \{\} <br /> |
 | `domainKey` _string_ |  |  | Optional: \{\} <br /> |
 | `clientId` _string_ | The OAuth 2.0 client identifier of the application in AM: spec.clientId, or the one AM generated. |  | Optional: \{\} <br /> |
+| `lastRemotePayload` _string_ | The application AM answered at the operator's last write, as its version, then gzip then base64 of its JSON.<br />Drift detection compares the resource only on the paths AM changed since.<br />Left empty when the payload is too large. |  | Optional: \{\} <br /> |
 
 
 #### AMCertificate
@@ -204,6 +205,7 @@ _Appears in:_
 | `name` _string_ | The name of the certificate in AM. For the system certificate, the one AM builds. |  | Optional: \{\} <br /> |
 | `type` _string_ | The plugin type of the certificate in AM. For the system certificate, the one AM builds. |  | Optional: \{\} <br /> |
 | `expiresAt` _[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.32/#time-v1-meta)_ | When the certificate expires, as reported by AM. |  | Optional: \{\} <br /> |
+| `lastRemotePayload` _string_ | The certificate AM answered at the operator's last write, as its version, then gzip then base64 of its JSON.<br />Drift detection compares the resource only on the paths AM changed since.<br />Left empty when the payload is too large. |  | Optional: \{\} <br /> |
 
 
 #### AMClientSecret
@@ -264,6 +266,7 @@ _Appears in:_
 | `domainKey` _string_ |  |  | Optional: \{\} <br /> |
 | `applicationKey` _string_ | The key of the application in AM that the secret belongs to. |  | Optional: \{\} <br /> |
 | `expiresAt` _[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.32/#time-v1-meta)_ | When the secret expires, as reported by AM. Absent when the secret does not expire. |  | Optional: \{\} <br /> |
+| `lastRemotePayload` _string_ | The client secret AM answered at the operator's last write, as its version, then gzip then base64 of its JSON.<br />Drift detection compares the resource only on the paths AM changed since.<br />Left empty when the payload is too large. |  | Optional: \{\} <br /> |
 
 
 #### AMContext
@@ -377,6 +380,7 @@ _Appears in:_
 | `domainKey` _string_ |  |  | Optional: \{\} <br /> |
 | `name` _string_ | The name of the identity provider in AM. For the system identity provider, the one AM builds. |  | Optional: \{\} <br /> |
 | `type` _string_ | The plugin type of the identity provider in AM. For the system identity provider, the one AM builds. |  | Optional: \{\} <br /> |
+| `lastRemotePayload` _string_ | The identity provider AM answered at the operator's last write, as its version, then gzip then base64 of its JSON.<br />Drift detection compares the resource only on the paths AM changed since.<br />Left empty when the payload is too large. |  | Optional: \{\} <br /> |
 
 
 #### AMReporter
@@ -441,6 +445,7 @@ _Appears in:_
 | `domainKey` _string_ |  |  | Optional: \{\} <br /> |
 | `name` _string_ | The name of the reporter in AM. For the system reporter, the one AM builds. |  | Optional: \{\} <br /> |
 | `type` _string_ | The plugin type of the reporter in AM. For the system reporter, the one AM builds. |  | Optional: \{\} <br /> |
+| `lastRemotePayload` _string_ | The reporter AM answered at the operator's last write, as its version, then gzip then base64 of its JSON.<br />Drift detection compares the resource only on the paths AM changed since.<br />Left empty when the payload is too large. |  | Optional: \{\} <br /> |
 
 
 #### AMSecurityDomain
@@ -520,6 +525,7 @@ _Appears in:_
 | `organizationId` _string_ | The organization Key defined in the AM context. |  | Optional: \{\} <br /> |
 | `environmentId` _string_ | The environment Key defined in the AM context. |  | Optional: \{\} <br /> |
 | `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.32/#condition-v1-meta) array_ | Conditions describe the current conditions of the security domain.<br />Known condition types are:<br />* "Accepted"<br />* "ResolvedRefs" | \{  \} | MaxItems: 8 <br />Optional: \{\} <br /> |
+| `lastRemotePayload` _string_ | The domain AM answered at the operator's last write, as its version, then gzip then base64 of its JSON.<br />Drift detection compares the resource only on the paths AM changed since.<br />Left empty when the payload is too large. |  | Optional: \{\} <br /> |
 
 
 #### ApiDefinition

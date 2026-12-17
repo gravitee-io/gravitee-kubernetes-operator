@@ -1,0 +1,10 @@
+{
+  "name": "Signing 2",
+  "type": "pkcs12-am-certificate",
+  "configuration": "{\"content\":\"********\",\"alias\":\"signing\",\"storepass\":\"********\",\"keypass\":\"********\",\"algorithm\":\"RS256\",\"use\":[\"sig\"]}",
+  "createdAt": "2026-12-16T08:29:49.400Z",
+  "updatedAt": "2026-12-16T08:29:51.043Z",
+  "expiresAt": "2027-01-15T08:29:26.000Z",
+  "key": "gko3504-cert",
+  "system": false
+}

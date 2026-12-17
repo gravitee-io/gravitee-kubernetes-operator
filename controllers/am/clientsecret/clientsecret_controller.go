@@ -56,6 +56,7 @@ func NewLifecycle() Lifecycle {
 		Delete:        clientsecret.Delete,
 		Upsert:        clientsecret.Upsert,
 		PostUpsert:    clientsecret.UpdateStatus,
+		StoredAnswer:  clientsecret.Response.StoredAnswer,
 	})
 }
 

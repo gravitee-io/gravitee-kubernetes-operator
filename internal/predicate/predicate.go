@@ -154,22 +154,28 @@ func (LastSpecHashPredicate) Update(e event.UpdateEvent) bool {
 		return hash.Calculate(&no.Spec) != hash.Calculate(&oo.Spec)
 	case *v1alpha1.AMSecurityDomain:
 		oo, _ := e.ObjectOld.(*v1alpha1.AMSecurityDomain)
-		return hash.Calculate(&no.Spec) != hash.Calculate(&oo.Spec)
+		return hash.Calculate(&no.Spec) != hash.Calculate(&oo.Spec) ||
+			annotationChanged(oo, no, core.DriftDetectionAnnotation)
 	case *v1alpha1.AMIdentityProvider:
 		oo, _ := e.ObjectOld.(*v1alpha1.AMIdentityProvider)
-		return hash.Calculate(&no.Spec) != hash.Calculate(&oo.Spec)
+		return hash.Calculate(&no.Spec) != hash.Calculate(&oo.Spec) ||
+			annotationChanged(oo, no, core.DriftDetectionAnnotation)
 	case *v1alpha1.AMCertificate:
 		oo, _ := e.ObjectOld.(*v1alpha1.AMCertificate)
-		return hash.Calculate(&no.Spec) != hash.Calculate(&oo.Spec)
+		return hash.Calculate(&no.Spec) != hash.Calculate(&oo.Spec) ||
+			annotationChanged(oo, no, core.DriftDetectionAnnotation)
 	case *v1alpha1.AMReporter:
 		oo, _ := e.ObjectOld.(*v1alpha1.AMReporter)
-		return hash.Calculate(&no.Spec) != hash.Calculate(&oo.Spec)
+		return hash.Calculate(&no.Spec) != hash.Calculate(&oo.Spec) ||
+			annotationChanged(oo, no, core.DriftDetectionAnnotation)
 	case *v1alpha1.AMApplication:
 		oo, _ := e.ObjectOld.(*v1alpha1.AMApplication)
-		return hash.Calculate(&no.Spec) != hash.Calculate(&oo.Spec)
+		return hash.Calculate(&no.Spec) != hash.Calculate(&oo.Spec) ||
+			annotationChanged(oo, no, core.DriftDetectionAnnotation)
 	case *v1alpha1.AMClientSecret:
 		oo, _ := e.ObjectOld.(*v1alpha1.AMClientSecret)
-		return hash.Calculate(&no.Spec) != hash.Calculate(&oo.Spec)
+		return hash.Calculate(&no.Spec) != hash.Calculate(&oo.Spec) ||
+			annotationChanged(oo, no, core.DriftDetectionAnnotation)
 	case *v1alpha1.ApiResource:
 		oo, _ := e.ObjectOld.(*v1alpha1.ApiResource)
 		return hash.Calculate(&no.Spec) != hash.Calculate(&oo.Spec)

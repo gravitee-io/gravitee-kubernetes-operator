@@ -21,6 +21,7 @@ import (
 	amsdk "github.com/gravitee-io/gravitee-automation-sdk/am-sdk/v2/pkg/sdk"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	internal "github.com/gravitee-io/gravitee-kubernetes-operator/internal/am/reporter"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/test/internal/integration/constants"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/test/internal/integration/fixture"
 
@@ -89,12 +90,15 @@ func fixtures() *fixture.Objects {
 }
 
 // secretFixtures builds the same objects with a Kafka reporter taking its password from a Secret.
+// Drift detection is off on it: with drift on, a secret template is refused (see "Secret templates with drift").
 func secretFixtures() *fixture.Objects {
-	return fixture.Builder().
+	fixtures := fixture.Builder().
 		AddSecret(constants.AMContextSecretFile).
 		AddSecret(constants.AMReporterKafkaPasswordFile).
 		WithAMContext(constants.AMContextFile).
 		WithAMSecurityDomain(constants.AMSecurityDomainBasicFile).
 		WithAMReporter(constants.AMReporterKafkaSecretFile).
 		Build()
+	fixtures.AMReporter.SetAnnotations(map[string]string{core.DriftDetectionAnnotation: "false"})
+	return fixtures
 }

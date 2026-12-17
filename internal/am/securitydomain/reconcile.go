@@ -52,7 +52,8 @@ func Upsert(ctx context.Context, client *am.Client, dto amsdk.Domain) (am.BaseRe
 	}
 
 	return am.BaseResponse{
-		Key: resp.JSON200.Key,
+		Key:    resp.JSON200.Key,
+		Answer: resp.Body,
 		OrgEnv: am.OrgEnv{
 			OrgID: client.GetOrgID(),
 			EnvID: client.GetEnvID(),

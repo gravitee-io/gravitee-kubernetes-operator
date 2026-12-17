@@ -1,0 +1,29 @@
+{
+  "key": "gko3504-app",
+  "name": "Check app",
+  "type": "service",
+  "description": "after",
+  "certificate": "gko3504-cert",
+  "identityProviders": [
+    {
+      "identity": "gko3504-idp",
+      "priority": 0
+    }
+  ],
+  "metadata": {
+    "owner": "gko"
+  },
+  "settings": {
+    "oauth": {
+      "grantTypes": [
+        "client_credentials"
+      ],
+      "scopeSettings": [
+        {
+          "scope": "openid",
+          "defaultScope": true
+        }
+      ]
+    }
+  }
+}

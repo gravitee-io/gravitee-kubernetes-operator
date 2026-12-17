@@ -19,10 +19,12 @@ import (
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/template"
 )
 
 func ResolveAMContext(ctx context.Context, ref core.ObjectRef, parentNs string) (core.ContextObject, error) {
-	amCtx, err := resolveRef(ctx, ref, parentNs, AMContextGVR, new(v1alpha1.AMContext))
+	// A context's credentials are never part of the payload: a secret they resolve is not the resource's.
+	amCtx, err := resolveRef(template.WithoutSecretRecorder(ctx), ref, parentNs, AMContextGVR, new(v1alpha1.AMContext))
 	if err != nil {
 		return nil, err
 	}
