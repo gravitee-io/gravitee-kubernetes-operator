@@ -20,6 +20,7 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/admission"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim"
+	apimportallisting "github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/portallisting"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s/dynamic"
@@ -145,7 +146,7 @@ func validateApis(ctx context.Context, listing *v1alpha1.PortalListing, portal *
 			)
 			continue
 		}
-		if !sameContext(portal.ContextRef(), portal.GetNamespace(), api.ContextRef(), api.GetNamespace()) {
+		if !apimportallisting.SameContext(portal.ContextRef(), portal.GetNamespace(), api.ContextRef(), api.GetNamespace()) {
 			errs.AddSeveref(
 				"API [%s] management context [%v] must match the portal's management context [%v]",
 				apiRef.String(), api.ContextRef(), portal.ContextRef(),
@@ -174,21 +175,4 @@ func validatePortal(ctx context.Context, listing *v1alpha1.PortalListing, errs *
 		return nil
 	}
 	return prtl
-}
-
-// sameContext reports whether two management context refs point to the same object.
-// Each ref's empty namespace defaults to its own owning resource's namespace
-// (portalNs / apiNs), since a contextRef without a namespace is resolved relative to
-// the resource that declares it — not to the listing.
-func sameContext(portalCtx core.ObjectRef, portalNs string, apiCtx core.ObjectRef, apiNs string) bool {
-	//pNs := portalCtx.GetNamespace()
-	//if pNs == "" {
-	//	pNs = portalNs
-	//}
-	//aNs := apiCtx.GetNamespace()
-	//if aNs == "" {
-	//	aNs = apiNs
-	//}
-	//return portalCtx.GetName() == apiCtx.GetName() && pNs == aNs
-	return portalCtx.String() == apiCtx.String()
 }
