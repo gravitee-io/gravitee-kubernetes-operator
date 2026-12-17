@@ -40,6 +40,11 @@ type ReconcileError struct {
 	Type ErrorType
 }
 
+// Is lets errors.Is find the cause, such as a sentinel error, behind the ReconcileError.
+func (err ReconcileError) Is(target error) bool {
+	return errors.Is(err.error, target)
+}
+
 func NewCompileTemplateError(err error) error {
 	return ReconcileError{err, CompileTemplateError}
 }

@@ -40,6 +40,10 @@ type AdmissionCtrl struct{}
 
 // Default implements admission.CustomDefaulter.
 func (a AdmissionCtrl) Default(ctx context.Context, obj runtime.Object) error {
+	// removing the finalizer is an update too: it must pass whatever became of the Secret
+	if mCtx, ok := obj.(*v1alpha1.ManagementContext); ok && mCtx.IsBeingDeleted() {
+		return nil
+	}
 	return SetDefaults(ctx, obj)
 }
 

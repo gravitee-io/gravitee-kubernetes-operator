@@ -18,6 +18,7 @@ import (
 	"context"
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/refs"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/env"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s/dynamic"
 	. "github.com/onsi/ginkgo/v2"
@@ -33,4 +34,44 @@ var _ = Describe("Resolving a Secret", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(reads()).To(ConsistOf("s3cret"))
 	})
+})
+
+var _ = Describe("Resolving a Secret in another namespace", func() {
+	ctx := context.Background()
+
+	deny := func(denied bool) {
+		previous := env.Config.DenyCrossNamespaceSecretRefs
+		env.Config.DenyCrossNamespaceSecretRefs = denied
+		DeferCleanup(func() { env.Config.DenyCrossNamespaceSecretRefs = previous })
+	}
+
+	It("resolves it by default", func() {
+		deny(false)
+
+		_, err := dynamic.ResolveSecret(ctx, &refs.NamespacedName{Name: "creds", Namespace: "default"}, "team-a")
+
+		Expect(err).NotTo(HaveOccurred())
+	})
+
+	It("refuses it when cross-namespace Secret refs are denied", func() {
+		deny(true)
+
+		_, err := dynamic.ResolveSecret(ctx, &refs.NamespacedName{Name: "creds", Namespace: "default"}, "team-a")
+
+		Expect(err).To(MatchError(dynamic.ErrRefInOtherNamespace))
+		Expect(err).To(MatchError(ContainSubstring(
+			"Secret [default/creds] is not in namespace [team-a]: cross-namespace Secret refs are denied")))
+	})
+
+	DescribeTable("resolves a ref in the resource's namespace when cross-namespace Secret refs are denied",
+		func(namespace string) {
+			deny(true)
+
+			_, err := dynamic.ResolveSecret(ctx, &refs.NamespacedName{Name: "creds", Namespace: namespace}, "default")
+
+			Expect(err).NotTo(HaveOccurred())
+		},
+		Entry("namespace named", "default"),
+		Entry("namespace left out", ""),
+	)
 })
