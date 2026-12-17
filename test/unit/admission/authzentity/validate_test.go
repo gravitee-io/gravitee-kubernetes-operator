@@ -36,6 +36,7 @@ import (
 	admission "github.com/gravitee-io/gravitee-kubernetes-operator/internal/admission/authzentity"
 	apimauthzentity "github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/authzentity"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
+	remotepayload "github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift/remote"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/env"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/search"
@@ -452,5 +453,49 @@ var _ = Describe("Detecting drift on an AuthzEntity whose Secret value holds tem
 		_, err := ctrl.ValidateUpdate(ctx, applied, edited)
 
 		Expect(err).To(MatchError(ContainSubstring("secret templates are not allowed when drift detection is enabled")))
+	})
+})
+
+var _ = Describe("Detecting drift on an AuthzEntity since the last write", func() {
+	ctx := context.Background()
+	ctrl := admission.NewAdmissionCtrl()
+
+	BeforeEach(func() {
+		platform.reset()
+		platform.answer(http.StatusOK, `{"hrid":"travel-agents"}`)
+		saved := env.Config.DriftDetection
+		env.Config.DriftDetection.Enabled = true
+		env.Config.DriftDetection.Policy = env.DriftPolicyDeny
+		DeferCleanup(func() { env.Config.DriftDetection = saved })
+	})
+
+	answer := func(targets, parents string) string {
+		return `{"hrid":"travel-agents","entityId":"agents","kind":"PRINCIPAL","entityType":"Group","active":true,` +
+			`"targets":` + targets + `,"parents":` + parents + `,"id":"3b9d0c2b"}`
+	}
+	group := func(id string) authzentity.Parent { return authzentity.Parent{EntityType: "Group", EntityID: id} }
+
+	// The platform answers targets and parents sorted; the entity lists them in its own order. The console added a
+	// parent and a target since the last write, and the edit copies both.
+	It("admits an edit holding the console's changes in another order than the platform's", func() {
+		cluster()
+		applied := newEntity("agents", "agents", authzpdp.Target{Scope: "orders@eu"}, authzpdp.Target{Scope: "default"})
+		applied.Spec.Parents = []authzentity.Parent{group("eu"), group("all")}
+		applied.Status.ID = "3b9d0c2b"
+		payload, err := remotepayload.Encode([]byte(answer(`["default","orders@eu"]`,
+			`[{"entityType":"Group","entityId":"all"},{"entityType":"Group","entityId":"eu"}]`)))
+		Expect(err).ToNot(HaveOccurred())
+		applied.SetRemotePayload(payload)
+		platform.answerGet(http.StatusOK, answer(`["default","hotels@eu","orders@eu"]`,
+			`[{"entityType":"Group","entityId":"all"},{"entityType":"Group","entityId":"eu"},`+
+				`{"entityType":"Group","entityId":"paris"}]`))
+		edited := applied.DeepCopy()
+		edited.Spec.Targets = append(edited.Spec.Targets, authzpdp.Target{Scope: "hotels@eu"})
+		edited.Spec.Parents = []authzentity.Parent{group("paris"), group("eu"), group("all")}
+
+		warnings, err := ctrl.ValidateUpdate(ctx, applied, edited)
+
+		Expect(err).ToNot(HaveOccurred())
+		Expect(warnings).To(BeEmpty(), "the stored answer is compared, not skipped")
 	})
 })

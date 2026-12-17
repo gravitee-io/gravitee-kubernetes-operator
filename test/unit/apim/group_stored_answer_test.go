@@ -25,11 +25,13 @@ import (
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/group"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
+	admissiongroup "github.com/gravitee-io/gravitee-kubernetes-operator/internal/admission/group"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim"
 	apimgroup "github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/group"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift/plain"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift/remote"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
 )
 
 var _ = Describe("apimgroup.StoredAnswer", func() {
@@ -178,5 +180,53 @@ var _ = Describe("apimgroup.DriftSpecs", func() {
 
 		Expect(report.Drifted()).To(BeTrue())
 		Expect(report.String()).To(ContainSubstring("console-added"))
+	})
+})
+
+var _ = Describe("Group webhook drift with a stored answer", func() {
+	member := func(sourceID string) sdk.GroupMember {
+		return sdk.GroupMember{Source: "memory", SourceId: sourceID, Roles: map[string]string{"API": "USER"}}
+	}
+
+	// webhook is the Group webhook's lifecycle, with its own drift rules, against an APIM that answers inAPIM.
+	webhook := func(inAPIM ...sdk.GroupMember) admissiongroup.Lifecycle {
+		a := admissiongroup.NewAdmissionCtrl().Lifecycle
+		a.ClientFactory = func(context.Context, *v1alpha1.Group) (*apim.SDKClient, error) { return nil, nil }
+		a.DryRun = func(context.Context, *apim.SDKClient, apimgroup.DTO) (*errors.AdmissionErrors, error) {
+			return errors.NewAdmissionErrors(), nil
+		}
+		a.GetRemote = func(_ context.Context, _ *apim.SDKClient, dto apimgroup.DTO) (apimgroup.DTO, error) {
+			dto.Members = inAPIM
+			return dto, nil
+		}
+		return a
+	}
+
+	// storedWith returns a synced group with drift detection on, whose status keeps an answer listing members.
+	storedWith := func(members ...sdk.GroupMember) *v1alpha1.Group {
+		GinkgoHelper()
+		grp := developers()
+		grp.Annotations = map[string]string{core.DriftDetectionAnnotation: "true"}
+		grp.Status.ID = "4d1c5f0a-0000-0000-0000-000000000001"
+		answer, err := json.Marshal(sdk.GroupState{Hrid: "default-developers", Name: "Developers", Members: members})
+		Expect(err).ToNot(HaveOccurred())
+		payload, err := remote.Encode(answer)
+		Expect(err).ToNot(HaveOccurred())
+		grp.SetRemotePayload(payload)
+		return grp
+	}
+
+	It("pairs members by identity: an order APIM changed on its own is not drift", func() {
+		old := storedWith(member("a"), member("b"))
+		updated := old.DeepCopy()
+		updated.Spec.Members = []group.Member{
+			{Source: "memory", SourceID: "a", Roles: map[group.RoleScope]string{group.APIRoleScope: "USER"}},
+			{Source: "memory", SourceID: "b", Roles: map[group.RoleScope]string{group.APIRoleScope: "USER"}},
+		}
+		old.Spec.Members = updated.Spec.Members
+
+		errs := webhook(member("b"), member("a")).ValidateUpdate(context.Background(), old, updated)
+
+		Expect(errs.Severe).To(BeEmpty())
 	})
 })
