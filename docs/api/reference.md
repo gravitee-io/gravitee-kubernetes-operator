@@ -4326,7 +4326,7 @@ _Appears in:_
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
 | `name` _string_ | Name of the header, e.g. Authorization. |  | Required: \{\} <br /> |
-| `value` _string_ | Full header value: `Bearer <token>` for a bearer token, `Basic <base64>` for basic<br />credentials, or the raw key for an API-key header. Use templating to read it from a<br />Secret: [[ secret `my-secret/token` ]]. Never returned by the platform. |  | Required: \{\} <br /> |
+| `value` _string_ | Full header value: `Bearer <token>` for a bearer token, `Basic <base64>` for basic<br />credentials, or the raw key for an API-key header. Use templating to read it from a<br />Secret: [[ secret `my-secret/token` ]], with gravitee.io/drift-detection: "false" on the<br />resource: a secret template is refused while drift detection is on. Never returned by the platform. |  | Required: \{\} <br /> |
 
 
 #### OAuth2Auth
@@ -4344,7 +4344,7 @@ _Appears in:_
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
 | `clientId` _string_ |  |  | Required: \{\} <br /> |
-| `clientSecret` _string_ | Client secret, a literal or a templated Secret value. Never returned by the platform. |  | Required: \{\} <br /> |
+| `clientSecret` _string_ | Client secret, a literal or a templated Secret value. A secret template is refused while drift<br />detection is on: set gravitee.io/drift-detection: "false" to use one. Never returned by the platform. |  | Required: \{\} <br /> |
 | `tokenUrl` _string_ | Token endpoint of the authorization server. |  | Format: uri <br />Required: \{\} <br /> |
 | `scope` _string_ |  |  | Optional: \{\} <br /> |
 
@@ -6219,7 +6219,7 @@ _Appears in:_
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
 | `apiKeyHeader` _string_ | Name of the header carrying the key. |  | Required: \{\} <br /> |
-| `apiKey` _string_ | The key: a literal, a secret:// URI resolved by the gateway, or a templated Secret value<br />([[ secret `my-secret/key` ]]). Never returned by the platform. |  | Required: \{\} <br /> |
+| `apiKey` _string_ | The key: a literal, a secret:// URI resolved by the gateway, or a templated Secret value<br />([[ secret `my-secret/key` ]]).<br />A secret template is refused while drift detection is on: use a secret:// URI, or set<br />gravitee.io/drift-detection: "false". Never returned by the platform. |  | Required: \{\} <br /> |
 
 
 #### APIKeySource
@@ -6267,7 +6267,7 @@ _Appears in:_
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
 | `username` _string_ |  |  | Required: \{\} <br /> |
-| `password` _string_ | A literal, a secret:// URI resolved by the gateway, or a templated Secret value.<br />Never returned by the platform. |  | Required: \{\} <br /> |
+| `password` _string_ | A literal, a secret:// URI resolved by the gateway, or a templated Secret value.<br />A secret template is refused while drift detection is on: use a secret:// URI, or set<br />gravitee.io/drift-detection: "false". Never returned by the platform. |  | Required: \{\} <br /> |
 
 
 #### BearerAuth
@@ -6283,7 +6283,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `token` _string_ | The token: a literal, a secret:// URI resolved by the gateway, or a templated Secret value.<br />Never returned by the platform. |  | Required: \{\} <br /> |
+| `token` _string_ | The token: a literal, a secret:// URI resolved by the gateway, or a templated Secret value.<br />A secret template is refused while drift detection is on: use a secret:// URI, or set<br />gravitee.io/drift-detection: "false". Never returned by the platform. |  | Required: \{\} <br /> |
 
 
 #### ConditionSelector
@@ -6507,7 +6507,7 @@ _Appears in:_
 | `authorizeUrl` _string_ |  |  | Format: uri <br />Required: \{\} <br /> |
 | `tokenUrl` _string_ |  |  | Format: uri <br />Required: \{\} <br /> |
 | `clientId` _string_ |  |  | Required: \{\} <br /> |
-| `clientSecret` _string_ | A literal, a secret:// URI resolved by the gateway, or a templated Secret value.<br />Never returned by the platform. |  | Required: \{\} <br /> |
+| `clientSecret` _string_ | A literal, a secret:// URI resolved by the gateway, or a templated Secret value.<br />A secret template is refused while drift detection is on: use a secret:// URI, or set<br />gravitee.io/drift-detection: "false". Never returned by the platform. |  | Required: \{\} <br /> |
 | `scopes` _string array_ |  |  | Optional: \{\} <br /> |
 
 
@@ -6529,7 +6529,7 @@ _Appears in:_
 | `introspectionEndpointMethod` _[IntrospectionMethod](#introspectionmethod)_ |  |  | Enum: [GET POST] <br />Required: \{\} <br /> |
 | `clientId` _string_ |  |  | Optional: \{\} <br /> |
 | `userInfoEndpoint` _string_ |  |  | Optional: \{\} <br /> |
-| `clientSecret` _string_ | A literal, a secret:// URI resolved by the gateway, or a templated Secret value.<br />Never returned by the platform. |  | Optional: \{\} <br /> |
+| `clientSecret` _string_ | A literal, a secret:// URI resolved by the gateway, or a templated Secret value.<br />A secret template is refused while drift detection is on: use a secret:// URI, or set<br />gravitee.io/drift-detection: "false". Never returned by the platform. |  | Optional: \{\} <br /> |
 
 
 #### Plan

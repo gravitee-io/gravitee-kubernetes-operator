@@ -94,8 +94,7 @@ spec:
                             clientId:
                               type: string
                             clientSecret:
-                              description: Client secret, a literal or a templated Secret value. Never
-                                returned by the platform.
+                              description: Client secret, a literal or a templated Secret value.
                               type: string
                             scope:
                               type: string

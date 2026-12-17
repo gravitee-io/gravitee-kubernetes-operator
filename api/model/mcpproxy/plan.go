@@ -106,7 +106,8 @@ type OAuth2GenericProvider struct {
 	// +kubebuilder:validation:Optional
 	UserInfoEndpoint *string `json:"userInfoEndpoint,omitempty"`
 	// A literal, a secret:// URI resolved by the gateway, or a templated Secret value.
-	// Never returned by the platform.
+	// A secret template is refused while drift detection is on: use a secret:// URI, or set
+	// gravitee.io/drift-detection: "false". Never returned by the platform.
 	// +kubebuilder:validation:Optional
 	ClientSecret *string `json:"clientSecret,omitempty"`
 }
