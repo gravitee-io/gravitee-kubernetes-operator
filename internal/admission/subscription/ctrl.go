@@ -46,6 +46,11 @@ func NewAdmissionCtrl() AdmissionCtrl {
 			ToDTO:           apimsubscription.ToDTO,
 			DryRun:          apimsubscription.DryRun,
 			GetRemote:       apimsubscription.GetRemote,
+			StoredRemote:    apimsubscription.StoredRemote,
+			DriftSpecs: func(stored, newer, remote apimsubscription.DTO, _ string) (any, any, any) {
+				return apimsubscription.DriftSpecs(stored, newer, remote)
+			},
+			DriftKeys: apimsubscription.DriftKeys,
 		}),
 	}
 }

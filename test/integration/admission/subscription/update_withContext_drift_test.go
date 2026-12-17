@@ -90,7 +90,9 @@ var _ = Describe("Validate drift", labels.WithContext, func() {
 
 		Eventually(func() error {
 			_, err := admissionCtrl.ValidateUpdate(ctx, fixtures.Subscription, newObj)
-			return assert.DriftDetected("endingAt: \"2060-12-25T09:12:28Z\" != \"2070-11-28T12:20:00Z\"", err)
+			return assert.DriftDetected(
+				"--- GKO\n+++ Remote\n@@\n-endingAt: \"2060-12-25T09:12:28Z\"\n+endingAt: \"2070-11-28T12:20:00Z\"", err,
+			)
 		}, constants.EventualTimeout, interval).Should(Succeed())
 	})
 })

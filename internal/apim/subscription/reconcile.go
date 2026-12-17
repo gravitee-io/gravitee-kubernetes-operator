@@ -38,7 +38,15 @@ func Upsert(ctx context.Context, client *apim.SDKClient, dto DTO) (Response, err
 	if resp.JSON200 == nil {
 		return Response{}, errors.UnexpectedSDKResponse(resp.HTTPResponse)
 	}
-	return Response{State: *resp.JSON200, Legacy: dto.Legacy}, nil
+	return Response{State: *resp.JSON200, Answer: resp.Body, Legacy: dto.Legacy}, nil
+}
+
+// StoredAnswer returns APIM's answer to an upsert, for ResourceLifecycle.StoredAnswer.
+func StoredAnswer(resp Response) ([]byte, bool) {
+	if resp.Answer == nil {
+		return nil, false
+	}
+	return resp.Answer, true
 }
 
 // Delete removes the subscription from APIM. A subscription already gone counts as deleted.
