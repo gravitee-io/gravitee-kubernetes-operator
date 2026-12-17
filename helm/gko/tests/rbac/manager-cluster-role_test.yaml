@@ -75,3 +75,39 @@ tests:
       - equal:
           path: metadata.annotations['gravitee.io/scope']
           value: test
+
+  - it: Should let the Gateway API controller create and delete API definitions
+    set:
+      gatewayAPI:
+        controller:
+          enabled: true
+    asserts:
+      - contains:
+          path: rules
+          content:
+            apiGroups:
+              - gravitee.io
+            resources:
+              - apiv4definitions
+            verbs:
+              - create
+              - delete
+              - get
+              - list
+              - update
+              - watch
+
+  - it: Should not create nor delete API definitions without the Gateway API controller
+    asserts:
+      - contains:
+          path: rules
+          content:
+            apiGroups:
+              - gravitee.io
+            resources:
+              - apiv4definitions
+            verbs:
+              - get
+              - list
+              - update
+              - watch
