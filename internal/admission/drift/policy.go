@@ -19,7 +19,6 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift/plain"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/env"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
@@ -46,22 +45,6 @@ func ApplyRemoteFetchPolicy(obj client.Object, err error, errs *errors.Admission
 		},
 		errs,
 	)
-}
-
-// CompareWithRemote compares the old and new DTOs of obj with the remote one, merges both results
-// (see drift.Merge) and applies the drift policy when drift remains. Values holding one of the given
-// secrets are never printed.
-func CompareWithRemote(obj client.Object, oldDTO, newDTO, remote any, secrets []string, errs *errors.AdmissionErrors) {
-	ns := obj.GetNamespace()
-	oldVsRemote := drift.DetectWithNamespace(oldDTO, remote, ns)
-	newVsRemote := drift.DetectWithNamespace(newDTO, remote, ns)
-
-	result := drift.Merge(oldVsRemote, newVsRemote)
-	if !result.DriftDetected() {
-		return
-	}
-	result.Redact(secrets)
-	applyPolicy(env.Config.DriftDetection.Policy, driftMessage(obj, result.String), errs)
 }
 
 // CompareSinceLastWrite applies the drift policy when APIM changed a value since the operator's last write that the
