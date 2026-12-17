@@ -294,7 +294,7 @@ func syncPending[T core.ContextAwareObject](obj T) bool {
 
 // compareSinceLastWrite compares the remote with APIM's answer at the operator's last write, which the status of
 // oldObj keeps, and newDTO with the remote on the paths that changed since. Without such an answer it warns and
-// admits: the next write stores one.
+// admits: the next write stores one, unless the last answer was too large to store.
 func (a AdmissionLifecycle[T, D, C]) compareSinceLastWrite(
 	oldObj, newCopy T, newDTO, remote D, secrets []string, errs *errors.AdmissionErrors,
 ) {
@@ -305,6 +305,10 @@ func (a AdmissionLifecycle[T, D, C]) compareSinceLastWrite(
 	stored, ok, err := a.StoredRemote(oldObj, newDTO)
 	if err != nil {
 		errs.AddWarningf("drift detection skipped: the answer APIM gave at the last write cannot be read: %s", err)
+		return
+	}
+	if !ok && answerTooLarge(oldObj) {
+		errs.AddWarning(answerTooLargeMessage)
 		return
 	}
 	if !ok {
