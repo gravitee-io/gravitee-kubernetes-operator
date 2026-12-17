@@ -220,6 +220,65 @@ tests:
           path: data.DRIFT_DETECTION_ON_FETCH_FAILURE
           value: warn
 
+  - it: Should allow cross-namespace Secret and ConfigMap refs by default
+    asserts:
+      - notExists:
+          path: data.CROSS_NAMESPACE_SECRET_REFS
+      - notExists:
+          path: data.CROSS_NAMESPACE_CONFIGMAP_REFS
+
+  - it: Should allow cross-namespace refs when the values are missing
+    set:
+      manager:
+        crossNamespaceRefs: null
+    asserts:
+      - notExists:
+          path: data.CROSS_NAMESPACE_SECRET_REFS
+      - notExists:
+          path: data.CROSS_NAMESPACE_CONFIGMAP_REFS
+
+  - it: Should deny cross-namespace Secret refs only
+    set:
+      manager:
+        crossNamespaceRefs:
+          secrets: deny
+    asserts:
+      - equal:
+          path: data.CROSS_NAMESPACE_SECRET_REFS
+          value: deny
+      - notExists:
+          path: data.CROSS_NAMESPACE_CONFIGMAP_REFS
+
+  - it: Should deny cross-namespace ConfigMap refs only
+    set:
+      manager:
+        crossNamespaceRefs:
+          configmaps: deny
+    asserts:
+      - notExists:
+          path: data.CROSS_NAMESPACE_SECRET_REFS
+      - equal:
+          path: data.CROSS_NAMESPACE_CONFIGMAP_REFS
+          value: deny
+
+  - it: Should refuse an unknown cross-namespace Secret refs value
+    set:
+      manager:
+        crossNamespaceRefs:
+          secrets: Deny
+    asserts:
+      - failedTemplate:
+          errorMessage: manager.crossNamespaceRefs.secrets must be allow or deny, got "Deny"
+
+  - it: Should refuse a boolean cross-namespace ConfigMap refs value
+    set:
+      manager:
+        crossNamespaceRefs:
+          configmaps: false
+    asserts:
+      - failedTemplate:
+          errorMessage: manager.crossNamespaceRefs.configmaps must be allow or deny, got "false"
+
   - it: Should not require a webhook client certificate by default
     asserts:
       - notExists:
