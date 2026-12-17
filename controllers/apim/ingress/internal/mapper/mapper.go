@@ -197,17 +197,17 @@ func buildRouting(path *indexedPath) []base.FlowStep {
 func (m *Mapper) buildNoHostCondition(path *indexedPath) *string {
 	condition := el.Empty()
 	for host := range m.hosts {
-		condition = condition.And(noHostCondition.Format(host))
+		condition = condition.And(noHostCondition.Format(el.Literal(host)))
 	}
 	contextPath := strings.TrimSuffix(path.Path, rootPath)
-	condition = condition.And(pathCondition.Format(contextPath))
+	condition = condition.And(pathCondition.Format(el.Literal(contextPath)))
 	return m.storeCondition(condition)
 }
 
 func (m *Mapper) buildHostCondition(rule v1.IngressRule, path *indexedPath) *string {
-	condition := hostCondition.Format(rule.Host)
+	condition := hostCondition.Format(el.Literal(rule.Host))
 	contextPath := strings.TrimSuffix(path.Path, rootPath)
-	condition = condition.And(pathCondition.Format(contextPath))
+	condition = condition.And(pathCondition.Format(el.Literal(contextPath)))
 	return m.storeCondition(condition)
 }
 
