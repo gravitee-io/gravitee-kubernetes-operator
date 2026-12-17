@@ -100,10 +100,24 @@ func DeployGateway(
 		return err
 	}
 
-	if deployment, err := getDeployment(ctx, gw, params, portMapping, configData); err != nil {
+	password, err := EnsureTechnicalAPISecret(ctx, gw)
+	if err != nil {
+		return err
+	}
+
+	if deployment, err := getDeployment(ctx, gw, params, portMapping, configData, password); err != nil {
 		return err
 	} else if err := CreateOrUpdate(ctx, deployment, func() error {
+<<<<<<< HEAD
 		return buildDeployment(ctx, gw, params, deployment, portMapping, configData)
+=======
+		if err := buildDeployment(ctx, gw, params, deployment, portMapping, configData, password); err != nil {
+			return err
+		}
+		applyInfrastructureMetadata(deployment, infraLabels, infraAnnotations)
+		applyInfrastructureMetadataToPodTemplate(&deployment.Spec.Template, infraLabels, infraAnnotations)
+		return nil
+>>>>>>> 5714040 (fix(gateway-api): give each Gateway its own technical API password (GKO-3531))
 	}); err != nil {
 		return err
 	}
@@ -255,6 +269,7 @@ func getDeployment(
 	params *v1alpha1.GatewayClassParameters,
 	portMapping map[gwAPIv1.PortNumber]int32,
 	config map[string]string,
+	technicalAPIPassword string,
 ) (*appV1.Deployment, error) {
 	labels := GwAPIv1GatewayLabels(gw.Object.Name)
 	deployment := DefaultGatewayDeployment.DeepCopy()
@@ -265,7 +280,7 @@ func getDeployment(
 
 	setOwnerReference(gw.Object, deployment)
 
-	if err := buildDeployment(ctx, gw, params, deployment, portMapping, config); err != nil {
+	if err := buildDeployment(ctx, gw, params, deployment, portMapping, config, technicalAPIPassword); err != nil {
 		return nil, err
 	}
 
@@ -279,6 +294,7 @@ func buildDeployment(
 	deployment *appV1.Deployment,
 	portMapping map[gwAPIv1.PortNumber]int32,
 	config map[string]string,
+	technicalAPIPassword string,
 ) error {
 	labels := GwAPIv1GatewayLabels(gw.Object.Name)
 
@@ -291,6 +307,7 @@ func buildDeployment(
 	}
 
 	prepareContainer(template, gw, params, portMapping)
+	SetTechnicalAPICredentials(template, TechnicalAPISecretName(gw.Object.Name), technicalAPIPassword)
 
 	template.Spec.Volumes = getVolumes(gw, params)
 

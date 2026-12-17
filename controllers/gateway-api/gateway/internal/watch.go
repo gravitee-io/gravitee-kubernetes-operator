@@ -236,9 +236,6 @@ func requestsFromSecret(ctx context.Context, obj client.Object) []reconcile.Requ
 	if !ok {
 		return nil
 	}
-	if !secret.DeletionTimestamp.IsZero() {
-		return nil
-	}
 	listOpts := &client.ListOptions{
 		Namespace: secret.Namespace,
 	}
@@ -249,6 +246,15 @@ func requestsFromSecret(ctx context.Context, obj client.Object) []reconcile.Requ
 	}
 	var reqs []reconcile.Request
 	for _, gw := range list.Items {
+		// An edited or deleted technical API Secret redeploys its Gateway: the probes carry the
+		// password, and a deleted Secret is created again.
+		if k8s.IsTechnicalAPISecret(secret, &gw) {
+			reqs = append(reqs, buildRequest(gw))
+			continue
+		}
+		if !secret.DeletionTimestamp.IsZero() {
+			continue
+		}
 		for _, l := range gw.Spec.Listeners {
 			if hasSecretRef(l, secret) {
 				reqs = append(reqs, buildRequest(gw))
