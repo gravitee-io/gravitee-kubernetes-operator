@@ -18,6 +18,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"reflect"
 
 	sdk "github.com/gravitee-io/gravitee-automation-sdk/apim-sdk/pkg/sdk"
 	"github.com/gravitee-io/gravitee-automation-sdk/common/pkg/unstructured"
@@ -347,7 +348,29 @@ var _ = Describe("Subscription model alignment", func() {
 
 		Expect(json.Marshal(n)).To(MatchJSON(mustMarshal(s)))
 	})
+
+	It("fills every field of the spec, so that a field the SDK adds fails here until the resource maps it", func() {
+		Expect(zeroFields(reflect.ValueOf(subDTO(webhookSub()).Subscription), "spec")).To(BeEmpty())
+	})
 })
+
+// zeroFields lists the paths of the fields of a struct left at their zero value, nested structs included.
+func zeroFields(v reflect.Value, at string) []string {
+	if v.Kind() == reflect.Pointer && !v.IsNil() {
+		v = v.Elem()
+	}
+	if v.Kind() != reflect.Struct {
+		if v.IsZero() || (v.Kind() == reflect.Slice || v.Kind() == reflect.Map) && v.Len() == 0 {
+			return []string{at}
+		}
+		return nil
+	}
+	var zero []string
+	for i := range v.NumField() {
+		zero = append(zero, zeroFields(v.Field(i), at+"."+v.Type().Field(i).Name)...)
+	}
+	return zero
+}
 
 func mustMarshal(v any) []byte {
 	GinkgoHelper()
@@ -361,6 +384,7 @@ func webhookSub() *v1alpha1.Subscription {
 	return resolvedSub(func(sub *v1alpha1.Subscription) {
 		sub.Spec.EndingAt = new("2040-12-25T09:12:28Z")
 		sub.Spec.Metadata = map[string]string{"team": "orders"}
+		sub.Spec.ApiKeys = []subscription.ApiKeySpec{{Key: "a-custom-key-of-at-least-32-characters", ExpireAt: new("2040-01-01T00:00:00Z")}}
 		config := utils.NewGenericStringMap()
 		config.Put("callbackUrl", "https://example.com/hook")
 		config.Put("headers", []any{
