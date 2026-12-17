@@ -68,6 +68,40 @@ var _ = Describe("apiv4.DriftSpecs", func() {
 		})
 	})
 
+	Describe("response templates, Go maps of the SDK type", func() {
+		withTemplates := func(templates map[string]map[string]sdk.ResponseTemplate) sdk.ApiV4 {
+			return sdk.ApiV4{ResponseTemplates: templates}
+		}
+		jsonTemplate := func(headers map[string]string) map[string]sdk.ResponseTemplate {
+			return map[string]sdk.ResponseTemplate{"application/json": {Status: 504, Headers: headers}}
+		}
+		declared := map[string]map[string]sdk.ResponseTemplate{
+			"GATEWAY_TIMEOUT": jsonTemplate(map[string]string{"x-reason": "timeout"}),
+		}
+
+		It("refuses a template the console added: a key missing from a map the resource sets is drift", func() {
+			inAPIM := map[string]map[string]sdk.ResponseTemplate{
+				"GATEWAY_TIMEOUT": declared["GATEWAY_TIMEOUT"],
+				"API_KEY_MISSING": {"*/*": {Status: 401}},
+			}
+
+			report := compare(withTemplates(declared), withTemplates(declared), withTemplates(inAPIM))
+
+			Expect(report.String()).To(Equal("--- GKO\n+++ Remote\n@@\n+responseTemplates.API_KEY_MISSING.*/*.status: 401\n"))
+		})
+
+		It("refuses a header the console added to a template the resource sets", func() {
+			inAPIM := map[string]map[string]sdk.ResponseTemplate{
+				"GATEWAY_TIMEOUT": jsonTemplate(map[string]string{"x-reason": "timeout", "retry-after": "5"}),
+			}
+
+			report := compare(withTemplates(declared), withTemplates(declared), withTemplates(inAPIM))
+
+			Expect(report.String()).To(Equal("--- GKO\n+++ Remote\n@@\n" +
+				"+responseTemplates.GATEWAY_TIMEOUT.application/json.headers.retry-after: \"5\"\n"))
+		})
+	})
+
 	Describe("plan order, when the resource gives every plan one", func() {
 		a, b, c := sdk.PlanV4{Hrid: "a"}, sdk.PlanV4{Hrid: "b"}, sdk.PlanV4{Hrid: "c"}
 		compareOrder := func(stored, remote []sdk.PlanV4, planOrder []string) plain.Report {
@@ -184,14 +218,49 @@ var _ = Describe("apiv4.DriftSpecs", func() {
 		))
 	})
 
-	It("leaves APIM the categories and groups of a resource that sets none: the CRD defaults them to empty lists", func() {
-		report := compare(
-			sdk.ApiV4{},
-			sdk.ApiV4{Categories: []string{}, Groups: []string{}},
-			sdk.ApiV4{Categories: []string{"ops"}, Groups: []string{"ops"}},
+	Describe("members, categories and groups a resource leaves out or empty: APIM's write clears them", func() {
+		ops := sdk.Member{Source: "memory", SourceId: "ops", Role: "USER"}
+		atLastWrite := sdk.ApiV4{Description: new("v1")}
+		addedInAPIM := map[string]sdk.ApiV4{
+			"members":    {Description: new("v1"), Members: []sdk.Member{ops}},
+			"categories": {Description: new("v1"), Categories: []string{"ops"}},
+			"groups":     {Description: new("v1"), Groups: []string{"ops"}},
+		}
+		resource := func(empty bool) sdk.ApiV4 {
+			spec := sdk.ApiV4{Description: new("v2")}
+			if empty {
+				spec.Members, spec.Categories, spec.Groups = []sdk.Member{}, []string{}, []string{}
+			}
+			return spec
+		}
+
+		DescribeTable("refuses an update after the console added one",
+			func(list string, empty bool, reported string) {
+				report := compare(atLastWrite, resource(empty), addedInAPIM[list])
+
+				Expect(report.String()).To(ContainSubstring(reported))
+			},
+			Entry("a member, resource without members", "members", false, "+members[memory:ops]"),
+			Entry("a member, resource with no members", "members", true, "+members[memory:ops]"),
+			Entry("a category, resource without categories", "categories", false, "+categories:\n+- ops"),
+			Entry("a category, resource with no categories", "categories", true, "+categories:\n+- ops"),
+			Entry("a group, resource without groups", "groups", false, "+groups:\n+- ops"),
+			Entry("a group, resource with no groups", "groups", true, "+groups:\n+- ops"),
 		)
 
-		Expect(report.Drifted()).To(BeFalse())
+		DescribeTable("admits the update when the console added none",
+			func(empty bool) {
+				Expect(compare(atLastWrite, resource(empty), atLastWrite).Drifted()).To(BeFalse())
+			},
+			Entry("resource without them", false),
+			Entry("resource with empty lists", true),
+		)
+
+		It("admits the update when APIM added one at the last write: its answer holds it", func() {
+			withOps := addedInAPIM["members"]
+
+			Expect(compare(withOps, resource(false), withOps).Drifted()).To(BeFalse())
+		})
 	})
 
 	It("admits a resource listing only unknown groups after the console removed every group", func() {
