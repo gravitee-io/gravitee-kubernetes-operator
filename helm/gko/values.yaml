@@ -111,9 +111,9 @@ manager:
   ## @param manager.hostNetwork Use the host's network namespace. Please see https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/pod-v1/#hosts-namespaces about this topic. 
   hostNetwork: false
   scope:
-    ## @param manager.scope.cluster Use false to listen only in the release namespace.
+    ## @param manager.scope.cluster Use false to listen only in the release namespace. Secret and ConfigMap references resolve in any namespace the operator can read, unless `manager.crossNamespaceRefs` denies it.
     cluster: true
-    ## @param manager.scope.namespaces Setting this list of namespaces will result in the operator listening only in this namespaces.
+    ## @param manager.scope.namespaces Setting this list of namespaces will result in the operator listening only in this namespaces. Secret and ConfigMap references resolve in any namespace the operator can read, unless `manager.crossNamespaceRefs` denies it.
     namespaces: []
   ## @param manager.applyCRDs If true, the manager will patch Custom Resource Definitions on startup.
   ## Please be aware that this will apply to Custom Resource Definitions 
@@ -216,6 +216,11 @@ manager:
     onFetchFailure:
       ## @param manager.driftDetection.onFetchFailure.policy Policy if fetching the remote state fails (non-404 errors or network): `deny` blocks the update with an error message; `warn` displays a kubectl warning but allows the update; `allow` logs the error as a warning in the controller logs only.
       policy: deny
+  crossNamespaceRefs:
+    ## @param manager.crossNamespaceRefs.secrets Namespaces a Secret reference can point to: `auth.secretRef` and `cloud.secretRef` on a ManagementContext, `auth.secretRef` on an AMContext, and client certificate `ref`s to a Secret on an Application. `allow`: any namespace the operator can read. `deny`: the resource's namespace only, also used when the reference names none. Other values fail the install. Does not apply to references between resources, such as `contextRef`.
+    secrets: allow
+    ## @param manager.crossNamespaceRefs.configmaps Namespaces a ConfigMap reference can point to: client certificate `ref`s to a ConfigMap on an Application. Same values as `manager.crossNamespaceRefs.secrets`.
+    configmaps: allow
 
 ## @section Ingress Controller
 ## @descriptionStart
