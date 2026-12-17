@@ -136,3 +136,13 @@ data:
   {{- else }}
   ENABLE_TEMPLATING: "false"
   {{- end }}
+  {{- $refs := .Values.manager.crossNamespaceRefs | default dict }}
+  {{- range $key, $var := dict "secrets" "CROSS_NAMESPACE_SECRET_REFS" "configmaps" "CROSS_NAMESPACE_CONFIGMAP_REFS" }}
+  {{- $value := hasKey $refs $key | ternary (get $refs $key) "allow" | toString }}
+  {{- if not (has $value (list "allow" "deny")) }}
+  {{- fail (printf "manager.crossNamespaceRefs.%s must be allow or deny, got %q" $key $value) }}
+  {{- end }}
+  {{- if eq $value "deny" }}
+  {{ $var }}: deny
+  {{- end }}
+  {{- end }}

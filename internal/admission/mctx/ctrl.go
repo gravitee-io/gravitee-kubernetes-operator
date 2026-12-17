@@ -36,6 +36,10 @@ func (a AdmissionCtrl) SetupWithManager(mgr ctrl.Manager) error {
 type AdmissionCtrl struct{}
 
 func (a AdmissionCtrl) Default(ctx context.Context, obj *v1alpha1.ManagementContext) error {
+	// removing the finalizer is an update too: it must pass whatever became of the Secret
+	if obj.IsBeingDeleted() {
+		return nil
+	}
 	return SetDefaults(ctx, obj)
 }
 
