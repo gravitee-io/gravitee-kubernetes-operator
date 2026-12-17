@@ -274,7 +274,7 @@ var _ = Describe("SharedPolicyGroup drift on APIM's answer at the last write", f
 			state["steps"] = []any{headers, map[string]any{"enabled": true, "policy": "rate-limit", "name": "Rate Limit",
 				"description": "k8s rate limit", "configuration": map[string]any{"addHeaders": true,
 					"rate": map[string]any{"limit": 10, "periodTime": 1, "periodTimeUnit": "MINUTES"}},
-				"condition": "{#request.headers['x-limited'] != null}",
+				"condition":        "{#request.headers['x-limited'] != null}",
 				"messageCondition": "{#message.headers['x-limited'] != null}"}}
 		})
 		resource.Steps = withHeaders.Steps
