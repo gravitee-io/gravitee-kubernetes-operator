@@ -15,7 +15,6 @@
 package template
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -186,14 +185,18 @@ func exec(ctx context.Context, text, ns string, updateObjectMetadata bool) (stri
 		return "", err
 	}
 
-	buf := new(bytes.Buffer)
-	writer := bufio.NewWriter(buf)
-	if err = t.Execute(writer, make(map[string]string)); err != nil {
-		uErr := errors.Unwrap(errors.Unwrap(err))
-		return "", uErr
+	if err = checkGrammar(t); err != nil {
+		return "", err
 	}
 
-	if err = writer.Flush(); err != nil {
+	buf := new(bytes.Buffer)
+	if err = t.Execute(&limitedWriter{w: buf, n: maxOutput}, make(map[string]string)); err != nil {
+		if errors.Is(err, errOutputTooLarge) {
+			return "", err
+		}
+		if uErr := errors.Unwrap(errors.Unwrap(err)); uErr != nil {
+			return "", uErr
+		}
 		return "", err
 	}
 

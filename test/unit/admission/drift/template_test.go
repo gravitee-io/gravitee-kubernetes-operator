@@ -53,6 +53,7 @@ const (
 	removedKeySecret   = "[[ secret `client/removed` ]]"
 	emptiedKeySecret   = "[[ secret `client/emptied` ]]"
 	unreadableSecret   = "[[ secret `unreadable/value` ]]"
+	unsupportedForm    = "[[ printf `%s` (secret `client/current`) ]]"
 )
 
 var _ = Describe("Drift detection on templated values", func() {
@@ -127,6 +128,26 @@ var _ = Describe("Drift detection on templated values", func() {
 		Entry("the key was removed from the Secret", removedKeySecret),
 		Entry("the key was emptied in the Secret", emptiedKeySecret),
 	)
+
+	It("skips drift detection with a warning when the old version holds an unsupported template form", func() {
+		errs := validateTemplated(unsupportedForm, currentSecret, "changed-in-apim")
+
+		Expect(errs.Severe).To(BeEmpty())
+		Expect(errs.Warning).To(ConsistOf(HaveField("Message", And(
+			ContainSubstring("drift detection skipped, the previous version no longer resolves"),
+			ContainSubstring("is not supported, only [[ secret")))))
+	})
+
+	It("refuses an update whose new version holds an unsupported template form", func() {
+		updated := templatedDictionary(unsupportedForm)
+
+		errs := validate(admissionRequest(updated), templatedDictionary(unsupportedForm), updated,
+			"current-value", noRefs)
+
+		Expect(errs.Severe).To(ConsistOf(HaveField("Message", And(
+			ContainSubstring("could not compile templates for 'new' CRD"),
+			ContainSubstring("is not supported")))))
+	})
 
 	It("refuses the update when a Secret of the old version cannot be read", func() {
 		errs := validateTemplated(unreadableSecret, currentSecret, "changed-in-apim")
