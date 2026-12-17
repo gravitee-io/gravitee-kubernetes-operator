@@ -77,7 +77,7 @@ func WithSecretRecorder(ctx context.Context) (context.Context, func() []string) 
 }
 
 // WithoutSecretRecorder returns a context in which the values secret templates resolve to are not recorded: for
-// objects whose resolved values never reach a payload, such as a context's credentials.
+// objects whose resolved values never reach a payload, such as a resource another one refers to.
 func WithoutSecretRecorder(ctx context.Context) context.Context {
 	return context.WithValue(ctx, resolvedSecretsKey, new([]string))
 }

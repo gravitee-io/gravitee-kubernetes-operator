@@ -190,7 +190,7 @@ Documentation, AuthzEntity, AuthzPdp, AuthzPolicy, AuthzSchema, McpProxy, Catalo
   The SDK's `drift:` tags are not read.
 - With drift detection on, a resource's own `[[ secret ]]` template is refused by the webhook and by the reconcile
   when the resource reaches a server, through its own management context or another resource's (a subscription
-  through its API's). A management context's own secret template does not count.
+  through its API's). A secret template in its management context or in a resource it refers to does not count.
 
 #### Testing
 
