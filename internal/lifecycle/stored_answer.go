@@ -36,7 +36,8 @@ const secretWithDriftMessage = "secret templates are not allowed when drift dete
 // secretWithDrift tells whether obj resolved a secret template of its own while drift detection is on for it and it
 // syncs with a remote, through its own management context or another resource's (a subscription through its API's):
 // drift detection compares with the stored answer, which would hold the secret's value. A resource that reaches no
-// remote stores nothing. A management context's own secret template is not obj's: it is never recorded.
+// remote stores nothing. A secret template of a resource obj refers to (its management context, the API of a
+// subscription) is not obj's: it is never recorded.
 func secretWithDrift(obj core.ContextAwareObject, resolvedSecrets []string, reachesRemote bool) bool {
 	return len(resolvedSecrets) > 0 && reachesRemote && drift.IsDriftEnabled(obj)
 }
