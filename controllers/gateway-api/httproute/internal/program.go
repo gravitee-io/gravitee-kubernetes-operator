@@ -19,6 +19,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	goerrors "errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -149,6 +150,9 @@ func ProgramConfigMap(ctx context.Context, route *gwAPIv1.HTTPRoute) error {
 		if err != nil {
 			return err
 		}
+		if !k8s.OwnsConfigMap(existing, isRouteOwner(route)) {
+			return fmt.Errorf("%w: [%s/%s]", ErrConfigMapNotManaged, existing.Namespace, existing.Name)
+		}
 		existing.Labels = cm.Labels
 		existing.Data = cm.Data
 		existing.SetOwnerReferences(cm.GetOwnerReferences())
@@ -256,6 +260,9 @@ func programGroupConfigMap(ctx context.Context, gw *gwAPIv1.Gateway, group []map
 			}
 			if getErr != nil {
 				return getErr
+			}
+			if !ownsMergedConfigMap(existing, gw) {
+				return fmt.Errorf("%w: [%s/%s]", ErrConfigMapNotManaged, existing.Namespace, existing.Name)
 			}
 			existing.Labels = cm.Labels
 			existing.Data = cm.Data
@@ -665,6 +672,33 @@ func cleanupStaleMergedConfigMaps(ctx context.Context, gw *gwAPIv1.Gateway, acti
 		}
 	}
 	return nil
+}
+
+// ErrConfigMapNotManaged is returned when a ConfigMap of the name the operator writes a route's gateway
+// definition to already exists and the operator did not write it. It is left unchanged.
+var ErrConfigMapNotManaged = goerrors.New("ConfigMap already exists and is not managed by the operator")
+
+// ownsMergedConfigMap reports whether the operator wrote cm for routes merged on gw. Such a ConfigMap has
+// no owner when its routes all live in another namespace than gw: the gateway-owner label, which only
+// the operator's merged ConfigMaps carry, then stands for it.
+func ownsMergedConfigMap(cm *v1.ConfigMap, gw *gwAPIv1.Gateway) bool {
+	if cm.Labels[gatewayOwnerKey] != gatewayHash(gw) {
+		return false
+	}
+	if len(cm.OwnerReferences) > 0 {
+		return k8s.OwnsConfigMap(cm, isHTTPRouteOwner)
+	}
+	return cm.Labels[managedByKey] == core.CRDGroup && cm.Labels[gioTypeKey] != ""
+}
+
+func isHTTPRouteOwner(ref metaV1.OwnerReference) bool {
+	return ref.Kind == k8s.GwAPIv1HTTPRouteKind && ref.APIVersion == gwAPIv1.GroupVersion.String()
+}
+
+func isRouteOwner(route *gwAPIv1.HTTPRoute) func(metaV1.OwnerReference) bool {
+	return func(ref metaV1.OwnerReference) bool {
+		return isHTTPRouteOwner(ref) && ref.Name == route.Name
+	}
 }
 
 func buildConfigMapName(route *gwAPIv1.HTTPRoute) string {
