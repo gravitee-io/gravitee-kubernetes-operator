@@ -59,8 +59,9 @@ var _ = Describe("Validate subscription drift against APIM's answer at the last 
 		newSub := fixtures.Subscription.DeepCopy()
 		newSub.Spec.EndingAt = new("2070-01-01T00:00:00Z")
 
-		_, err := admissionCtrl.ValidateUpdate(ctx, fixtures.Subscription, newSub)
+		warnings, err := admissionCtrl.ValidateUpdate(ctx, fixtures.Subscription, newSub)
 		Expect(err).ToNot(HaveOccurred())
+		Expect(warnings).To(BeEmpty(), "drift compared the stored answer rather than skipping")
 	})
 })
 
