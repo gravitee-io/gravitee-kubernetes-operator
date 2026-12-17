@@ -32,13 +32,13 @@ var DriftKeys = []plain.ListKey{
 	{Path: "settings.tls.clientCertificates", Key: plain.Fields("name")},
 }
 
-// DriftSpec is what drift compares: the application and, on the resource's, the lists the rules left empty.
+// DriftSpec is what drift compares: the application and, on the resource's, the lists it sets to nothing.
 type DriftSpec struct {
 	sdk.Application
 	emptyLists []string
 }
 
-// EmptyLists names the lists of the resource the rules left empty: it still sets them, to nothing.
+// EmptyLists names the lists the resource sets to nothing, which its JSON leaves out.
 func (s DriftSpec) EmptyLists() []string {
 	return s.emptyLists
 }
@@ -48,8 +48,9 @@ func (s DriftSpec) EmptyLists() []string {
 // left say what not to compare:
 //   - groups that neither the stored answer nor APIM holds are left out: APIM drops those it does not know at the
 //     write, while one the console removed since is still in the stored answer. Members need no such rule: paired by
-//     identity, a member APIM dropped (unknown, or the primary owner) is on no path APIM changed. Groups the resource
-//     sets stay set when that leaves none, as when it sets an empty list;
+//     identity, a member APIM dropped (unknown, or the primary owner) is on no path APIM changed;
+//   - members and groups are compared even when the resource leaves them out or sets none: APIM's write replaces
+//     them whole, so one added in the console since is drift;
 //   - groups are compared without the namespace prefix; groups and grant types as sets;
 //   - client certificates are compared only while active: APIM answers no certificate before its start or after its
 //     end, so one enters and leaves APIM's answer with time, not with the console. One that became active since the
@@ -63,8 +64,11 @@ func DriftSpecs(stored, newer, remote DTO, namespace string) (DriftSpec, DriftSp
 		withoutNamespace(r.Groups, namespace)
 	n.Groups = keepKnown(n.Groups, slices.Concat(s.Groups, r.Groups))
 	newSpec := DriftSpec{Application: n}
-	if newer.Groups != nil && len(n.Groups) == 0 {
-		newSpec.emptyLists = []string{"groups"}
+	if len(n.Members) == 0 {
+		newSpec.emptyLists = append(newSpec.emptyLists, "members")
+	}
+	if len(n.Groups) == 0 {
+		newSpec.emptyLists = append(newSpec.emptyLists, "groups")
 	}
 	return DriftSpec{Application: s}, newSpec, DriftSpec{Application: r}
 }

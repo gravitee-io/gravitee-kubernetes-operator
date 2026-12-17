@@ -41,7 +41,7 @@ type DriftSpec struct {
 	emptyLists []string
 }
 
-// EmptyLists names the lists of the resource the rules emptied: it still sets them, to nothing.
+// EmptyLists names the lists the resource sets to nothing, which its JSON leaves out.
 func (s DriftSpec) EmptyLists() []string {
 	return s.emptyLists
 }
@@ -52,9 +52,9 @@ func (s DriftSpec) EmptyLists() []string {
 //   - properties marked dynamic are left out: APIM's dynamic properties service writes them on its own schedule;
 //   - metadata APIM adds on its own is left out: only the names the resource declares are compared;
 //   - members, categories and groups that neither the stored answer nor APIM holds are left out: APIM drops those it
-//     does not know at the write, while one the console removed since is still in the stored answer. A list the
-//     resource sets with items stays set when that leaves none. An empty one is not set: the CRD defaults categories
-//     and groups to empty lists;
+//     does not know at the write, while one the console removed since is still in the stored answer;
+//   - members, categories and groups are compared even when the resource leaves them out or sets none: APIM's write
+//     replaces them whole, so one added in the console since is drift;
 //   - groups are compared without the namespace prefix; categories, groups, labels and tags as sets;
 //   - the plan order is compared over the plans the resource declares, only when it gives each one an order.
 //
@@ -71,9 +71,9 @@ func DriftSpecs(stored, newer, remote DTO, namespace string) (DriftSpec, DriftSp
 
 	s.Groups, n.Groups, r.Groups = comparableGroups(s.Groups, n.Groups, r.Groups, namespace)
 	empty := slices.Concat(
-		emptied("members", newer.Members, n.Members),
-		emptied("categories", newer.Categories, n.Categories),
-		emptied("groups", newer.Groups, n.Groups),
+		unset("members", n.Members),
+		unset("categories", n.Categories),
+		unset("groups", n.Groups),
 	)
 	if s.ConsoleNotification != nil && n.ConsoleNotification != nil && r.ConsoleNotification != nil {
 		sc, nc, rc := *s.ConsoleNotification, *n.ConsoleNotification, *r.ConsoleNotification
@@ -84,6 +84,14 @@ func DriftSpecs(stored, newer, remote DTO, namespace string) (DriftSpec, DriftSp
 	newSpec := withPlanOrder(n, newer.Plans, newer.PlanOrder)
 	newSpec.emptyLists = empty
 	return withPlanOrder(s, stored.Plans, newer.PlanOrder), newSpec, withPlanOrder(r, remote.Plans, newer.PlanOrder)
+}
+
+// unset returns path when the resource, once the rules applied, holds no item in the list.
+func unset[T any](path string, compared []T) []string {
+	if len(compared) == 0 {
+		return []string{path}
+	}
+	return nil
 }
 
 // emptied returns path when the rules left none of the items the resource sets in a list.
