@@ -17,6 +17,7 @@ package apidefinition
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
@@ -26,6 +27,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/util/retry"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -46,7 +48,7 @@ func UpdateConfigMap(
 	api core.ApiDefinitionObject,
 ) error {
 	if api.IsStopped() {
-		if err := deleteConfigMap(ctx, api); err != nil {
+		if err := DeleteConfigMap(ctx, api); err != nil {
 			log.Error(ctx, err, "Unable to delete config map for API definition", log.KeyValues(api)...)
 			return err
 		}
@@ -115,32 +117,60 @@ func saveConfigMap(
 
 	cm.Data[definitionKey] = string(jsonSpec)
 
-	currentApiDefinition := &v1.ConfigMap{}
+	// The update carries the version the ownership check read. On a conflict the ConfigMap is read and
+	// checked again: it may be another one, or the cache may trail the operator's own last write.
+	return retry.RetryOnConflict(retry.DefaultBackoff, func() error {
+		current := &v1.ConfigMap{}
+		err := k8s.GetClient().Get(ctx, client.ObjectKeyFromObject(cm), current)
+		cm.ResourceVersion = current.ResourceVersion
+		if errors.IsNotFound(err) {
+			log.Debug(ctx, "Creating config map for API", log.KeyValues(apiDefinition)...)
+			return k8s.GetClient().Create(ctx, cm)
+		}
+		if err != nil {
+			return err
+		}
 
-	lookupKey := types.NamespacedName{Name: cm.Name, Namespace: cm.Namespace}
+		if !ownsConfigMap(current, apiDefinition) {
+			return fmt.Errorf("ConfigMap [%s/%s] already exists and is not managed by the operator", cm.Namespace, cm.Name)
+		}
 
-	err = k8s.GetClient().Get(ctx, lookupKey, currentApiDefinition)
+		log.Debug(ctx, "Updating config map", log.KeyValues(apiDefinition)...)
+		return k8s.GetClient().Update(ctx, cm)
+	})
+}
+
+// DeleteConfigMap deletes the gateway ConfigMap of an API. A ConfigMap of the same name the operator
+// did not write for this API is kept.
+func DeleteConfigMap(ctx context.Context, api client.Object) error {
+	cm := &v1.ConfigMap{}
+	err := k8s.GetClient().Get(ctx, types.NamespacedName{Name: api.GetName(), Namespace: api.GetNamespace()}, cm)
 	if errors.IsNotFound(err) {
-		log.Debug(ctx, "Creating config map for API", log.KeyValues(apiDefinition)...)
-		return k8s.GetClient().Create(ctx, cm)
+		return nil
 	}
-
 	if err != nil {
 		return err
 	}
 
-	log.Debug(ctx, "Updating config map", log.KeyValues(apiDefinition)...)
-	return k8s.GetClient().Update(ctx, cm)
-}
-
-func deleteConfigMap(ctx context.Context, api client.Object) error {
-	configMap := &v1.ConfigMap{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      api.GetName(),
-			Namespace: api.GetNamespace(),
-		},
+	if !ownsConfigMap(cm, api) {
+		log.Info(ctx, "Kept ConfigMap not managed by the operator", log.KeyValues(api)...)
+		return nil
 	}
 
-	log.Debug(ctx, "Deleting any config map associated to the API", log.KeyValues(api)...)
-	return client.IgnoreNotFound(k8s.GetClient().Delete(ctx, configMap))
+	log.Debug(ctx, "Deleting the config map of the API", log.KeyValues(api)...)
+	return client.IgnoreNotFound(k8s.GetClient().Delete(ctx, cm, client.Preconditions{UID: &cm.UID}))
+}
+
+// ownsConfigMap reports whether cm is the gateway ConfigMap the operator writes for api: it has at
+// least one owner reference, and they all name this API. Labels do not count, since a ConfigMap
+// written by hand for a gateway carries the same ones. The UID is not compared: an API deleted and
+// created again finds its predecessor's ConfigMap before the garbage collector removes it.
+func ownsConfigMap(cm *v1.ConfigMap, api client.Object) bool {
+	kind := api.GetObjectKind().GroupVersionKind().Kind
+	for _, ref := range cm.OwnerReferences {
+		if ref.Name != api.GetName() || (kind != "" && ref.Kind != kind) {
+			return false
+		}
+	}
+	return len(cm.OwnerReferences) > 0
 }
