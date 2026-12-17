@@ -27,13 +27,16 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/event"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/log"
+	coreV1 "k8s.io/api/core/v1"
 	kErrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/tools/record"
 	"k8s.io/client-go/util/retry"
 
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/predicate"
 
 	util "sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 
@@ -148,5 +151,13 @@ func (r *Reconciler) SetupWithManager(mgr ctrl.Manager) error {
 		For(&gwAPIv1.HTTPRoute{}).
 		Watches(&gwAPIv1beta1.ReferenceGrant{}, internal.WatchReferenceGrants()).
 		Watches(&gwAPIv1.Gateway{}, internal.WatchGateways()).
+<<<<<<< HEAD
+=======
+		Watches(&gwAPIv1.BackendTLSPolicy{}, internal.WatchBackendTLSPolicies()).
+		Watches(
+			&coreV1.Namespace{}, internal.WatchNamespaces(),
+			builder.WithPredicates(predicate.LabelChangedPredicate{}),
+		).
+>>>>>>> 8050a84 (fix(gateway-api): apply listener namespace policies and grants to KafkaRoutes (GKO-3531))
 		Complete(r)
 }

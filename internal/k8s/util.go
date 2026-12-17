@@ -23,8 +23,10 @@ import (
 	coreV1 "k8s.io/api/core/v1"
 	kErrors "k8s.io/apimachinery/pkg/api/errors"
 	metaV1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/util/sets"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/log"
 	gwAPIv1 "sigs.k8s.io/gateway-api/apis/v1"
 	gwAPIv1beta1 "sigs.k8s.io/gateway-api/apis/v1beta1"
 )
@@ -124,9 +126,20 @@ func IsAttachedHTTPRoute(
 	for i := range route.Status.Parents {
 		ref := route.Spec.ParentRefs[i]
 		if IsListenerRef(gw, listener, ref) {
+<<<<<<< HEAD
 			if attached, err := SupportsRouteNamespace(ctx, gw, ref, &route); err != nil {
+=======
+			parentStatus := gateway.WrapRouteParentStatus(&route.Status.Parents[i])
+			if !IsAccepted(parentStatus) {
+				continue
+			}
+			if !HasIntersectingHostNameForListener(&route, listener) {
+				continue
+			}
+			if admits, err := admitsRouteNamespace(ctx, gw, listener, ref, &route); err != nil {
+>>>>>>> 8050a84 (fix(gateway-api): apply listener namespace policies and grants to KafkaRoutes (GKO-3531))
 				return false, err
-			} else if attached {
+			} else if admits {
 				return true, nil
 			}
 		}
@@ -134,18 +147,46 @@ func IsAttachedHTTPRoute(
 	return false, nil
 }
 
-func IsAttachedKafkaRoute(
-	gw *gwAPIv1.Gateway,
-	listener gwAPIv1.Listener,
-	route v1alpha1.KafkaRoute,
-) bool {
-	for i := range route.Status.Parents {
-		ref := route.Spec.ParentRefs[i]
-		if IsListenerRef(gw, listener, ref) {
+<<<<<<< HEAD
+=======
+func HasIntersectingHostNameForListener(route *gwAPIv1.HTTPRoute, listener gwAPIv1.Listener) bool {
+	if listener.Hostname == nil {
+		return true
+	}
+	if len(route.Spec.Hostnames) == 0 {
+		return true
+	}
+	for _, routeHostname := range route.Spec.Hostnames {
+		if intersect(string(*listener.Hostname), string(routeHostname)) {
 			return true
 		}
 	}
 	return false
+}
+
+// IsAttachedKafkaRoute reports whether route is accepted by a parent ref that designates listener, and
+// listener itself admits the route's namespace: another listener of the Gateway may be the one that does.
+>>>>>>> 8050a84 (fix(gateway-api): apply listener namespace policies and grants to KafkaRoutes (GKO-3531))
+func IsAttachedKafkaRoute(
+	ctx context.Context,
+	gw *gwAPIv1.Gateway,
+	listener gwAPIv1.Listener,
+	route v1alpha1.KafkaRoute,
+) (bool, error) {
+	for i := range route.Status.Parents {
+		if i >= len(route.Spec.ParentRefs) || !IsListenerRef(gw, listener, route.Spec.ParentRefs[i]) {
+			continue
+		}
+		if !IsAccepted(gateway.WrapRouteParentStatus(&route.Status.Parents[i])) {
+			continue
+		}
+		if admits, err := admitsRouteNamespace(ctx, gw, listener, route.Spec.ParentRefs[i], &route); err != nil {
+			return false, err
+		} else if admits {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func IsGatewayKind(ref gwAPIv1.ParentReference) bool {
@@ -264,6 +305,24 @@ func GetKafkaListenerStatus(gw *gateway.Gateway) *gwAPIv1.ListenerStatus {
 func HasHafkaListener(gw *gateway.Gateway) bool {
 	for _, l := range gw.Object.Spec.Listeners {
 		if IsKafkaListener(l) {
+			return true
+		}
+	}
+	return false
+}
+
+// IsHTTPListener reports whether listener serves HTTPRoutes (HTTP or HTTPS).
+func IsHTTPListener(listener gwAPIv1.Listener) bool {
+	return listener.Protocol == gwAPIv1.HTTPProtocolType || listener.Protocol == gwAPIv1.HTTPSProtocolType
+}
+
+// ReferencesGateway reports whether one of refs, declared by referer, designates gw.
+func ReferencesGateway(referer client.Object, refs []gwAPIv1.ParentReference, gw *gwAPIv1.Gateway) bool {
+	for _, ref := range refs {
+		if !IsGatewayKind(ref) || string(ref.Name) != gw.Name {
+			continue
+		}
+		if GetRefNs(referer, NsPtrToStr(ref.Namespace)) == gw.Namespace {
 			return true
 		}
 	}
@@ -422,42 +481,6 @@ func GetHTTPHostsForListenerAndRoute(httpRoute *gwAPIv1.HTTPRoute, listener gwAP
 	return hostnames.UnsortedList()
 }
 
-func HasIntersectingHostName(route *gwAPIv1.HTTPRoute, gw *gwAPIv1.Gateway, ref gwAPIv1.ParentReference) bool {
-	if ref.SectionName != nil {
-		i := FindListenerIndexBySectionName(gw, *ref.SectionName)
-		if i < 0 {
-			return false
-		}
-		return HasIntersectingHostNameAtIndex(route, gw, i)
-	}
-	for i := range gw.Spec.Listeners {
-		if HasIntersectingHostNameAtIndex(route, gw, i) {
-			return true
-		}
-	}
-	return false
-}
-
-func HasIntersectingHostNameAtIndex(route *gwAPIv1.HTTPRoute, gw *gwAPIv1.Gateway, index int) bool {
-	listener := gw.Spec.Listeners[index]
-	listenerHostname := listener.Hostname
-
-	if listenerHostname == nil {
-		return true
-	}
-
-	if len(route.Spec.Hostnames) == 0 {
-		return true
-	}
-
-	for _, routeHostname := range route.Spec.Hostnames {
-		if intersect(string(*listenerHostname), string(routeHostname)) {
-			return true
-		}
-	}
-	return false
-}
-
 func intersect(listenerHostname, routeHostname string) bool {
 	if strings.EqualFold(listenerHostname, routeHostname) {
 		return true
@@ -575,60 +598,87 @@ func GetRefNs(referer client.Object, ns string) string {
 	return referer.GetNamespace()
 }
 
-func SupportsRouteNamespace(
-	ctx context.Context,
+// ReferencedListeners returns the listeners of gw's spec that ref designates, by section name and by
+// port when it sets them, and that pass filter.
+func ReferencedListeners(
 	gw *gwAPIv1.Gateway,
 	ref gwAPIv1.ParentReference,
-	route *gwAPIv1.HTTPRoute,
-) (bool, error) {
-	if ref.SectionName != nil {
-		lIdx := FindListenerIndexBySectionName(gw, *ref.SectionName)
-		return supportsRouteNamespaceAtListenerIndex(
-			ctx, gw, ref, route, lIdx,
-		)
-	}
-	for i := range gw.Spec.Listeners {
-		if hasNsSupport, err := supportsRouteNamespaceAtListenerIndex(
-			ctx, gw, ref, route, i,
-		); err != nil {
-			return false, err
-		} else if hasNsSupport {
-			return true, nil
+	filter func(gwAPIv1.Listener) bool,
+) []gwAPIv1.Listener {
+	var listeners []gwAPIv1.Listener
+	for _, listener := range gw.Spec.Listeners {
+		if ref.SectionName != nil && *ref.SectionName != listener.Name {
+			continue
+		}
+		if ref.Port != nil && *ref.Port != listener.Port {
+			continue
+		}
+		if filter(listener) {
+			listeners = append(listeners, listener)
 		}
 	}
-	return false, nil
+	return listeners
 }
 
-func supportsRouteNamespaceAtListenerIndex(
+// AdmittingListeners returns the ReferencedListeners whose allowedRoutes admit the route's namespace.
+func AdmittingListeners(
 	ctx context.Context,
 	gw *gwAPIv1.Gateway,
 	ref gwAPIv1.ParentReference,
-	route *gwAPIv1.HTTPRoute,
-	lIdx int,
+	route client.Object,
+	filter func(gwAPIv1.Listener) bool,
+) ([]gwAPIv1.Listener, error) {
+	var listeners []gwAPIv1.Listener
+	for _, listener := range ReferencedListeners(gw, ref, filter) {
+		if admits, err := admitsRouteNamespace(ctx, gw, listener, ref, route); err != nil {
+			return nil, err
+		} else if admits {
+			listeners = append(listeners, listener)
+		}
+	}
+	return listeners, nil
+}
+
+func admitsRouteNamespace(
+	ctx context.Context,
+	gw *gwAPIv1.Gateway,
+	listener gwAPIv1.Listener,
+	ref gwAPIv1.ParentReference,
+	route client.Object,
 ) (bool, error) {
-	listener := gw.Spec.Listeners[lIdx]
-	if *listener.AllowedRoutes.Namespaces.From == gwAPIv1.NamespacesFromAll {
+	from := gwAPIv1.NamespacesFromSame
+	var selector *metaV1.LabelSelector
+	if allowed := listener.AllowedRoutes; allowed != nil && allowed.Namespaces != nil {
+		if allowed.Namespaces.From != nil {
+			from = *allowed.Namespaces.From
+		}
+		selector = allowed.Namespaces.Selector
+	}
+	switch from {
+	case gwAPIv1.NamespacesFromAll:
 		return true, nil
-	}
-	if *listener.AllowedRoutes.Namespaces.From == gwAPIv1.NamespacesFromSame {
-		return ref.Namespace == nil || string(*ref.Namespace) == route.Namespace, nil
-	}
-	if *listener.AllowedRoutes.Namespaces.From == gwAPIv1.NamespacesFromSelector {
-		ns, err := resolveNS(ctx, route.Namespace)
+	case gwAPIv1.NamespacesFromSame:
+		return ref.Namespace == nil || string(*ref.Namespace) == route.GetNamespace(), nil
+	case gwAPIv1.NamespacesFromSelector:
+		if selector == nil {
+			return false, nil
+		}
+		sel, err := metaV1.LabelSelectorAsSelector(selector)
+		if err != nil {
+			log.FromContext(ctx).Error(
+				err, "Invalid allowedRoutes namespace selector, the listener admits no namespace",
+				"gateway", client.ObjectKeyFromObject(gw), "listener", listener.Name,
+			)
+			return false, nil
+		}
+		ns, err := resolveNS(ctx, route.GetNamespace())
 		if err != nil {
 			return false, err
 		}
-		nsLabels := ns.Labels
-		selectorLabels := listener.AllowedRoutes.Namespaces.Selector
-		for k := range selectorLabels.MatchLabels {
-			if nsLabels[k] != selectorLabels.MatchLabels[k] {
-				return false, nil
-			}
-		}
-		// For now we don't support label expressions
-		return true, nil
+		return sel.Matches(labels.Set(ns.Labels)), nil
+	default:
+		return false, nil
 	}
-	return false, nil
 }
 
 func resolveNS(ctx context.Context, name string) (*coreV1.Namespace, error) {

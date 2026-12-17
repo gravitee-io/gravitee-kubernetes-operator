@@ -93,6 +93,10 @@ rules:
     verbs:
 {{- if .Values.gatewayAPI.controller.enabled }}
       - create
+<<<<<<< HEAD
+=======
+      - delete
+>>>>>>> 8050a84 (fix(gateway-api): apply listener namespace policies and grants to KafkaRoutes (GKO-3531))
 {{- end }}
       - get
       - list

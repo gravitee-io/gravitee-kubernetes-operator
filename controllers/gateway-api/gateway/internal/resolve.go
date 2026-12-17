@@ -261,7 +261,9 @@ func countAttachedKafkaRoutes(
 		return 0, err
 	}
 	for _, route := range routesList.Items {
-		if k8s.IsAttachedKafkaRoute(gw, listener, route) {
+		if attached, err := k8s.IsAttachedKafkaRoute(ctx, gw, listener, route); err != nil {
+			return 0, err
+		} else if attached {
 			count++
 		}
 	}

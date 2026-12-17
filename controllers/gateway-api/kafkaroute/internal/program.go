@@ -17,15 +17,22 @@ package internal
 import (
 	"context"
 
+	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/gateway"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/controllers/gateway-api/kafkaroute/internal/mapper"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
+	kErrors "k8s.io/apimachinery/pkg/api/errors"
 	metaV1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	gwAPIv1 "sigs.k8s.io/gateway-api/apis/v1"
 )
 
+// Program writes the ApiV4Definition of route for the parents that accept it.
 func Program(ctx context.Context, route *v1alpha1.KafkaRoute) error {
-	for _, ref := range route.Spec.ParentRefs {
+	for i, ref := range route.Spec.ParentRefs {
+		if !k8s.IsAccepted(gateway.WrapRouteParentStatus(&route.Status.Parents[i])) {
+			continue
+		}
 		if err := programParent(ctx, route, ref); err != nil {
 			return err
 		}
@@ -48,6 +55,32 @@ func programParent(
 		api.Spec = mapper.MapSpec(route, gw)
 		return nil
 	})
+}
+
+// Unprogram deletes the ApiV4Definition Program wrote for route, so that a route no parent accepts
+// any more stops being served. An ApiV4Definition of the same name that route does not own is kept.
+func Unprogram(ctx context.Context, route *v1alpha1.KafkaRoute) error {
+	api := &v1alpha1.ApiV4Definition{}
+	err := k8s.GetClient().Get(ctx, client.ObjectKeyFromObject(route), api)
+	if kErrors.IsNotFound(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !isOwnedBy(api, route) {
+		return nil
+	}
+	return client.IgnoreNotFound(k8s.GetClient().Delete(ctx, api, client.Preconditions{UID: &api.UID}))
+}
+
+func isOwnedBy(api *v1alpha1.ApiV4Definition, route *v1alpha1.KafkaRoute) bool {
+	for _, ref := range api.OwnerReferences {
+		if ref.UID == route.UID {
+			return true
+		}
+	}
+	return false
 }
 
 func getOwnerReferences(route *v1alpha1.KafkaRoute) []metaV1.OwnerReference {

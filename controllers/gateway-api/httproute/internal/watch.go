@@ -19,6 +19,7 @@ import (
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/log"
+	coreV1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
@@ -62,6 +63,78 @@ func WatchGateways() handler.EventHandler {
 	return handler.EnqueueRequestsFromMapFunc(requestsFromGateway)
 }
 
+<<<<<<< HEAD
+=======
+// WatchNamespaces reconciles the HTTPRoutes of a Namespace when it changes, as a listener may admit
+// namespaces by their labels.
+func WatchNamespaces() handler.EventHandler {
+	return handler.EnqueueRequestsFromMapFunc(requestsFromNamespace)
+}
+
+func requestsFromNamespace(ctx context.Context, obj client.Object) []reconcile.Request {
+	ns, ok := obj.(*coreV1.Namespace)
+	if !ok {
+		return nil
+	}
+	list := &gwAPIv1.HTTPRouteList{}
+	if err := k8s.GetClient().List(ctx, list, client.InNamespace(ns.Name)); err != nil {
+		log.Error(ctx, err, "Failed to list HTTPRoutes when watching Namespaces")
+		return nil
+	}
+	reqs := make([]reconcile.Request, len(list.Items))
+	for i := range list.Items {
+		reqs[i] = buildRequest(list.Items[i])
+	}
+	return reqs
+}
+
+func WatchBackendTLSPolicies() handler.EventHandler {
+	return handler.EnqueueRequestsFromMapFunc(requestsFromBackendTLSPolicy)
+}
+
+func requestsFromBackendTLSPolicy(ctx context.Context, obj client.Object) []reconcile.Request {
+	policy, ok := obj.(*gwAPIv1.BackendTLSPolicy)
+	if !ok {
+		return nil
+	}
+
+	targetServices := make(map[string]bool)
+	for _, ref := range policy.Spec.TargetRefs {
+		if ref.Kind == "" || ref.Kind == "Service" {
+			targetServices[string(ref.Name)] = true
+		}
+	}
+
+	list := &gwAPIv1.HTTPRouteList{}
+	if err := k8s.GetClient().List(ctx, list, client.InNamespace(policy.Namespace)); err != nil {
+		return nil
+	}
+
+	var reqs []reconcile.Request
+	for i := range list.Items {
+		route := &list.Items[i]
+		if routeUsesServices(route, targetServices) {
+			reqs = append(reqs, buildRequest(*route))
+		}
+	}
+	return reqs
+}
+
+func routeUsesServices(route *gwAPIv1.HTTPRoute, services map[string]bool) bool {
+	for _, rule := range route.Spec.Rules {
+		for _, ref := range rule.BackendRefs {
+			if ref.Kind != nil && *ref.Kind != "Service" {
+				continue
+			}
+			if services[string(ref.Name)] {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+>>>>>>> 8050a84 (fix(gateway-api): apply listener namespace policies and grants to KafkaRoutes (GKO-3531))
 func requestsFromGateway(ctx context.Context, obj client.Object) []reconcile.Request {
 	gw, ok := obj.(*gwAPIv1.Gateway)
 	if !ok {
@@ -78,30 +151,10 @@ func requestsFromGateway(ctx context.Context, obj client.Object) []reconcile.Req
 	var reqs []reconcile.Request
 	for i := range list.Items {
 		route := list.Items[i]
-		if referencesGateway(&route, gw) {
+		if k8s.ReferencesGateway(&route, route.Spec.ParentRefs, gw) {
 			reqs = append(reqs, buildRequest(route))
 		}
 	}
 
 	return reqs
-}
-
-func referencesGateway(route *gwAPIv1.HTTPRoute, gw *gwAPIv1.Gateway) bool {
-	for _, ref := range route.Spec.ParentRefs {
-		if !k8s.IsGatewayKind(ref) {
-			continue
-		}
-		if string(ref.Name) != gw.Name {
-			continue
-		}
-		refNS := ref.Namespace
-		if refNS == nil {
-			if route.Namespace == gw.Namespace {
-				return true
-			}
-		} else if string(*refNS) == gw.Namespace {
-			return true
-		}
-	}
-	return false
 }
