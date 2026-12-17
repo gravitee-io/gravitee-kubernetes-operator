@@ -61,8 +61,9 @@ var _ = Describe("Validate shared policy group drift against APIM's answer at th
 		newSpg := fixtures.SharedPolicyGroup.DeepCopy()
 		newSpg.Spec.Description = new("remote updated description")
 
-		_, err := admissionCtrl.ValidateUpdate(ctx, fixtures.SharedPolicyGroup, newSpg)
+		warnings, err := admissionCtrl.ValidateUpdate(ctx, fixtures.SharedPolicyGroup, newSpg)
 		Expect(err).ToNot(HaveOccurred())
+		Expect(warnings).ToNot(ContainElement(ContainSubstring("drift detection skipped")), "drift was compared")
 	})
 
 	It("should admit an update after APIM set a step field the resource leaves out", func() {
@@ -78,8 +79,9 @@ var _ = Describe("Validate shared policy group drift against APIM's answer at th
 		newSpg := fixtures.SharedPolicyGroup.DeepCopy()
 		newSpg.Spec.Description = new("local CRD description")
 
-		_, err := admissionCtrl.ValidateUpdate(ctx, fixtures.SharedPolicyGroup, newSpg)
+		warnings, err := admissionCtrl.ValidateUpdate(ctx, fixtures.SharedPolicyGroup, newSpg)
 		Expect(err).ToNot(HaveOccurred())
+		Expect(warnings).ToNot(ContainElement(ContainSubstring("drift detection skipped")), "drift was compared")
 	})
 
 	It("should refuse an update after APIM changed a step field the resource sets, naming that step", func() {
