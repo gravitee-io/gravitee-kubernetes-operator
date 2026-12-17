@@ -205,11 +205,15 @@ func (a AdmissionLifecycle[T, D, C]) detectDrift(
 
 	// newObj was compiled by templateAndRefs; the old side still carries its templates.
 	if err := template.Compile(ctx, oldCopy, false); err != nil {
-		errs.AddSeveref("could not compile templates for old CRD: %s", err.Error())
+		if !admissiondrift.SkipUnresolvedOldVersion(err, errs) {
+			errs.AddSeveref("could not compile templates for old CRD: %s", err.Error())
+		}
 		return
 	}
 	if err := a.resolveRefs(ctx, oldCopy); err != nil {
-		errs.AddSeveref("could not resolve references for old CRD: %s", err.Error())
+		if !admissiondrift.SkipUnresolvedOldVersion(err, errs) {
+			errs.AddSeveref("could not resolve references for old CRD: %s", err.Error())
+		}
 		return
 	}
 	if err := a.resolveRefs(ctx, newCopy); err != nil {

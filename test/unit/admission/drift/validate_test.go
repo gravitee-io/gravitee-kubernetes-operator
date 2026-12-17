@@ -24,6 +24,7 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim"
 	gerrors "github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s/dynamic"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/template"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -53,6 +54,18 @@ var _ = Describe("Drift detection when the previous version does not resolve", f
 		Expect(errs.Severe).To(BeEmpty())
 		Expect(errs.Warning).To(ConsistOf(HaveField("Message",
 			ContainSubstring("drift detection skipped, the previous version no longer resolves"))))
+	})
+
+	It("skips it with a warning for a template form no longer supported", func() {
+		old := &v1alpha1.Application{Spec: v1alpha1.ApplicationSpec{}}
+		old.Spec.Application.Name = "[[ printf `%s` `name` ]]"
+
+		errs := validate(template.Compile(context.Background(), old, false))
+
+		Expect(errs.Severe).To(BeEmpty())
+		Expect(errs.Warning).To(ConsistOf(HaveField("Message", And(
+			ContainSubstring("drift detection skipped, the previous version no longer resolves"),
+			ContainSubstring("is not supported")))))
 	})
 
 	It("refuses the update for any other failure", func() {
