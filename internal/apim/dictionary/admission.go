@@ -19,7 +19,9 @@ import (
 	"net/http"
 
 	sdk "github.com/gravitee-io/gravitee-automation-sdk/apim-sdk/pkg/sdk"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift/remote"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
 )
 
@@ -27,7 +29,7 @@ import (
 // finding with APIM's message, without the lifecycle's "dry run failed:" prefix, as before the SDK.
 func DryRun(ctx context.Context, client *apim.SDKClient, dto DTO) (*errors.AdmissionErrors, error) {
 	errs := errors.NewAdmissionErrors()
-	state, err := upsert(ctx, client, dto, true)
+	state, _, err := upsert(ctx, client, dto, true)
 	if err != nil {
 		errs.AddSevere(err.Error())
 		return errs, nil
@@ -51,6 +53,20 @@ func GetRemote(ctx context.Context, client *apim.SDKClient, dto DTO) (DTO, error
 		return DTO{}, err
 	}
 	return DTO{Dictionary: state.Spec()}, nil
+}
+
+// StoredRemote returns the remote as of the operator's last write, from the answer the status of old keeps, mapped
+// as GetRemote maps a fetched one. False when the status keeps no answer of the current version.
+func StoredRemote(old *v1alpha1.Dictionary, _ DTO) (DTO, bool, error) {
+	payload := old.GetRemotePayload()
+	if !remote.IsCurrentVersion(payload) {
+		return DTO{}, false, nil
+	}
+	var state sdk.DictionaryState
+	if err := remote.Decode(payload, &state); err != nil {
+		return DTO{}, false, err
+	}
+	return DTO{Dictionary: state.Spec()}, true, nil
 }
 
 // GetState fetches the dictionary state from APIM, server-managed fields (id, org, env) included. A missing

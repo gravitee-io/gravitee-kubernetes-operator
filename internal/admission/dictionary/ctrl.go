@@ -47,6 +47,11 @@ func NewAdmissionCtrl() AdmissionCtrl {
 			// whatever changed.
 			PayloadChanged: everyUpdate,
 			GetRemote:      apimdictionary.GetRemote,
+			StoredRemote:   apimdictionary.StoredRemote,
+			DriftSpecs: func(stored, newer, remote apimdictionary.DTO, _ string) (any, any, any) {
+				return apimdictionary.DriftSpecs(stored, newer, remote)
+			},
+			DriftKeys: apimdictionary.DriftKeys,
 			// The dictionary admission messages are the ones the webhook reported before the lifecycle.
 			UnprefixedResolveErrors: true,
 		}),

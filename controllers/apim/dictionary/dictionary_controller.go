@@ -56,6 +56,7 @@ func NewLifecycle() Lifecycle {
 		Delete:        apimdictionary.Delete,
 		Upsert:        apimdictionary.Upsert,
 		PostUpsert:    apimdictionary.UpdateStatus,
+		StoredAnswer:  apimdictionary.StoredAnswer,
 	})
 }
 
