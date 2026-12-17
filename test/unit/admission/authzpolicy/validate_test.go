@@ -348,9 +348,10 @@ var _ = Describe("Detecting drift on an AuthzPolicy", func() {
 		platform.answerGet(http.StatusOK, remote(policyText, "DISABLED"))
 		old := answered(applied(), remote(policyText, "DEPLOYED"))
 
-		_, err := ctrl.ValidateUpdate(ctx, old, renamed(old))
+		warnings, err := ctrl.ValidateUpdate(ctx, old, renamed(old))
 
 		Expect(err).ToNot(HaveOccurred())
+		Expect(warnings).To(BeEmpty(), "the stored answer is compared, not skipped")
 	})
 
 	It("refuses an edit while the platform holds another text", func() {
