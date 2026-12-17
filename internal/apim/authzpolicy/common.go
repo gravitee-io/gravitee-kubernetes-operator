@@ -28,8 +28,8 @@ import (
 // ToDTO maps a policy whose refs dynamic.ResolveAuthzPolicyRefs has resolved onto the payload a PUT sends: each
 // target is a scope, sent in declaration order. It is the single mapping used by the sync path, the dry run and
 // drift detection, and reads nothing from the cluster. The platform stores and answers policyText verbatim, so it
-// compares exactly; it sorts targets and answers [] for none, which the SDK's drift tag does not compare by
-// position. An unresolved pdpRef is an error: it has no scope to send.
+// compares exactly; it sorts targets and answers [] for none, and drift compares targets sorted
+// (DriftSpecs). An unresolved pdpRef is an error: it has no scope to send.
 func ToDTO(obj *v1alpha1.AuthzPolicy) (sdk.AuthzPolicy, error) {
 	targets, err := authz.ToTargets(obj, obj.Spec.Targets)
 	if err != nil {

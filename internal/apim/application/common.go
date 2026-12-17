@@ -41,8 +41,8 @@ type DTO struct {
 	IgnoreGroups bool `json:"-" drift:"ignore"`
 }
 
-// ToDTO maps an Application CRD to the Automation API payload. SDK defaults are not applied: they differ from
-// the CRD's and would defeat the drift equivalences. The CRD id is not part of the payload; a legacy application
+// ToDTO maps an Application CRD to the Automation API payload. SDK defaults are not applied: the payload carries
+// only what the CRD sets, and APIM fills the rest. The CRD id is not part of the payload; a legacy application
 // sends it as its hrid. picture and metadata hidden are not in the payload: APIM never applied them.
 func ToDTO(obj *v1alpha1.Application) (DTO, error) {
 	payload, err := mapper.MapViaJSON[sdk.Application](obj.Spec.Application)

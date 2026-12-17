@@ -31,9 +31,9 @@ type DTO struct {
 	sdk.Dictionary
 }
 
-// ToDTO maps a Dictionary CRD to the Automation API payload. SDK defaults are not applied: they would defeat the
-// drift equivalences. A dynamic dictionary without encryption is sent with an empty encryption policy, as before
-// the SDK.
+// ToDTO maps a Dictionary CRD to the Automation API payload. SDK defaults are not applied: the payload carries only
+// what the CRD sets, and APIM fills the rest. A dynamic dictionary without encryption is sent with an empty encryption
+// policy, as before the SDK.
 func ToDTO(obj *v1alpha1.Dictionary) (DTO, error) {
 	payload, err := mapper.MapViaJSON[sdk.Dictionary](obj.Spec.Type)
 	if err != nil {

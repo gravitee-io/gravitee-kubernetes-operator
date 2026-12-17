@@ -38,9 +38,9 @@ type DTO struct {
 	IgnoreMembers bool `json:"-" drift:"ignore"`
 }
 
-// ToDTO maps a Group CRD to the Automation API payload. SDK defaults are not applied: they differ from
-// the CRD's and would defeat the drift equivalences. The CRD id is not part of the payload; a legacy group
-// sends it as its hrid.
+// ToDTO maps a Group CRD to the Automation API payload. SDK defaults are not applied: the payload carries only
+// what the CRD sets, and APIM fills the rest. The CRD id is not part of the payload; a legacy group sends it as
+// its hrid.
 func ToDTO(obj *v1alpha1.Group) (DTO, error) {
 	payload, err := mapper.MapViaJSON[sdk.Group](obj.Spec.Type)
 	if err != nil {
