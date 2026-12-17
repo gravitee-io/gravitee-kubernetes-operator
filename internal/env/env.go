@@ -72,6 +72,9 @@ const (
 	DriftDetectionOnRemoteMissing        = "DRIFT_DETECTION_ON_REMOTE_MISSING"
 	DriftDetectionOnFetchFailure         = "DRIFT_DETECTION_ON_FETCH_FAILURE"
 	MaxConcurrentReconcilesKey           = "MAX_CONCURRENT_RECONCILES"
+	CrossNamespaceSecretRefs             = "CROSS_NAMESPACE_SECRET_REFS"
+	CrossNamespaceConfigMapRefs          = "CROSS_NAMESPACE_CONFIGMAP_REFS"
+	CrossNamespaceRefsAllow              = "allow"
 
 	// This default are applied when running the app locally.
 	defaultWebhookPort             = 9443
@@ -132,6 +135,10 @@ var Config = struct {
 	EnableTemplating                     bool
 	DriftDetection                       DriftDetection
 	MaxConcurrentReconciles              int
+	// DenyCrossNamespaceSecretRefs and DenyCrossNamespaceConfigMapRefs refuse the Secret refs and the ConfigMap refs
+	// naming another namespace than the resource that declares them.
+	DenyCrossNamespaceSecretRefs    bool
+	DenyCrossNamespaceConfigMapRefs bool
 }{}
 
 func init() {
@@ -192,6 +199,15 @@ func init() {
 	Config.DriftDetection.OnRemoteMissing = parseDriftPolicy(DriftDetectionOnRemoteMissing, DriftPolicyDeny)
 	Config.DriftDetection.OnFetchFailure = parseDriftPolicy(DriftDetectionOnFetchFailure, DriftPolicyDeny)
 	Config.MaxConcurrentReconciles = parseInt(MaxConcurrentReconcilesKey, defaultMaxConcurrentReconciles)
+	Config.DenyCrossNamespaceSecretRefs = DenyCrossNamespaceRefs(os.Getenv(CrossNamespaceSecretRefs))
+	Config.DenyCrossNamespaceConfigMapRefs = DenyCrossNamespaceRefs(os.Getenv(CrossNamespaceConfigMapRefs))
+}
+
+// DenyCrossNamespaceRefs reads a cross-namespace refs setting: unset, empty or allow (any case) allows them, anything
+// else denies them, so that a mistyped value keeps refs in their namespace rather than letting them through.
+func DenyCrossNamespaceRefs(value string) bool {
+	v := strings.TrimSpace(value)
+	return v != "" && !strings.EqualFold(v, CrossNamespaceRefsAllow)
 }
 
 func GetMetricsAddr() string {

@@ -16,11 +16,13 @@ package drift
 
 import (
 	"context"
+	goerrors "errors"
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s/dynamic"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -75,6 +77,11 @@ func ValidateDriftWithContext[T client.Object](
 
 	// We need to resolve all references to compare the content that sent to the remote API
 	err := resolveRefs(ctx, oldCopy)
+	if goerrors.Is(err, dynamic.ErrRefInOtherNamespace) {
+		// accepted before the settings denied it: refusing the update would refuse the one that repairs the reference
+		errs.AddWarningf("drift detection skipped, the previous version no longer resolves: %s", err.Error())
+		return errs
+	}
 	if err != nil {
 		errs.AddSeveref("could not resolve references for 'old' CRD: %s", err.Error())
 		return errs
