@@ -157,6 +157,8 @@ manager:
     insecureSkipCertVerify: false
     ## @param manager.httpClient.timeoutSeconds the timeout (in seconds) used when issuing request to the Management API. Because admission webhooks issue requests to the Management API (dry runs for instance), the timeout granted to the webhooks by the Kubernetes API server follows this value, with 5 extra seconds of headroom, capped to the 30 seconds maximum accepted by Kubernetes.
     timeoutSeconds: 5
+    ## @param manager.httpClient.maxResponseBytes The largest response body, in bytes, the manager reads from APIM or AM. 0 keeps the default of 67108864 (64 MiB).
+    maxResponseBytes: 0
     proxy:
       ## @param manager.httpClient.proxy.enabled If true, GKO will use your proxy when making any external call
       enabled: false
