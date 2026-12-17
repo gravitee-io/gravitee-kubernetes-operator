@@ -301,7 +301,8 @@ var _ = Describe("apimsubscription.DriftSpecs", func() {
 		})
 	})
 
-	It("admits the defaults APIM saves in an entrypoint configuration that the resource leaves out", func() {
+	// The defaults APIM saves (ssl.trustAll false) are on both APIM sides: model alignment covers them.
+	It("admits a console change to an entrypoint setting the resource leaves out", func() {
 		stored := apimsubscription.FromState(subscriptionStateOf(webhookSubscriptionState), apimsubscription.DTO{})
 		inAPIM := apimsubscription.FromState(subscriptionStateOf(webhookSubscriptionState), apimsubscription.DTO{})
 		inAPIM.ConsumerConfiguration.EntrypointConfiguration.Object["ssl"] = map[string]any{
