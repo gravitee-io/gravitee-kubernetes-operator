@@ -36,7 +36,9 @@ func Program(
 	gw *gateway.Gateway,
 	params *v1alpha1.GatewayClassParameters,
 ) error {
-	if err := k8s.DeployGateway(ctx, gw, params); err != nil {
+	if err := k8s.DeployGateway(ctx, gw, params); k8s.SetGatewayRBACConflict(gw, err) {
+		return nil
+	} else if err != nil {
 		return err
 	}
 
