@@ -16,6 +16,7 @@ package amctx
 
 import (
 	"context"
+	"errors"
 	"regexp"
 	"strings"
 
@@ -90,6 +91,9 @@ func validateSecretRef(ctx context.Context, obj *v1alpha1.AMContext) *gerrors.Ad
 		return nil
 	}
 	if err := dynamic.ExpectResolvedSecret(ctx, obj.GetSecretRef(), obj.GetNamespace()); err != nil {
+		if errors.Is(err, dynamic.ErrRefInOtherNamespace) {
+			return gerrors.NewSevere(err.Error())
+		}
 		return gerrors.NewSeveref(
 			"secret [%v] doesn't exist in the cluster",
 			obj.GetSecretRef(),
