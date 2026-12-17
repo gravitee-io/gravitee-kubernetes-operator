@@ -111,7 +111,7 @@ Resources are migrating one by one from the hand-written HTTP client to the gene
 - Keep GKO's HTTP client only for calls the SDK spec does not declare yet (e.g. a `hridContainsUUID` it lacks): `APIs.UpsertV4Legacy` is the example, the PUT of a v4 API created before the Automation API.
 - Application adds a query parameter the SDK does not declare yet with a request editor (`sdk.RequestEditorFn`) instead: `hridContainsUUID` (`internal/apim/application/legacy.go`). Its `ToDTO` also sets an empty metadata `format` to `STRING`, which the SDK would send as `""`. Both go once the SDK declares the flag and omits an empty format.
 - A resource whose context is optional (ApiV4Definition without `contextRef`) returns a nil client and a nil error from its client factory: `Upsert`, `DryRun`, `GetRemote` and `Delete` then do nothing remote (`internal/apim/apiv4/`).
-- Drift-only normalisation (rules for the comparison, never for the payload) goes in `AdmissionLifecycle.DriftDTO`, applied to the old, new and remote DTOs, for a resource compared with its previous version: see `portal.DriftDTO`, which resolves the navigation visibility as APIM does. A resource that stores APIM's answer uses `DriftSpecs` instead (see [Comparing with APIM's answer at the last write](#comparing-with-apims-answer-at-the-last-write)).
+- Drift-only rules (for the comparison, never for the payload) go in `AdmissionLifecycle.DriftSpecs` (see [Drift detection](#drift-detection)).
 - A migration keeps every existing test as on master: only the edits the compiler forces (a removed function replaced by its successor, `NewAdmissionCtrl()`, the test manager wiring), plus what the epic's migration rules allow (APIM-14551, "GKO migration: what may change"): the wording of an expected admission message, listed in the release note, as Application and Subscription did when they took the lifecycle's `could not resolve …:` prefix. A test that fails after the move is fixed in production code. To keep what users see:
   - `AdmissionLifecycle.UnprefixedResolveErrors` reports reference and context errors without the lifecycle's `could not resolve …:` prefix (ApiV4Definition);
   - `ResourceLifecycle.Status` sets the status fields the lifecycle does not manage, such as the deprecated `processingStatus` (`apiv4.SetProcessingStatus`, `group.SetProcessingStatus`);
@@ -155,124 +155,49 @@ Mappers are plain functions in `internal/apim/model/` (`ToAPIV4DTO`, `ToAuthzSch
 
 ### Drift detection
 
-Drift detection rejects admission **updates** when APIM was changed outside the operator while the CRD still reflects the old desired state. It is disabled globally by default (`DRIFT_DETECTION_ENABLED`, Helm `manager.driftDetection.enabled`) and can be overridden per resource with the `gravitee.io/drift-detection` annotation (`true` / `false`). Policy env vars: `DRIFT_DETECTION_POLICY`, `DRIFT_DETECTION_ON_REMOTE_MISSING`, `DRIFT_DETECTION_ON_FETCH_FAILURE` (`deny` | `warn` | `allow`).
+Drift detection rejects admission **updates** when APIM (or AM) was changed outside the operator and the resource
+would overwrite that change. It is disabled globally by default (`DRIFT_DETECTION_ENABLED`, Helm
+`manager.driftDetection.enabled`) and can be overridden per resource with the `gravitee.io/drift-detection` annotation
+(`true` / `false`). Policy env vars: `DRIFT_DETECTION_POLICY`, `DRIFT_DETECTION_ON_REMOTE_MISSING`,
+`DRIFT_DETECTION_ON_FETCH_FAILURE` (`deny` | `warn` | `allow`).
 
-Two packages are involved:
+Every kind on `internal/lifecycle` with a drift check keeps the server's answer to its last write in its status and
+compares with it, so values the server rewrites on save (`qa-x` stored as `/qa-x/`) are never drift: ApiV4Definition,
+Application, Subscription, SharedPolicyGroup, Dictionary, Group, Portal, PortalLink, PortalListing, PortalTheme,
+Documentation, AuthzEntity, AuthzPdp, AuthzPolicy, AuthzSchema, McpProxy, CatalogMcpServer and the six AM kinds.
 
 | Package | Role |
 |---------|------|
-| `internal/drift/` | Comparison engine: struct walk, equivalence registry, `Detect`, `Merge`, `Result.String` |
-| `internal/admission/drift/` | Admission glue: template compile, ref resolution, remote fetch, DTO mapping |
+| `internal/drift/` | `IsDriftEnabled`: the global setting, the annotation, the kinds that never check drift |
+| `internal/drift/remote/` | Encoding of the stored answer (`v1:` then gzip + base64) |
+| `internal/drift/plain/` | `Compare`: the comparison, its report |
+| `internal/admission/drift/` | Policies: `ApplyRemoteFetchPolicy`, `CompareSinceLastWrite` |
 
-`drift.Init()` must run at startup (`main.go`) and in any unit suite that exercises drift (`BeforeSuite`).
+`drift.Init()` (`internal/admission/drift`) must run at startup (`main.go`).
 
-#### Comparing with APIM's answer at the last write
-
-A resource on `internal/lifecycle` can keep APIM's answer to its last write in its status and compare with it instead
-of its previous version, so values APIM rewrites on save (`qa-x` stored as `/qa-x/`) need no drift tag. Today:
-ApiV4Definition, Group (members by identity, `group.DriftKeys`), Portal (navigation entries by position), SharedPolicyGroup (steps by position, no rule). Packages: `internal/drift/remote` (encoding of the answer), `internal/drift/plain` (comparison).
-
-- Storing: `ResourceLifecycle.StoredAnswer` returns the PUT's answer as received; after each write the lifecycle sets
-  `status.lastRemotePayload` (`v1:` then gzip + base64, empty over 256 KiB), whether drift detection is on or off. A write whose compile resolved a `[[ secret ]]` template stores nothing: the answer would hold its value.
-- Admission (`AdmissionLifecycle.StoredRemote`): a sync still pending skips drift with a warning; no stored answer (or
-  one of another version, or one that cannot be read) admits with a warning, and the next write stores it. Otherwise `plain.Compare` looks only at the paths where APIM differs from the stored answer, and
-  refuses where the resource differs from APIM there. A field the resource leaves out belongs to APIM and is never
-  compared.
-- Rules: `AdmissionLifecycle.DriftSpecs` says what not to compare (`apiv4.DriftSpecs`: dynamic properties, metadata
-  APIM adds, members, categories and groups APIM dropped at the write, sets sorted); `AdmissionLifecycle.DriftKeys`
-  pairs lists of objects by identity (`apiv4.DriftKeys`: plans and pages by hrid, metadata by name, members by identity,
-  properties by key). The SDK's `drift:` tags are not read on this path.
-- With drift detection on, a `[[ secret ]]` template is refused on a resource synced with a management context, by
-  the webhook and by the reconcile (a management context's own secret template does not count).
-
-The rest of this section describes the comparison with the previous version, for the kinds that do not store an
-answer.
-
-#### Adding drift detection to a resource
-
-Hook into `validateUpdate` in `internal/admission/<resource>/validate.go`, after existing validations and before returning errors:
-
-```go
-errs.MergeWith(drift.ValidateDrift(ctx, oldObj, newObj, resolveRefs, getRemote, drift.MapDTO(toDTO)))
-// or, when the APIM client comes from a related resource:
-errs.MergeWith(drift.ValidateDriftWithContext(ctx, oldObj, newObj, resolveContext, resolveRefs, getRemote, dtoMapper))
-```
-
-Provide four callbacks:
-
-1. **`RefResolver`** (`func(ctx context.Context, obj *v1alpha1.MyResource) error`) — resolve inlined references (Secrets, ConfigMaps) on **both** old and new deep copies before comparison. Templates are not its job: validation compiles the new object in place before drift runs, and `ValidateDriftWithContext` (and the AM lifecycle) compiles the old copy read-only, skips drift with a warning when something the old copy references (a Secret, a ConfigMap, or an object this resolver inlines) no longer exists, refuses the update on any other failure to resolve it, and redacts from the report every value a `secret` template resolved to, templates of the objects this resolver inlines included. Return a non-nil error to abort with a severe admission error (e.g. application client-certificate resolution in `resolveAppRefs`).
-2. **`RemoteObjectGetter`** (`func(*apim.APIM, *v1alpha1.MyResource) (any, error)`) — fetch the live APIM object. Branch on `k8s.IsAutomationAPIManaged` (HRID + Automation API) vs legacy (UUID + Management API). Return the APIM client error as-is (including HTTP 404). `ValidateDriftWithContext` uses `errors.IsNotFound` to apply `OnRemoteMissing` vs `OnFetchFailure`.
-3. **`DTOMapper`** — map each CRD copy to the **same struct type** returned by the remote getter. Use `drift.MapDTO(func(cr *v1alpha1.MyResource) model.MyDTO { ... })` for type safety. The DTO must represent what is (or would be) sent to APIM, not the raw CRD spec.
-4. **`ContextResolver`** (only for `ValidateDriftWithContext`) — when the CRD has no `ManagementContext` ref of its own but depends on a related resource's context. On `internal/lifecycle`, the resource's client factory does this instead: Subscription builds the client of its API's context (`subscription.CreateAPIMClient`).
-
-Reuse dependencies already resolved in `validateUpdate` (API, application, plan, etc.) inside closures passed to `getRemote` / `dtoMapper` — do not resolve them again (nil-deref risk).
-
-#### Drift tags on the DTO
-
-Do **not** define a DTO for drift. Reuse the resource's existing `internal/apim/model/` payload — the one the service already sends and receives (see [APIM client](#apim-client-internalapim)) — and add `drift:"<equivalence>"` struct tags to it. Drift tags are inert for JSON serialization, so tagging a live payload type is safe.
-
-| Tag | Use for |
-|-----|---------|
-| `ignore` | Server-managed or identity fields not in the CRD payload (`id`, `hrid`, `crossId`, `status`) |
-| `empty-is-nil` | Optional slices, maps, pointers, zero-value structs |
-| `empty-is-true` | Booleans APIM defaults to `true` when absent |
-| `trimmed` | Strings with insignificant whitespace |
-| `rfc3339` | Date-time strings (timezone-tolerant) |
-| `time` | `time.Time` fields, compared as instants (timezone-tolerant). Required on every `time.Time`: an untagged one panics |
-| `case-insensitive` | Enums APIM may echo back in a different case |
-| `unstructured` (optionally `:masked`, `:ignore-remote-default`, or both) | `GenericStringMap` / `unstructured.Unstructured` JSON blobs. With `:masked`, a remote value of exactly `********` is equivalent at any depth to a CRD string or absent value (AM-masked plugin secrets); a CRD object or list against it drifts. With `:ignore-remote-default`, a key the CRD leaves out is equivalent at any depth to whatever the remote holds (the plugin schema defaults APIM saves); a key the CRD sets, and a list item only the remote has, are compared. Set on every APIM plugin configuration |
-| `ignore-remote-default` (optionally `:A,B`) | Strings the CRD may leave unset, which APIM then resolves on its own. Bare, any remote value is accepted (cross-resource portal `visibility`); with `:A,B`, only the listed server defaults are (`flowMode`, documentation `area`); add `case-insensitive` among the arguments to compare a set CRD value and the listed defaults ignoring case (`flowExecution.mode`: `:case-insensitive,DEFAULT`). Also on structs, booleans, integers and lists the server fills when the CRD leaves them unset (no arguments): AM domain `oidc` settings |
-| `ignore-namespace-prefix` | Strings APIM prefixes with the namespace |
-
-Fields without a tag use `reflect.DeepEqual`. Only tag fields that are part of the **spec payload**; if APIM returns a field the mapper never sets and both sides end up empty, comparison is a no-op — explicit `ignore` is optional belt-and-suspenders.
-
-Prefer resolving the expected value on the operator side over tagging, when the CRD carries
-enough information to predict it: navigation `visibility` is resolved in the admission drift mappers,
-by `portal.DriftDTO` for `sdk.Portal` (through `internal/apim/navigation`; `portal.DriftSpecs` on the
-resource's side when the status keeps APIM's answer) and by
-`APIV4DTO.WithResolvedVisibility()` (`internal/apim/model/navigation_visibility.go`), and compared exactly. Apply such normalisation **in the drift mapper only** — the payload the
-service sends must keep the field omitted, or APIM loses its own resolution step.
-
-Add drift tags on nested `api/model/` types when the same struct is embedded in the DTO (e.g. TLS certificate fields on `application.ClientCertificate`).
-
-The equivalence registry lives in `internal/drift/equivalences.go` and is wired by `drift.Init()`.
-
-#### Merge semantics (why both old and new are compared)
-
-For the kinds compared with their previous version (not those that store APIM's answer):
-
-`ValidateDriftWithContext` compares **old CRD → remote** and **new CRD → remote**, then `drift.Merge`:
-
-- Remote-only change → **drift** (reject)
-- CRD update that realigns with remote → **ok** (allow)
-- Unchanged CRD, remote changed → **drift** (reject)
-
-See `internal/drift/types.go` (`Merge` comment) and `internal/drift/doc.go`.
-
-#### Where GKO wins without a drift
-
-A field tagged `ignore-remote-default` (in GKO or in the am-sdk overlay `am-sdk/overlays/drift.yaml`) is
-not protected while the CRD leaves it unset: a console change to it is not reported, and when the CRD
-then sets it, the CRD value is applied over the console change without a drift. Use the tag only where
-the server fills values the CRD did not declare and a console change cannot be told apart from them.
-The same goes for a list tagged `set` that both CRD versions leave out (GKO-3447): values the console
-added to it do not refuse an unrelated update. Tag a list `set:omitted-is-empty` to keep refusing.
-Every other field still refuses the update once the console changed it.
-
-**Adding or widening such a tag is a user-visible change: list the fields in the release note of the
-version that ships it** (PR body `## Release note` section and the Jira ticket). Today: the APIM authorization
-lists are `set:omitted-is-empty` and still refuse.
-
-The AM kinds no longer read these tags: they compare AM's answer at the last write, where a field the resource leaves
-out is never compared, except `AMSecurityDomain` `tags` (sharding), which still refuse. Their rules are in
-`internal/am/drift.go`: plugin configurations compared field by field, values AM masks taken as the resource's, sets
-sorted.
+- Storing: `ResourceLifecycle.StoredAnswer` returns the write's answer as received; after each write the lifecycle sets
+  `status.lastRemotePayload`, whether drift detection is on or off, empty over 256 KiB. It needs the APIM of the same
+  version, whose write answers what it stored; an older APIM answers with the request. A write whose compile resolved
+  a `[[ secret ]]` template stores nothing: the answer would hold its value.
+- Admission (`AdmissionLifecycle.StoredRemote`, with `GetRemote`): a sync still pending skips drift with a warning; no
+  stored answer (or one of another version, or one that cannot be read) admits with a warning, and the next write
+  stores it. Otherwise `plain.Compare` looks only at the paths where the server differs from the stored answer, and
+  refuses where the resource differs from the server there. A field the resource leaves out belongs to the server and
+  is never compared.
+- Rules per kind: `AdmissionLifecycle.DriftSpecs` says what not to compare (e.g. `apiv4.DriftSpecs`: dynamic
+  properties, metadata APIM adds, members, categories and groups APIM dropped at the write, sets sorted);
+  `AdmissionLifecycle.DriftKeys` pairs lists of objects by identity (e.g. `apiv4.DriftKeys`: plans and pages by hrid).
+  The SDK's `drift:` tags are not read.
+- With drift detection on, a resource's own `[[ secret ]]` template is refused by the webhook and by the reconcile
+  when the resource reaches a server, through its own management context or another resource's (a subscription
+  through its API's). A management context's own secret template does not count.
 
 #### Testing
 
-Unit only, in `test/unit/drift/apim/`: table-driven `drift.Detect` tests over your DTO, covering each tag you added and `To*DTO` parity. Do not re-test the framework. Call `drift.Init()` in the suite `BeforeSuite`. Behaviour against a live APIM belongs in the e2e repo (see [Testing](#testing)). A resource that stores APIM's answer tests its `DriftSpecs` and `DriftKeys` through `plain.Compare` instead (`test/unit/apim/apiv4_drift_specs_test.go`, `test/unit/am/drift_specs_test.go`).
-
-Reference implementations: `internal/admission/dictionary/drift.go`, `internal/apim/portal/` (on `internal/lifecycle`), `test/unit/drift/apim/`; for a stored answer, `internal/apim/apiv4/drift.go` and `admission.go`, `test/unit/drift/plain/`.
+Unit: `StoredAnswer`, `StoredRemote`, each `DriftSpecs` rule and `DriftKeys` pairing through `plain.Compare`, and
+model alignment against a recorded server answer (e.g. `test/unit/apim/apiv4_drift_specs_test.go`). Integration
+drift specs need an APIM whose write answers what it stored. Behaviour against a live APIM belongs in the e2e repo
+(see [Testing](#testing)).
 
 ### Internal Packages (internal/)
 
@@ -288,7 +213,7 @@ Initializes controller-runtime manager, registers all controllers and webhooks b
 
 | Layer | Where | What belongs there |
 |-------|-------|--------------------|
-| Unit | `test/unit/<area>/` in this repo | Pure logic: DTO mapping, drift tags, validation predicates, templating, helpers. Ginkgo v2; dot-imports for `ginkgo/v2` and `gomega` are allowed |
+| Unit | `test/unit/<area>/` in this repo | Pure logic: DTO mapping, drift rules, validation predicates, templating, helpers. Ginkgo v2; dot-imports for `ginkgo/v2` and `gomega` are allowed |
 | Envtest (AM only) | `test/envtest/<area>/` in this repo | AM controllers and admission against a real kube-apiserver + etcd with the in-process AM mock. No cluster needed; run with `make envtest`. There is no APIM mock: APIM suites do not go here |
 | Integration (APIM) | `test/integration/<area>/` in this repo | APIM controllers and admission against the integration kind cluster created with gck by `make start-cluster` (APIM, AM as DCR provider; versions: hack/apim.yaml, hack/am.yaml, gck: hack/make/versions.mk), run with `make it`. Reconciliation, admission checks that need the manager cache or APIM, finalizer-driven deletion |
 | Critical user journey | [`gravitee-io/gravitee-platform-e2e`](https://github.com/gravitee-io/gravitee-platform-e2e) | Platform behaviour end to end (reconciliation, `.status`, admission rejection, drift, deletion). One journey per **epic**, one body run through every provisioner (UI, GKO, TF), written from the PRD by a separate agent with no knowledge of this code |
