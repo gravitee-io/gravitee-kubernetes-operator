@@ -157,6 +157,26 @@ func (ctx *ManagementContext) HasSecretRef() bool {
 	return ctx.HasAuthentication() && ctx.Spec.Auth.SecretRef != nil
 }
 
+// CredentialsSecret is the Secret the context reads its credentials from (Context.CredentialsSecretRef), in the
+// context's namespace when the reference names none. Nil when the context reads no Secret.
+func (ctx *ManagementContext) CredentialsSecret() *refs.NamespacedName {
+	if ctx.Spec.Context == nil {
+		return nil
+	}
+
+	ref := ctx.Spec.CredentialsSecretRef()
+	if ref == nil {
+		return nil
+	}
+
+	namespace := ref.Namespace
+	if namespace == "" {
+		namespace = ctx.Namespace
+	}
+
+	return &refs.NamespacedName{Name: ref.Name, Namespace: namespace}
+}
+
 func (ctx *ManagementContext) GetNamespacedName() *refs.NamespacedName {
 	return &refs.NamespacedName{Namespace: ctx.Namespace, Name: ctx.Name}
 }

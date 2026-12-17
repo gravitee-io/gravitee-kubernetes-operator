@@ -41,6 +41,8 @@ func resolveRefSpec[T any](
 	return convert(dynamic.Object["spec"], target)
 }
 
+// resolveRef reads a resource another one refers to, its templates compiled. Their secrets are not recorded: they
+// never reach the referring resource's payload, so they are not its own.
 func resolveRef[T any](
 	ctx context.Context,
 	ref core.ObjectRef,
@@ -52,7 +54,7 @@ func resolveRef[T any](
 	if err != nil {
 		return target, gerrors.NewResolveRefError(err)
 	}
-	if err := template.Compile(ctx, dynamic, true); err != nil {
+	if err := template.Compile(template.WithoutSecretRecorder(ctx), dynamic, true); err != nil {
 		return target, err
 	}
 	return convert(dynamic.Object, target)

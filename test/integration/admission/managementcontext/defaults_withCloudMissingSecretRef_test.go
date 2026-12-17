@@ -39,8 +39,7 @@ var _ = Describe("Default create", labels.WithContext, func() {
 
 		fixtures := fixture.Builder().
 			WithContext(constants.ContextCloudWithUnknownSecretRefFile).
-			Build().
-			Apply()
+			Build()
 
 		By("defaulting the context")
 
