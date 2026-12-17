@@ -51,6 +51,7 @@ const (
 	WebhookClientCommonNames             = "WEBHOOK_CLIENT_COMMON_NAMES"
 	HttpCLientInsecureSkipCertVerify     = "HTTP_CLIENT_INSECURE_SKIP_CERT_VERIFY"
 	HttpClientTimeoutSeconds             = "HTTP_CLIENT_TIMEOUT_SECONDS"
+	HttpClientMaxResponseBytes           = "HTTP_CLIENT_MAX_RESPONSE_BYTES"
 	HttpClientProxyEnabled               = "HTTP_CLIENT_PROXY_ENABLED"
 	HttpClientUseSystemProxy             = "HTTP_CLIENT_PROXY_USE_SYSTEM_PROXY"
 	HttpClientProxyURL                   = "HTTP_CLIENT_PROXY_URL"
@@ -81,6 +82,7 @@ const (
 	defaultMetricsPort             = 8080
 	defaultProbesPort              = 8081
 	defaultHttpClientTimeout       = 5
+	defaultHttpClientMaxResponse   = 64 << 20
 	defaultMaxConcurrentReconciles = 4
 
 	ReconcileStrategy = "RECONCILE_STRATEGY"
@@ -122,6 +124,7 @@ var Config = struct {
 	CMTemplate404NS                      string
 	HTTPClientInsecureSkipVerify         bool
 	HTTPClientTimeoutSeconds             int
+	HTTPClientMaxResponseBytes           int64
 	HttpProxy                            HttpProxy
 	HttpClientTrustStorePath             string
 	IngressClasses                       []string
@@ -162,6 +165,7 @@ func init() {
 	Config.HttpClientTrustStorePath = os.Getenv(HttpClientTruststorePath)
 
 	Config.HTTPClientTimeoutSeconds = parseInt(HttpClientTimeoutSeconds, defaultHttpClientTimeout)
+	Config.HTTPClientMaxResponseBytes = MaxResponseBytes(os.Getenv(HttpClientMaxResponseBytes))
 	Config.EnableMetrics = os.Getenv(EnableMetrics) == TrueString
 	Config.SecureMetrics = os.Getenv(SecureMetrics) == TrueString
 	Config.MetricsCertDir = os.Getenv(MetricsCertDir)
@@ -219,6 +223,16 @@ func GetMetricsAddr() string {
 
 func GetProbesAddr() string {
 	return fmt.Sprintf(":%d", Config.ProbesPort)
+}
+
+// MaxResponseBytes reads the HTTP_CLIENT_MAX_RESPONSE_BYTES setting: a positive number of bytes, or the
+// 64 MiB default for anything else, so that no setting turns the limit off.
+func MaxResponseBytes(value string) int64 {
+	limit, err := strconv.ParseInt(value, 10, 64)
+	if err != nil || limit <= 0 {
+		return defaultHttpClientMaxResponse
+	}
+	return limit
 }
 
 func parseInt(key string, defaultValue int) int {
