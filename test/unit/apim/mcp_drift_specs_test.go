@@ -302,6 +302,44 @@ var _ = Describe("CatalogMcpServer drift since the last write", func() {
 		Expect(report.Changes).To(ConsistOf(HaveField("Path", "connection.auth.name")))
 	})
 
+	Describe("an OAuth2 server", func() {
+		oauth2Answer := func() sdk.AimCatalogMcpServer {
+			return fromJSON[sdk.AimCatalogMcpServerState](`{"id": "c42b", "hrid": "default-drift-full",
+				"entityId": "mcp-server.drift-full", "description": "Every field the catalog accepts",
+				"connection": {"endpoint": "https://mcp.example.com/mcp", "transport": "HTTP",
+					"auth": {"type": "OAUTH2", "clientId": "gravitee-catalog",
+						"tokenUrl": "https://auth.example.com/oauth/token", "scope": "mcp:read"}}}`).Spec()
+		}
+		oauth2Resource := func() sdk.AimCatalogMcpServer {
+			GinkgoHelper()
+			server := fromJSON[v1alpha1.CatalogMcpServer](`{
+				"metadata": {"name": "drift-full", "namespace": "default"},
+				"spec": {"contextRef": {"name": "dev"}, "entityId": "mcp-server.drift-full",
+					"description": "Every field the catalog accepts",
+					"connection": {"endpoint": "https://mcp.example.com/mcp", "transport": "HTTP",
+						"auth": {"type": "OAUTH2", "oauth2": {"clientId": "gravitee-catalog", "clientSecret": "s3cr3t",
+							"tokenUrl": "https://auth.example.com/oauth/token", "scope": "mcp:read"}}}}
+			}`)
+			return toDTO(&server)
+		}
+
+		It("compares the resource equal to APIM's answer for the same server", func() {
+			report := compareSinceLastWrite(sdk.AimCatalogMcpServer{}, oauth2Resource(), oauth2Answer())
+
+			Expect(report.Drifted()).To(BeFalse(), report.String())
+		})
+
+		It("names the scope the console changed, never the client secret: APIM answers none", func() {
+			inAPIM := oauth2Answer()
+			inAPIM.Connection.Auth = fromJSON[*sdk.AimCatalogMcpServerAuth](`{"type": "OAUTH2", "clientId": "gravitee-catalog",
+				"tokenUrl": "https://auth.example.com/oauth/token", "scope": "mcp:write"}`)
+
+			report := compareSinceLastWrite(oauth2Answer(), oauth2Resource(), inAPIM)
+
+			Expect(report.Changes).To(ConsistOf(HaveField("Path", "connection.auth.scope")))
+		})
+	})
+
 	It("names the endpoint the console changed", func() {
 		inAPIM := answer()
 		inAPIM.Connection.Endpoint = "https://mcp.example.com/github"
