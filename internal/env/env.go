@@ -66,6 +66,9 @@ const (
 	LogsTimestampField                   = "LOGS_TIMESTAMP_FIELD"
 	LogsTimestampFormat                  = "LOGS_TIMESTAMP_FORMAT"
 	EnableTemplating                     = "ENABLE_TEMPLATING"
+	CrossNamespaceSecretRefs             = "CROSS_NAMESPACE_SECRET_REFS"
+	CrossNamespaceConfigMapRefs          = "CROSS_NAMESPACE_CONFIGMAP_REFS"
+	CrossNamespaceRefsAllow              = "allow"
 
 	// This default are applied when running the app locally.
 	defaultWebhookPort       = 9443
@@ -122,6 +125,10 @@ var Config = struct {
 	LogsTimestampFormat                  string
 	ReconcileStrategy                    string
 	EnableTemplating                     bool
+	// DenyCrossNamespaceSecretRefs and DenyCrossNamespaceConfigMapRefs refuse the Secret refs and the ConfigMap refs
+	// naming another namespace than the resource that declares them.
+	DenyCrossNamespaceSecretRefs    bool
+	DenyCrossNamespaceConfigMapRefs bool
 }{}
 
 func init() {
@@ -181,6 +188,15 @@ func init() {
 	Config.LogsTimestampFormat = os.Getenv(LogsTimestampFormat)
 	Config.ReconcileStrategy = os.Getenv(ReconcileStrategy)
 	Config.EnableTemplating = os.Getenv(EnableTemplating) != FalseString // this will allow it to be enabled by default
+	Config.DenyCrossNamespaceSecretRefs = DenyCrossNamespaceRefs(os.Getenv(CrossNamespaceSecretRefs))
+	Config.DenyCrossNamespaceConfigMapRefs = DenyCrossNamespaceRefs(os.Getenv(CrossNamespaceConfigMapRefs))
+}
+
+// DenyCrossNamespaceRefs reads a cross-namespace refs setting: unset, empty or allow (any case) allows them, anything
+// else denies them, so that a mistyped value keeps refs in their namespace rather than letting them through.
+func DenyCrossNamespaceRefs(value string) bool {
+	v := strings.TrimSpace(value)
+	return v != "" && !strings.EqualFold(v, CrossNamespaceRefsAllow)
 }
 
 func GetMetricsAddr() string {
