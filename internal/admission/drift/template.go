@@ -16,8 +16,10 @@ package drift
 
 import (
 	"context"
+	stderrors "errors"
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s/dynamic"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/template"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -50,9 +52,10 @@ func CompileTemplates(ctx context.Context, oldCopy client.Object, errs *errors.A
 // ReportUnresolvedOldVersion adds why the old version could not be prepared for comparison. Something
 // it references that no longer exists, a Secret or an ApiResource deleted for instance, leaves no way
 // to know what the old version asked for: a warning says so rather than refusing the very update that
-// repairs the reference. Any other failure, the API server not answering for instance, refuses it.
+// repairs the reference. The same goes for a reference to another namespace accepted before the settings denied
+// it. Any other failure, the API server not answering for instance, refuses it.
 func ReportUnresolvedOldVersion(err error, errs *errors.AdmissionErrors) {
-	if apierrors.IsNotFound(err) {
+	if apierrors.IsNotFound(err) || stderrors.Is(err, dynamic.ErrRefInOtherNamespace) {
 		errs.AddWarningf("drift detection skipped, the previous version no longer resolves: %s", err.Error())
 		return
 	}

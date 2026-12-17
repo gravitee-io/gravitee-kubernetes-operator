@@ -16,6 +16,7 @@ package mctx
 
 import (
 	"context"
+	goerrors "errors"
 	"regexp"
 	"strings"
 
@@ -93,6 +94,9 @@ func checkEmpty(s string, field string) *errors.AdmissionError {
 func validateSecretRef(ctx context.Context, context core.ContextObject) *errors.AdmissionError {
 	if context.HasSecretRef() {
 		if err := dynamic.ExpectResolvedSecret(ctx, context.GetSecretRef(), context.GetNamespace()); err != nil {
+			if goerrors.Is(err, dynamic.ErrRefInOtherNamespace) {
+				return errors.NewSevere(err.Error())
+			}
 			return errors.NewSeveref(
 				"secret [%v] doesn't exist in the cluster",
 				context.GetSecretRef(),
