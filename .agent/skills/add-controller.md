@@ -39,10 +39,10 @@ merely reuses it. `json` tags must match the Automation API schema exactly.
 package model
 
 type MyResourceDTO struct {
-	HRID        string    `json:"hrid,omitempty" drift:"ignore"`
+	HRID        string    `json:"hrid,omitempty"`
 	Name        string    `json:"name"`
 	Description *string   `json:"description,omitempty"`
-	Steps       []StepDTO `json:"steps,omitempty" drift:"empty-is-nil"`
+	Steps       []StepDTO `json:"steps,omitempty"`
 }
 
 // MyResourceState is what a GET returns: the payload plus server-side state.
@@ -65,9 +65,9 @@ func ToMyResourceDTO(crd myresource.Type, hrid string) MyResourceDTO {
   CRD model and the wire shape agree, which is the normal case.
 - Write explicit mapping only where they genuinely diverge — `ToAPIV4DTO` flattens the spec's plan
   and page maps into sorted slices; `SubscriptionDTO.ToAutomation()` renames `apiId` → `apiHrid`.
-- Add `drift:` tags now, while you know which fields APIM owns. `ignore` identity and
-  server-managed fields (`hrid`, `crossId`, `id`, `status`); tag the rest per the table in
-  [AGENTS.md](../../AGENTS.md#drift-tags-on-the-dto). They do not affect serialization.
+- Do not add `drift:` tags: drift compares the payload's JSON with APIM's answer at the last
+  write, and rules for the comparison go in `AdmissionLifecycle.DriftSpecs` and `DriftKeys`
+  (see [AGENTS.md](../../AGENTS.md#drift-detection)).
 - If APIM returns extra state alongside the payload, add a `MyResourceState` that embeds the DTO
   inline (see `GroupState`).
 
@@ -416,9 +416,9 @@ mCtx, err := dynamic.ResolveContext(ctx, ref, ns)
 Inlining resolvers live next to the APIM client, not in the controller, because admission needs
 them too: `internal/apim/apidefinition/{resources,groups,shared_policy_groups,notification}.go`
 and `internal/apim/application/resolve.go`. `PrepareV4SpecForAutomation` orchestrates the whole
-set for v4 APIs. Put yours there and have both `internal/update.go` and the webhook's drift
-`RefResolver` call it — resolving in only one of the two is how CRD and remote end up
-incomparable.
+set for v4 APIs. Put yours there and have both `internal/update.go` and the webhook call it —
+resolving in only one of the two is how the payload admission checks and the one the controller
+sends end up different.
 
 When a referenced object is optional and missing, degrade rather than fail: mark the
 `k8s.ConditionResolvedRefs` condition false and continue, as `ResolveGroupRefs` does.
@@ -452,7 +452,7 @@ MyResourceFinalizer = "finalizers.gravitee.io/myresources"
 ## 9. Tests
 
 **Unit tests, plus envtest (AM) or integration (APIM) in this repo.** Put unit tests in `test/unit/<area>/` (Ginkgo v2) and
-cover the parts that are pure logic — the `To*DTO` mapping, drift tags (`test/unit/drift/apim/`), any
+cover the parts that are pure logic — the `To*DTO` mapping, drift rules (`DriftSpecs`, `DriftKeys`) through `plain.Compare`, any
 predicate or helper you added. Never place `_test.go` under `controllers/**/internal`. AM reconcile
 flows go in `test/envtest/<area>/` against the in-process AM mock, run with `make envtest`. APIM
 reconcile flows go in `test/integration/<area>/` against kind and APIM, run with `make it`: there is
