@@ -99,14 +99,19 @@ var _ = Describe("McpProxy drift since the last write", func() {
 		Expect(report.String()).To(ContainSubstring("studio.tools[" + answer().Studio.Tools[0].Server + ":"))
 	})
 
-	It("never compares a credential: APIM answers none", func() {
-		edited := resource()
-		edited.Spec.Studio.UpstreamAuth[0].Auth.Bearer.Token = "secret://kubernetes/gh:rotated"
+	It("names the upstream auth type the console changed, never the credential: APIM answers none", func() {
+		inAPIM := answer()
+		inAPIM.Studio = new(*inAPIM.Studio)
+		inAPIM.Studio.UpstreamAuth = fromJSON[[]sdk.AimMcpProxyStudioUpstreamAuth](`[
+			{"server": "default-github", "auth": {"type": "NONE"}},
+			{"server": "default-jira", "auth": {"type": "NONE"}}]`)
 
-		Expect(compare(answer(), toMcpProxyDTO(edited), answer()).Drifted()).To(BeFalse())
+		report := compare(answer(), toMcpProxyDTO(resource()), inAPIM)
+
+		Expect(report.Changes).To(ConsistOf(HaveField("Path", "studio.upstreamAuth[default-github].auth.type")))
 	})
 
-	It("admits the defaults APIM saved in a flow step configuration at the last write", func() {
+	Describe("defaults APIM saved in a flow step configuration at the last write", func() {
 		withStep := func(configuration string) sdk.AimMcpProxy {
 			proxy := answer()
 			proxy.Flows = fromJSON[[]sdk.AimMcpProxyFlow](`[{"name": "Quota", "enabled": true, "request": [
@@ -114,8 +119,21 @@ var _ = Describe("McpProxy drift since the last write", func() {
 			return proxy
 		}
 		saved := withStep(`{"rate": {"limit": 100}, "addHeaders": false, "async": false}`)
+		declared := withStep(`{"rate": {"limit": 100}}`)
 
-		Expect(compare(saved, withStep(`{"rate": {"limit": 100}}`), saved).Drifted()).To(BeFalse())
+		It("names only the field the console changed, not the defaults", func() {
+			inAPIM := withStep(`{"rate": {"limit": 200}, "addHeaders": false, "async": false}`)
+
+			report := compare(saved, declared, inAPIM)
+
+			Expect(report.Changes).To(ConsistOf(HaveField("Path", "flows[0].request[0].configuration.rate.limit")))
+		})
+
+		It("leaves APIM a default the resource does not set", func() {
+			inAPIM := withStep(`{"rate": {"limit": 100}, "addHeaders": true, "async": false}`)
+
+			Expect(compare(saved, declared, inAPIM).Drifted()).To(BeFalse())
+		})
 	})
 
 	// GKO-3454: APIM saves /userinfo for a generic provider that leaves it out or empty.
@@ -174,11 +192,13 @@ var _ = Describe("CatalogMcpServer drift since the last write", func() {
 		Expect(report.Drifted()).To(BeFalse(), report.String())
 	})
 
-	It("never compares the header value: APIM answers none", func() {
-		edited := resource()
-		edited.Spec.Connection.Auth.Header.Value = "Bearer ghp_rotated"
+	It("names the header the console renamed, never its value: APIM answers none", func() {
+		inAPIM := answer()
+		inAPIM.Connection.Auth = fromJSON[*sdk.AimCatalogMcpServerAuth](`{"type": "HEADER", "name": "X-Api-Key"}`)
 
-		Expect(compareSinceLastWrite(answer(), toDTO(edited), answer()).Drifted()).To(BeFalse())
+		report := compareSinceLastWrite(answer(), toDTO(resource()), inAPIM)
+
+		Expect(report.Changes).To(ConsistOf(HaveField("Path", "connection.auth.name")))
 	})
 
 	It("names the endpoint the console changed", func() {
