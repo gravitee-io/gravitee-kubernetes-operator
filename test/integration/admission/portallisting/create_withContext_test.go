@@ -24,8 +24,11 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/test/internal/integration/fixture"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/test/internal/integration/labels"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/test/internal/integration/manager"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/test/internal/integration/random"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 var _ = Describe("Validate create", labels.WithContext, func() {
@@ -75,6 +78,38 @@ var _ = Describe("Validate create", labels.WithContext, func() {
 			Name:      "other-context",
 			Namespace: constants.Namespace,
 		}
+
+		Expect(manager.Client().Create(ctx, fixtures.Context)).To(Succeed())
+		Expect(manager.Client().Create(ctx, fixtures.Portal)).To(Succeed())
+		Expect(manager.Client().Create(ctx, fixtures.APIv4)).To(Succeed())
+
+		Eventually(func() error {
+			_, err := admissionCtrl.ValidateCreate(ctx, fixtures.PortalListing)
+			return assert.NotNil("admission error", err)
+		}, constants.EventualTimeout, interval).Should(Succeed())
+	})
+
+	It("should return severe error when contexts named without a namespace resolve to different namespaces", func() {
+		fixtures := fixture.Builder().
+			AddSecret(constants.ContextSecretFile).
+			WithAPIv4(constants.ApiV4WithContextFile).
+			WithPortal(constants.PortalFileDeprecated).
+			WithPortalListing(constants.PortalListingFile).
+			WithContext(constants.ContextWithSecretFile).
+			Build()
+
+		apiNs := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "listing" + random.GetSuffix()}}
+		Expect(manager.Client().Create(ctx, apiNs)).To(Succeed())
+		DeferCleanup(func() {
+			Expect(manager.Client().Delete(ctx, fixtures.APIv4)).To(Succeed())
+			Expect(manager.Client().Delete(ctx, apiNs)).To(Succeed())
+		})
+
+		// both refs name the same context, each in the namespace of the resource that declares it
+		fixtures.Portal.Spec.Context = &refs.NamespacedName{Name: fixtures.Context.Name}
+		fixtures.APIv4.Namespace = apiNs.Name
+		fixtures.APIv4.Spec.Context = &refs.NamespacedName{Name: fixtures.Context.Name}
+		fixtures.PortalListing.Spec.APIs[0].Ref.Namespace = apiNs.Name
 
 		Expect(manager.Client().Create(ctx, fixtures.Context)).To(Succeed())
 		Expect(manager.Client().Create(ctx, fixtures.Portal)).To(Succeed())
