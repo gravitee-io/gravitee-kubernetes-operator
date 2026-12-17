@@ -46,6 +46,22 @@ func prtl(key, value string) client.Object {
 	return withAnnotation(&v1alpha1.Portal{ObjectMeta: metav1.ObjectMeta{Name: "portal", Namespace: "default"}}, key, value)
 }
 
+func link(key, value string) client.Object {
+	return withAnnotation(&v1alpha1.PortalLink{ObjectMeta: metav1.ObjectMeta{Name: "link", Namespace: "default"}}, key, value)
+}
+
+func listing(key, value string) client.Object {
+	return withAnnotation(&v1alpha1.PortalListing{ObjectMeta: metav1.ObjectMeta{Name: "listing", Namespace: "default"}}, key, value)
+}
+
+func theme(key, value string) client.Object {
+	return withAnnotation(&v1alpha1.PortalTheme{ObjectMeta: metav1.ObjectMeta{Name: "theme", Namespace: "default"}}, key, value)
+}
+
+func page(key, value string) client.Object {
+	return withAnnotation(&v1alpha1.Documentation{ObjectMeta: metav1.ObjectMeta{Name: "page", Namespace: "default"}}, key, value)
+}
+
 func grp(key, value string) client.Object {
 	return withAnnotation(&v1alpha1.Group{
 		ObjectMeta: metav1.ObjectMeta{Name: "grp", Namespace: "default"},
@@ -66,6 +82,10 @@ var _ = Describe("LastSpecHashPredicate ignore annotations", func() {
 		Entry("ApiV4Definition drift detection turned back on", apiV4, core.DriftDetectionAnnotation, "false", ""),
 		Entry("Portal drift detection turned off", prtl, core.DriftDetectionAnnotation, "", "false"),
 		Entry("Portal drift detection turned back on", prtl, core.DriftDetectionAnnotation, "false", ""),
+		Entry("PortalLink drift detection turned off", link, core.DriftDetectionAnnotation, "", "false"),
+		Entry("PortalListing drift detection turned off", listing, core.DriftDetectionAnnotation, "", "false"),
+		Entry("PortalTheme drift detection turned off", theme, core.DriftDetectionAnnotation, "", "false"),
+		Entry("Documentation drift detection turned off", page, core.DriftDetectionAnnotation, "", "false"),
 		Entry("Application ignore-groups added", application, core.IgnoreGroupsAnnotation, "", "true"),
 		Entry("Group ignore-members flipped", grp, core.IgnoreMembersAnnotation, "true", "false"),
 		Entry("Group drift detection turned off", grp, core.DriftDetectionAnnotation, "", "false"),

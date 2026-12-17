@@ -29,27 +29,37 @@ import (
 
 // Upsert creates or updates the theme in APIM.
 func Upsert(ctx context.Context, client *apim.SDKClient, dto sdk.PortalTheme) (Response, error) {
-	state, err := put(ctx, client, dto, false)
+	state, answer, err := put(ctx, client, dto, false)
 	if err != nil {
 		return Response{}, err
 	}
-	return newResponse(state), nil
+	resp := newResponse(state)
+	resp.Answer = answer
+	return resp, nil
 }
 
-func put(ctx context.Context, client *apim.SDKClient, dto sdk.PortalTheme, dryRun bool) (sdk.PortalThemeState, error) {
+func put(ctx context.Context, client *apim.SDKClient, dto sdk.PortalTheme, dryRun bool) (sdk.PortalThemeState, []byte, error) {
 	if client == nil {
-		return sdk.PortalThemeState{}, navigation.ErrNoClient
+		return sdk.PortalThemeState{}, nil, navigation.ErrNoClient
 	}
 	resp, err := client.UpsertPortalThemeWithResponse(ctx, &sdk.UpsertPortalThemeParams{DryRun: &dryRun}, dto)
 	if err = errors.FromSDKResponse(err, func() (*http.Response, []byte) {
 		return resp.HTTPResponse, resp.Body
 	}); err != nil {
-		return sdk.PortalThemeState{}, err
+		return sdk.PortalThemeState{}, nil, err
 	}
 	if resp.JSON200 == nil {
-		return sdk.PortalThemeState{}, errors.UnexpectedSDKResponse(resp.HTTPResponse)
+		return sdk.PortalThemeState{}, nil, errors.UnexpectedSDKResponse(resp.HTTPResponse)
 	}
-	return *resp.JSON200, nil
+	return *resp.JSON200, resp.Body, nil
+}
+
+// StoredAnswer returns APIM's answer to an upsert, for ResourceLifecycle.StoredAnswer.
+func StoredAnswer(resp Response) ([]byte, bool) {
+	if resp.Answer == nil {
+		return nil, false
+	}
+	return resp.Answer, true
 }
 
 // Delete removes the theme from APIM. A theme already gone counts as deleted.

@@ -30,6 +30,7 @@ var _ core.ContextAwareObject = &PortalTheme{}
 var _ core.Spec = &PortalThemeSpec{}
 var _ core.Status = &PortalThemeStatus{}
 var _ core.ConditionAware = &PortalTheme{}
+var _ core.RemotePayloadAware = &PortalTheme{}
 
 // PortalThemeSpec defines the desired state of a PortalTheme.
 // +kubebuilder:object:generate=true
@@ -46,6 +47,11 @@ func (spec *PortalThemeSpec) Hash() string {
 // PortalThemeStatus defines the observed state of a PortalTheme.
 type PortalThemeStatus struct {
 	portaltheme.Status `json:",inline"`
+	// The theme APIM answered at the operator's last write, as its version, then gzip then base64 of its JSON.
+	// Drift detection compares the resource only on the paths APIM changed since.
+	// Left empty when the payload is too large.
+	// +kubebuilder:validation:Optional
+	LastRemotePayload string `json:"lastRemotePayload,omitempty"`
 }
 
 func (s *PortalThemeStatus) DeepCopyFrom(obj client.Object) error {
@@ -105,6 +111,14 @@ type PortalThemeList struct {
 	metav1.TypeMeta `json:",inline"`
 	metav1.ListMeta `json:"metadata,omitempty"`
 	Items           []PortalTheme `json:"items"`
+}
+
+func (t *PortalTheme) GetRemotePayload() string {
+	return t.Status.LastRemotePayload
+}
+
+func (t *PortalTheme) SetRemotePayload(payload string) {
+	t.Status.LastRemotePayload = payload
 }
 
 func (t *PortalTheme) GetRef() core.ObjectRef {

@@ -49,8 +49,10 @@ func CreateAPIMClient(ctx context.Context, obj *v1alpha1.PortalTheme) (*apim.SDK
 // Response is what Upsert returns: the theme state APIM answers, and the org and env it reports.
 type Response struct {
 	State sdk.PortalThemeState
-	OrgID string
-	EnvID string
+	// Answer is APIM's answer as received, kept in the status for drift detection.
+	Answer []byte
+	OrgID  string
+	EnvID  string
 }
 
 func newResponse(state sdk.PortalThemeState) Response {

@@ -52,6 +52,7 @@ var resourceLifecycle = lifecycle.NewResourceLifecycle(Lifecycle{
 	Delete:        apimportallisting.Delete,
 	Upsert:        apimportallisting.Upsert,
 	PostUpsert:    apimportallisting.UpdateStatus,
+	StoredAnswer:  apimportallisting.StoredAnswer,
 })
 
 // +kubebuilder:rbac:groups=gravitee.io,resources=portallistings,verbs=get;list;watch;create;update;patch;delete;deletecollection
