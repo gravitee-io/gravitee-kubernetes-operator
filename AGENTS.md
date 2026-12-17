@@ -183,7 +183,8 @@ ApiV4Definition, Group (members by identity, `group.DriftKeys`), Portal (navigat
   pairs lists of objects by identity (`apiv4.DriftKeys`: plans and pages by hrid, metadata by name, members by identity,
   properties by key). The SDK's `drift:` tags are not read on this path.
 - With drift detection on, a `[[ secret ]]` template is refused on a resource synced with a management context, by
-  the webhook and by the reconcile (a management context's own secret template does not count).
+  the webhook and by the reconcile (a secret template in its management context or in a resource it refers to does
+  not count).
 
 The rest of this section describes the comparison with the previous version, for the kinds that do not store an
 answer.
