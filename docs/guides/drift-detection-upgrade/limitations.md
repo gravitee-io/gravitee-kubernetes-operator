@@ -68,9 +68,9 @@ the `members` of a `Group`. A member, group or category added in the console is 
 
 With drift detection on, a resource that holds a `[[ secret ]]` template is refused: the stored answer could hold the
 secret's value. This applies whether the resource has its own management context or reaches the server through
-another resource (a subscription through its API). A management context's own secret template does not count, and
-a resource that reaches no server (an API without a management context, synced to the gateway only) still accepts
-secret templates.
+another resource (a subscription through its API). Only templates in the resource itself count: one in its
+management context or in a resource it refers to (the API of a subscription) does not. A resource that reaches no
+server (an API without a management context, synced to the gateway only) still accepts secret templates.
 
 It affects, among others, fields documented for secret templates:
 
