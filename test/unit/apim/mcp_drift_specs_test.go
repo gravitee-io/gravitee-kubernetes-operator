@@ -50,6 +50,53 @@ const devTools = `{
 	}
 }`
 
+// driftFull is a PROXY-mode proxy with every list drift pairs, and proxyModeAnswer what APIM answers for it: no
+// credential, the defaults it saves in a step configuration, the lists sorted.
+const (
+	driftFull = `{
+	"metadata": {"name": "drift-full", "namespace": "default"},
+	"spec": {
+		"contextRef": {"name": "dev"}, "entityId": "mcp-proxy.drift-full", "name": "Drift full",
+		"description": "Every PROXY field", "contextPath": "/mcp/drift-full", "mode": "PROXY", "state": "STARTED",
+		"proxy": {"serverUrl": "https://mcp.example.com/mcp",
+			"upstreamAuth": {"type": "BASIC", "basic": {"username": "gravitee", "password": "secret://kubernetes/mcp:password"}}},
+		"flowExecution": {"mode": "BEST_MATCH", "matchRequired": true},
+		"flows": [{"name": "Log tool calls", "enabled": true, "tags": ["audit"],
+			"selectors": [{"type": "MCP", "mcp": {"methods": ["tools/call", "tools/list"]}}],
+			"request": [{"name": "Quota", "policy": "rate-limit", "enabled": true, "configuration": {"rate": {"limit": 100}}}]}],
+		"identityProviders": [
+			{"name": "keycloak", "type": "OAUTH2_GENERIC", "oauth2Generic": {"issuerUrl": "https://kc.example.com/realms/acme",
+				"introspectionEndpoint": "/protocol/openid-connect/token/introspect", "introspectionEndpointMethod": "POST",
+				"clientId": "gateway", "clientSecret": "secret://kubernetes/keycloak:client-secret"}},
+			{"name": "auth0", "type": "OAUTH2_AUTH0", "auth0": {"domain": "gravitee.eu.auth0.com", "audience": "https://mcp.example.com"}}
+		],
+		"plans": [
+			{"name": "Tokens", "security": {"type": "OAUTH2", "oauth2": {"provider": "auth0"}}},
+			{"name": "Keys", "security": {"type": "API_KEY", "apiKey": {"source": "HEADER", "apiKeyHeader": "X-Drift-Key", "propagateApiKey": true}}}
+		]
+	}
+}`
+	proxyModeAnswer = `{"id": "2a7b", "organizationId": "DEFAULT", "environmentId": "DEFAULT",
+		"hrid": "default-drift-full", "entityId": "mcp-proxy.drift-full", "name": "Drift full",
+		"description": "Every PROXY field", "contextPath": "/mcp/drift-full", "mode": "PROXY", "state": "STARTED",
+		"proxy": {"serverUrl": "https://mcp.example.com/mcp", "upstreamAuth": {"type": "BASIC", "username": "gravitee"}},
+		"flowExecution": {"mode": "BEST_MATCH", "matchRequired": true},
+		"flows": [{"name": "Log tool calls", "enabled": true, "tags": ["audit"],
+			"selectors": [{"type": "MCP", "methods": ["tools/call", "tools/list"]}],
+			"request": [{"name": "Quota", "policy": "rate-limit", "enabled": true,
+				"configuration": {"rate": {"limit": 100}, "addHeaders": false, "async": false}}]}],
+		"identityProviders": [
+			{"name": "auth0", "type": "OAUTH2_AUTH0", "domain": "gravitee.eu.auth0.com", "audience": "https://mcp.example.com"},
+			{"name": "keycloak", "type": "OAUTH2_GENERIC", "issuerUrl": "https://kc.example.com/realms/acme",
+				"introspectionEndpoint": "/protocol/openid-connect/token/introspect", "introspectionEndpointMethod": "POST",
+				"clientId": "gateway", "userInfoEndpoint": "/userinfo"}
+		],
+		"plans": [
+			{"name": "Keys", "security": {"type": "API_KEY", "source": "HEADER", "apiKeyHeader": "X-Drift-Key", "propagateApiKey": true}},
+			{"name": "Tokens", "security": {"type": "OAUTH2", "provider": "auth0"}}
+		]}`
+)
+
 var _ = Describe("McpProxy drift since the last write", func() {
 	answer := func() sdk.AimMcpProxy {
 		return apimmcpproxy.Canonical(fromJSON[sdk.AimMcpProxyState](mcpProxyAnswer).Spec())
@@ -75,6 +122,60 @@ var _ = Describe("McpProxy drift since the last write", func() {
 		inAPIM.Plans = []sdk.AimMcpProxyPlan{inAPIM.Plans[1], inAPIM.Plans[0]}
 
 		Expect(compare(answer(), toMcpProxyDTO(resource()), inAPIM).Drifted()).To(BeFalse())
+	})
+
+	It("pairs studio upstream auth by server: a list APIM answers in another order is not drift", func() {
+		inAPIM := answer()
+		inAPIM.Studio = new(*inAPIM.Studio)
+		inAPIM.Studio.UpstreamAuth = []sdk.AimMcpProxyStudioUpstreamAuth{
+			answer().Studio.UpstreamAuth[1], answer().Studio.UpstreamAuth[0],
+		}
+
+		Expect(compare(answer(), toMcpProxyDTO(resource()), inAPIM).Drifted()).To(BeFalse())
+	})
+
+	Describe("a PROXY-mode proxy", func() {
+		proxyAnswer := func() sdk.AimMcpProxy {
+			return apimmcpproxy.Canonical(fromJSON[sdk.AimMcpProxyState](proxyModeAnswer).Spec())
+		}
+		proxyResource := func() sdk.AimMcpProxy {
+			proxy := fromJSON[v1alpha1.McpProxy](driftFull)
+			return toMcpProxyDTO(&proxy)
+		}
+
+		It("compares the resource equal to APIM's answer for the same proxy", func() {
+			report := compare(sdk.AimMcpProxy{}, proxyResource(), proxyAnswer())
+
+			Expect(report.Drifted()).To(BeFalse(), report.String())
+		})
+
+		It("pairs identity providers by name: a list APIM answers in another order is not drift", func() {
+			inAPIM := proxyAnswer()
+			inAPIM.IdentityProviders = []sdk.AimMcpProxyIdentityProvider{inAPIM.IdentityProviders[1], inAPIM.IdentityProviders[0]}
+
+			Expect(compare(proxyAnswer(), proxyResource(), inAPIM).Drifted()).To(BeFalse())
+		})
+
+		It("names the identity provider whose issuer the console changed", func() {
+			inAPIM := proxyAnswer()
+			keycloak := *inAPIM.IdentityProviders[1].OAuth2Generic
+			keycloak.IssuerUrl = "https://kc.example.com/realms/console"
+			inAPIM.IdentityProviders = []sdk.AimMcpProxyIdentityProvider{{OAuth2Generic: &keycloak}, inAPIM.IdentityProviders[0]}
+
+			report := compare(proxyAnswer(), proxyResource(), inAPIM)
+
+			Expect(report.Changes).To(ConsistOf(HaveField("Path", "identityProviders[keycloak].issuerUrl")))
+		})
+
+		It("names the upstream username the console changed, never the password: APIM answers none", func() {
+			inAPIM := proxyAnswer()
+			inAPIM.Proxy = new(*inAPIM.Proxy)
+			inAPIM.Proxy.UpstreamAuth = fromJSON[*sdk.AimMcpProxyUpstreamAuth](`{"type": "BASIC", "username": "console"}`)
+
+			report := compare(proxyAnswer(), proxyResource(), inAPIM)
+
+			Expect(report.Changes).To(ConsistOf(HaveField("Path", "proxy.upstreamAuth.username")))
+		})
 	})
 
 	It("names the plan whose security the console changed", func() {
