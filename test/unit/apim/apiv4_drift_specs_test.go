@@ -68,6 +68,40 @@ var _ = Describe("apiv4.DriftSpecs", func() {
 		})
 	})
 
+	Describe("response templates, Go maps of the SDK type", func() {
+		withTemplates := func(templates map[string]map[string]sdk.ResponseTemplate) sdk.ApiV4 {
+			return sdk.ApiV4{ResponseTemplates: templates}
+		}
+		jsonTemplate := func(headers map[string]string) map[string]sdk.ResponseTemplate {
+			return map[string]sdk.ResponseTemplate{"application/json": {Status: 504, Headers: headers}}
+		}
+		declared := map[string]map[string]sdk.ResponseTemplate{
+			"GATEWAY_TIMEOUT": jsonTemplate(map[string]string{"x-reason": "timeout"}),
+		}
+
+		It("refuses a template the console added: a key missing from a map the resource sets is drift", func() {
+			inAPIM := map[string]map[string]sdk.ResponseTemplate{
+				"GATEWAY_TIMEOUT": declared["GATEWAY_TIMEOUT"],
+				"API_KEY_MISSING": {"*/*": {Status: 401}},
+			}
+
+			report := compare(withTemplates(declared), withTemplates(declared), withTemplates(inAPIM))
+
+			Expect(report.String()).To(Equal("--- GKO\n+++ Remote\n@@\n+responseTemplates.API_KEY_MISSING.*/*.status: 401\n"))
+		})
+
+		It("refuses a header the console added to a template the resource sets", func() {
+			inAPIM := map[string]map[string]sdk.ResponseTemplate{
+				"GATEWAY_TIMEOUT": jsonTemplate(map[string]string{"x-reason": "timeout", "retry-after": "5"}),
+			}
+
+			report := compare(withTemplates(declared), withTemplates(declared), withTemplates(inAPIM))
+
+			Expect(report.String()).To(Equal("--- GKO\n+++ Remote\n@@\n" +
+				"+responseTemplates.GATEWAY_TIMEOUT.application/json.headers.retry-after: \"5\"\n"))
+		})
+	})
+
 	Describe("plan order, when the resource gives every plan one", func() {
 		a, b, c := sdk.PlanV4{Hrid: "a"}, sdk.PlanV4{Hrid: "b"}, sdk.PlanV4{Hrid: "c"}
 		compareOrder := func(stored, remote []sdk.PlanV4, planOrder []string) plain.Report {
