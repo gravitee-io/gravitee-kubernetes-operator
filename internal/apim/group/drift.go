@@ -26,11 +26,23 @@ import (
 // whatever their positions: APIM answers them in no set order.
 var DriftKeys = []plain.ListKey{{Path: "members", Key: plain.Fields("source", "sourceId")}}
 
+// DriftSpec is what drift compares: the group and, on the resource's, the lists it sets to nothing.
+type DriftSpec struct {
+	sdk.Group
+	emptyLists []string
+}
+
+// EmptyLists names the lists the resource sets to nothing, which its JSON leaves out.
+func (s DriftSpec) EmptyLists() []string {
+	return s.emptyLists
+}
+
 // DriftSpecs returns the specs drift compares when the status keeps APIM's answer at the last write: stored, the
 // resource's and APIM's current one. Members neither APIM nor the stored answer holds are left out: APIM drops those
 // its identity providers do not know, while one the console removed since the last write is still in the stored
-// answer.
-func DriftSpecs(stored, newer, remote DTO, _ string) (sdk.Group, sdk.Group, sdk.Group) {
+// answer. Members are compared even when the resource leaves them out or sets none: APIM's write replaces them whole,
+// so one added in the console since is drift.
+func DriftSpecs(stored, newer, remote DTO, _ string) (DriftSpec, DriftSpec, DriftSpec) {
 	s, n, r := stored.Group, newer.Group, remote.Group
 	known := make(map[string]bool, len(s.Members)+len(r.Members))
 	for _, m := range slices.Concat(s.Members, r.Members) {
@@ -38,5 +50,9 @@ func DriftSpecs(stored, newer, remote DTO, _ string) (sdk.Group, sdk.Group, sdk.
 	}
 	// A copy: the members are shared with the DTO.
 	n.Members = slices.DeleteFunc(slices.Clone(n.Members), func(m sdk.GroupMember) bool { return !known[m.Identity()] })
-	return s, n, r
+	newSpec := DriftSpec{Group: n}
+	if len(n.Members) == 0 {
+		newSpec.emptyLists = []string{"members"}
+	}
+	return DriftSpec{Group: s}, newSpec, DriftSpec{Group: r}
 }
