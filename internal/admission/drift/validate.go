@@ -23,6 +23,7 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s/dynamic"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/template"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -77,9 +78,7 @@ func ValidateDriftWithContext[T client.Object](
 
 	// We need to resolve all references to compare the content that sent to the remote API
 	err := resolveRefs(ctx, oldCopy)
-	if goerrors.Is(err, dynamic.ErrRefInOtherNamespace) {
-		// accepted before the settings denied it: refusing the update would refuse the one that repairs the reference
-		errs.AddWarningf("drift detection skipped, the previous version no longer resolves: %s", err.Error())
+	if SkipUnresolvedOldVersion(err, errs) {
 		return errs
 	}
 	if err != nil {
@@ -108,4 +107,16 @@ func ValidateDriftWithContext[T client.Object](
 
 	CompareWithRemote(newCopy, mapDTO(oldCopy), mapDTO(newCopy), remoteObject, errs)
 	return errs
+}
+
+// SkipUnresolvedOldVersion reports whether drift detection must be skipped because the old version holds
+// what the operator accepted before and refuses now: a reference to another namespace denied by the
+// settings since, or a template form it no longer supports. It adds a warning rather than refusing the
+// very update that repairs it.
+func SkipUnresolvedOldVersion(err error, errs *errors.AdmissionErrors) bool {
+	if !goerrors.Is(err, dynamic.ErrRefInOtherNamespace) && !goerrors.Is(err, template.ErrUnsupportedForm) {
+		return false
+	}
+	errs.AddWarningf("drift detection skipped, the previous version no longer resolves: %s", err.Error())
+	return true
 }

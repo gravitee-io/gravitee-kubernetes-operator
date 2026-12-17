@@ -23,6 +23,7 @@ import (
 	. "github.com/onsi/gomega"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
+	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/group"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/refs"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/env"
@@ -373,6 +374,19 @@ var _ = Describe("AdmissionLifecycle drift", func() {
 		errs := a.ValidateUpdate(ctx, g, g.DeepCopy())
 
 		Expect(errs.IsSevere()).To(BeFalse())
+	})
+
+	It("skips drift with a warning when the old version holds a template form no longer supported", func() {
+		a := withRemote(testDTO{Key: "g1", Name: "changed remotely"}, nil)
+		g := synced(newGroup("g1", "ns"))
+		old := g.DeepCopy()
+		old.Spec.Type = &group.Type{Name: "[[ printf `%s` `name` ]]"}
+
+		errs := a.ValidateUpdate(ctx, old, g)
+
+		Expect(errs.Severe).To(BeEmpty())
+		Expect(errs.Warning).To(ConsistOf(HaveField("Message",
+			ContainSubstring("drift detection skipped, the previous version no longer resolves"))))
 	})
 
 	// calls records the DryRun and GetRemote calls of a.
