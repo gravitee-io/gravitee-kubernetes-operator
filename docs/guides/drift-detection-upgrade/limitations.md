@@ -32,9 +32,20 @@ upgrade: see [Resources synced before the upgrade](README.md#resources-synced-be
 
 ### Very large resources are not checked
 
-GKO keeps the answer only when it fits in 256 KiB once compressed, which takes well over 1 MB of JSON (an API with
-several large inline pages, for instance). Above that, nothing is stored, and every update of that resource is
-admitted without a drift check, with the warning above.
+GKO keeps the answer only when it fits in 256 KiB once compressed. Text compresses well: an API needs well over 1 MB
+of JSON, such as several large inline pages, to reach it. Images do not: a portal theme with an inline logo of about
+200 KB can be enough.
+
+Above that, nothing is stored and drift detection is off for that resource. Its status shows a `DriftDetection`
+condition set to `False` with the reason `AnswerTooLarge`, and every update is admitted without a drift check, with
+this warning:
+
+```
+drift detection is off for this resource: APIM's answer to the last write is larger than 256 KiB once compressed, too large to keep in the status
+```
+
+Drift detection comes back, and the condition goes away, at the first sync whose answer fits again, for example once
+the inline images are made smaller.
 
 ### Fields the resource leaves out belong to the server
 
