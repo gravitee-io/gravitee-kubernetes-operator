@@ -41,7 +41,7 @@ condition set to `False` with the reason `AnswerTooLarge`, and every update is a
 this warning:
 
 ```
-drift detection is off for this resource: APIM's answer to the last write is larger than 256 KiB once compressed, too large to keep in the status
+drift detection is off for this resource: the answer to its last write is larger than 256 KiB once compressed, too large to keep in the status
 ```
 
 Drift detection comes back, and the condition goes away, at the first sync whose answer fits again, for example once

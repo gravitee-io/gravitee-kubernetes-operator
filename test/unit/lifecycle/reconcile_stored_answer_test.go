@@ -157,7 +157,7 @@ var _ = Describe("ResourceLifecycle.Reconcile stores APIM's answer", func() {
 		Expect(api.GetConditions()).To(HaveKeyWithValue(k8s.ConditionDriftDetection, And(
 			HaveField("Status", metav1.ConditionFalse),
 			HaveField("Reason", k8s.ReasonAnswerTooLarge),
-			HaveField("Message", "drift detection is off for this resource: APIM's answer to the last write is "+
+			HaveField("Message", "drift detection is off for this resource: the answer to its last write is "+
 				"larger than 256 KiB once compressed, too large to keep in the status"),
 		)))
 		Expect(api.GetConditions()[k8s.ConditionAccepted].Status).To(Equal(metav1.ConditionTrue))

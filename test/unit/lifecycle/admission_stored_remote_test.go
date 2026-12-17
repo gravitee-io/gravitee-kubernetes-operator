@@ -115,8 +115,8 @@ var _ = Describe("AdmissionLifecycle drift with a stored answer", func() {
 		errs := a.ValidateUpdate(ctx, g, g.DeepCopy())
 
 		Expect(errs.IsSevere()).To(BeFalse())
-		Expect(errs.Warning).To(ConsistOf(HaveField("Message", "drift detection is off for this resource: APIM's "+
-			"answer to the last write is larger than 256 KiB once compressed, too large to keep in the status")))
+		Expect(errs.Warning).To(ConsistOf(HaveField("Message", "drift detection is off for this resource: the "+
+			"answer to its last write is larger than 256 KiB once compressed, too large to keep in the status")))
 	})
 
 	It("admits an update with a warning when the stored answer cannot be read", func() {

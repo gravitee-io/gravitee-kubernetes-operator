@@ -27,7 +27,7 @@ import (
 )
 
 // answerTooLargeMessage is the condition, log and admission message of a resource whose answer was not stored.
-var answerTooLargeMessage = fmt.Sprintf("drift detection is off for this resource: APIM's answer to the last "+
+var answerTooLargeMessage = fmt.Sprintf("drift detection is off for this resource: the answer to its last "+
 	"write is larger than %d KiB once compressed, too large to keep in the status", remote.MaxEncodedSize/1024)
 
 const secretWithDriftMessage = "secret templates are not allowed when drift detection is enabled: " +
@@ -74,7 +74,7 @@ func (l ResourceLifecycle[T, D, C, R]) storeAnswer(ctx context.Context, dc T, re
 			Reason(k8s.ReasonAnswerTooLarge).
 			Message(answerTooLargeMessage).
 			Build())
-		log.Info(ctx, "Not storing APIM's answer, too large to keep in the status: drift detection is off for this resource",
+		log.Info(ctx, "Not storing the answer, too large to keep in the status: drift detection is off for this resource",
 			log.KeyValues(dc,
 				"kind", dc.GetObjectKind().GroupVersionKind().GroupKind().String(),
 				"severity", "warning",
