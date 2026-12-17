@@ -269,6 +269,10 @@ spec:
                   description: The ID of the catalog server in the Gravitee API Management
                     instance
                   type: string
+                lastRemotePayload:
+                  description: The server APIM answered at the operator's last write, as its
+                    version, then gzip then base64 of its...
+                  type: string
                 lastSyncedAt:
                   description: When the platform last discovered the server, as an RFC 3339
                     date-time.

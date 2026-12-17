@@ -55,6 +55,7 @@ func NewLifecycle() Lifecycle {
 		Delete:        apimauthzpdp.Delete,
 		Upsert:        apimauthzpdp.Upsert,
 		PostUpsert:    apimauthzpdp.UpdateStatus,
+		StoredAnswer:  apimauthzpdp.StoredAnswer,
 		OnUpsertError: apimauthzpdp.OnUpsertError,
 	})
 }

@@ -49,6 +49,8 @@ func NewAdmissionCtrl() AdmissionCtrl {
 			DryRun:        navigation.FindingsOnError(apimmcpproxy.DryRun),
 			DeferDryRun:   deferDryRun,
 			GetRemote:     apimmcpproxy.GetRemote,
+			StoredRemote:  apimmcpproxy.StoredRemote,
+			DriftKeys:     apimmcpproxy.DriftKeys,
 			// The admission messages predate the lifecycle and stay as they were.
 			UnprefixedResolveErrors: true,
 		}),

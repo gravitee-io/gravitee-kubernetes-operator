@@ -30,6 +30,7 @@ var _ core.ContextAwareObject = &AuthzPolicy{}
 var _ core.Spec = &AuthzPolicySpec{}
 var _ core.Status = &AuthzPolicyStatus{}
 var _ core.ConditionAware = &AuthzPolicy{}
+var _ core.RemotePayloadAware = &AuthzPolicy{}
 
 // AuthzPolicySpec defines the desired state of an AuthzPolicy.
 // +kubebuilder:object:generate=true
@@ -55,6 +56,11 @@ func (spec *AuthzPolicySpec) Hash() string {
 // AuthzPolicyStatus defines the observed state of an AuthzPolicy.
 type AuthzPolicyStatus struct {
 	authzpolicy.Status `json:",inline"`
+	// The policy APIM answered at the operator's last write, as its version, then gzip then base64 of its JSON.
+	// Drift detection compares the resource only on the paths APIM changed since.
+	// Left empty when the payload is too large.
+	// +kubebuilder:validation:Optional
+	LastRemotePayload string `json:"lastRemotePayload,omitempty"`
 }
 
 func (s *AuthzPolicyStatus) DeepCopyFrom(obj client.Object) error {
@@ -124,6 +130,14 @@ type AuthzPolicyList struct {
 	metav1.TypeMeta `json:",inline"`
 	metav1.ListMeta `json:"metadata,omitempty"`
 	Items           []AuthzPolicy `json:"items"`
+}
+
+func (t *AuthzPolicy) GetRemotePayload() string {
+	return t.Status.LastRemotePayload
+}
+
+func (t *AuthzPolicy) SetRemotePayload(payload string) {
+	t.Status.LastRemotePayload = payload
 }
 
 func (t *AuthzPolicy) GetRef() core.ObjectRef {

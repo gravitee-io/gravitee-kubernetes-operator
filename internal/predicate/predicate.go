@@ -226,22 +226,28 @@ func (LastSpecHashPredicate) Update(e event.UpdateEvent) bool {
 			annotationChanged(oo, no, core.DriftDetectionAnnotation)
 	case *v1alpha1.CatalogMcpServer:
 		oo, _ := e.ObjectOld.(*v1alpha1.CatalogMcpServer)
-		return hash.Calculate(&no.Spec) != hash.Calculate(&oo.Spec)
+		return hash.Calculate(&no.Spec) != hash.Calculate(&oo.Spec) ||
+			annotationChanged(oo, no, core.DriftDetectionAnnotation)
 	case *v1alpha1.McpProxy:
 		oo, _ := e.ObjectOld.(*v1alpha1.McpProxy)
-		return hash.Calculate(&no.Spec) != hash.Calculate(&oo.Spec)
+		return hash.Calculate(&no.Spec) != hash.Calculate(&oo.Spec) ||
+			annotationChanged(oo, no, core.DriftDetectionAnnotation)
 	case *v1alpha1.AuthzPdp:
 		oo, _ := e.ObjectOld.(*v1alpha1.AuthzPdp)
-		return hash.Calculate(&no.Spec) != hash.Calculate(&oo.Spec)
+		return hash.Calculate(&no.Spec) != hash.Calculate(&oo.Spec) ||
+			annotationChanged(oo, no, core.DriftDetectionAnnotation)
 	case *v1alpha1.AuthzSchema:
 		oo, _ := e.ObjectOld.(*v1alpha1.AuthzSchema)
-		return hash.Calculate(&no.Spec) != hash.Calculate(&oo.Spec)
+		return hash.Calculate(&no.Spec) != hash.Calculate(&oo.Spec) ||
+			annotationChanged(oo, no, core.DriftDetectionAnnotation)
 	case *v1alpha1.AuthzEntity:
 		oo, _ := e.ObjectOld.(*v1alpha1.AuthzEntity)
-		return hash.Calculate(&no.Spec) != hash.Calculate(&oo.Spec)
+		return hash.Calculate(&no.Spec) != hash.Calculate(&oo.Spec) ||
+			annotationChanged(oo, no, core.DriftDetectionAnnotation)
 	case *v1alpha1.AuthzPolicy:
 		oo, _ := e.ObjectOld.(*v1alpha1.AuthzPolicy)
-		return hash.Calculate(&no.Spec) != hash.Calculate(&oo.Spec)
+		return hash.Calculate(&no.Spec) != hash.Calculate(&oo.Spec) ||
+			annotationChanged(oo, no, core.DriftDetectionAnnotation)
 	case *netV1.Ingress:
 		oo, _ := e.ObjectOld.(*netV1.Ingress)
 		return hash.Calculate(&no.Spec) != hash.Calculate(&oo.Spec)

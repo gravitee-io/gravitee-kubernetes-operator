@@ -30,6 +30,7 @@ var _ core.ContextAwareObject = &CatalogMcpServer{}
 var _ core.Spec = &CatalogMcpServerSpec{}
 var _ core.Status = &CatalogMcpServerStatus{}
 var _ core.ConditionAware = &CatalogMcpServer{}
+var _ core.RemotePayloadAware = &CatalogMcpServer{}
 
 // CatalogMcpServerSpec defines the desired state of a CatalogMcpServer.
 // +kubebuilder:object:generate=true
@@ -47,6 +48,11 @@ func (spec *CatalogMcpServerSpec) Hash() string {
 // CatalogMcpServerStatus defines the observed state of a CatalogMcpServer.
 type CatalogMcpServerStatus struct {
 	catalogmcpserver.Status `json:",inline"`
+	// The server APIM answered at the operator's last write, as its version, then gzip then base64 of its JSON.
+	// Drift detection compares the resource only on the paths APIM changed since.
+	// Left empty when the payload is too large.
+	// +kubebuilder:validation:Optional
+	LastRemotePayload string `json:"lastRemotePayload,omitempty"`
 }
 
 func (s *CatalogMcpServerStatus) DeepCopyFrom(obj client.Object) error {
@@ -109,6 +115,14 @@ type CatalogMcpServerList struct {
 	metav1.TypeMeta `json:",inline"`
 	metav1.ListMeta `json:"metadata,omitempty"`
 	Items           []CatalogMcpServer `json:"items"`
+}
+
+func (t *CatalogMcpServer) GetRemotePayload() string {
+	return t.Status.LastRemotePayload
+}
+
+func (t *CatalogMcpServer) SetRemotePayload(payload string) {
+	t.Status.LastRemotePayload = payload
 }
 
 func (t *CatalogMcpServer) GetRef() core.ObjectRef {

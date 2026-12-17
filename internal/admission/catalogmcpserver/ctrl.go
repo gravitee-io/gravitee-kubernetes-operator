@@ -47,6 +47,7 @@ func NewAdmissionCtrl() AdmissionCtrl {
 			ToDTO:         apimcatalog.ToDTO,
 			DryRun:        navigation.FindingsOnError(apimcatalog.DryRun),
 			GetRemote:     apimcatalog.GetRemote,
+			StoredRemote:  apimcatalog.StoredRemote,
 			DeleteCheck:   validateDelete,
 			// The admission messages predate the lifecycle and stay as they were.
 			UnprefixedResolveErrors: true,

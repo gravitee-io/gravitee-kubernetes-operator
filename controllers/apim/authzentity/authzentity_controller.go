@@ -57,6 +57,7 @@ func NewLifecycle() Lifecycle {
 		Delete:        apimauthzentity.Delete,
 		Upsert:        apimauthzentity.Upsert,
 		PostUpsert:    apimauthzentity.UpdateStatus,
+		StoredAnswer:  apimauthzentity.StoredAnswer,
 		OnUpsertError: apimauthzentity.OnUpsertError,
 	})
 }

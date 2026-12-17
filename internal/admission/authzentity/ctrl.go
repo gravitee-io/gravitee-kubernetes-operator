@@ -52,8 +52,13 @@ func NewAdmissionCtrl() AdmissionCtrl {
 			DryRun:        navigation.FindingsOnError(apimauthzentity.DryRun),
 			DeferDryRun:   deferDryRun,
 			GetRemote:     apimauthzentity.GetRemote,
-			DeferDrift:    deferDrift,
-			DeleteCheck:   validateDelete,
+			StoredRemote:  apimauthzentity.StoredRemote,
+			DriftSpecs: func(stored, newer, remote sdk.AuthzEntity, namespace string) (any, any, any) {
+				return apimauthzentity.DriftSpecs(stored, newer, remote, namespace)
+			},
+			DriftKeys:   apimauthzentity.DriftKeys,
+			DeferDrift:  deferDrift,
+			DeleteCheck: validateDelete,
 			// The admission messages predate the lifecycle and stay as they were.
 			UnprefixedResolveErrors: true,
 		}),

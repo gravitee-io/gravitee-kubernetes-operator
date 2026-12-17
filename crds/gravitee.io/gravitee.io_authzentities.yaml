@@ -271,6 +271,10 @@ spec:
                 id:
                   description: The ID of the entity in the Gravitee API Management instance
                   type: string
+                lastRemotePayload:
+                  description: The entity APIM answered at the operator's last write, as its
+                    version, then gzip then base64 of its...
+                  type: string
                 organizationId:
                   description: The organization ID defined in the management context
                   type: string
