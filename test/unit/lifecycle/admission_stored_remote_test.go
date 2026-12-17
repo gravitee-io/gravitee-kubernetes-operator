@@ -101,6 +101,24 @@ var _ = Describe("AdmissionLifecycle drift with a stored answer", func() {
 		Expect(errs.Warning).To(ContainElement(HaveField("Message", ContainSubstring("no answer from APIM is stored"))))
 	})
 
+	It("admits an update with a warning saying drift detection is off when APIM's answer was too large to store", func() {
+		a := comparing(testDTO{}, testDTO{Key: "g1", Name: "changed in the console"})
+		a.StoredRemote = func(*v1alpha1.Group, testDTO) (testDTO, bool, error) { return testDTO{}, false, nil }
+		g := synced(newGroup("g1", "ns"))
+		g.SetConditions([]metav1.Condition{{
+			Type:    k8s.ConditionDriftDetection,
+			Status:  metav1.ConditionFalse,
+			Reason:  k8s.ReasonAnswerTooLarge,
+			Message: "drift detection is off for this resource",
+		}})
+
+		errs := a.ValidateUpdate(ctx, g, g.DeepCopy())
+
+		Expect(errs.IsSevere()).To(BeFalse())
+		Expect(errs.Warning).To(ConsistOf(HaveField("Message", "drift detection is off for this resource: APIM's "+
+			"answer to the last write is larger than 256 KiB once compressed, too large to keep in the status")))
+	})
+
 	It("admits an update with a warning when the stored answer cannot be read", func() {
 		a := comparing(testDTO{}, testDTO{Key: "g1", Name: "changed in the console"})
 		a.StoredRemote = func(*v1alpha1.Group, testDTO) (testDTO, bool, error) {

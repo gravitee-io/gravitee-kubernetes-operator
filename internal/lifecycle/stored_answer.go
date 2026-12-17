@@ -15,12 +15,20 @@
 package lifecycle
 
 import (
+	"context"
+	"fmt"
 	"reflect"
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift/remote"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/log"
 )
+
+// answerTooLargeMessage is the condition, log and admission message of a resource whose answer was not stored.
+var answerTooLargeMessage = fmt.Sprintf("drift detection is off for this resource: APIM's answer to the last "+
+	"write is larger than %d KiB once compressed, too large to keep in the status", remote.MaxEncodedSize/1024)
 
 const secretWithDriftMessage = "secret templates are not allowed when drift detection is enabled: " +
 	"use an APIM secret reference {#secrets.get(...)}, or set gravitee.io/drift-detection: \"false\" on this resource"
@@ -41,8 +49,9 @@ func reachesRemote[C any](client C) bool {
 }
 
 // storeAnswer keeps APIM's answer in the status, whether drift detection is on or off: turning it on later must
-// find the answer of the last write.
-func (l ResourceLifecycle[T, D, C, R]) storeAnswer(dc T, resp R, resolvedSecret bool) error {
+// find the answer of the last write. An answer over the size limit is not kept: a condition and a log say drift
+// detection is off for the resource, until a write whose answer fits. The reconcile resets the conditions first.
+func (l ResourceLifecycle[T, D, C, R]) storeAnswer(ctx context.Context, dc T, resp R, resolvedSecret bool) error {
 	aware, ok := any(dc).(core.RemotePayloadAware)
 	if l.StoredAnswer == nil || !ok {
 		return nil
@@ -59,7 +68,25 @@ func (l ResourceLifecycle[T, D, C, R]) storeAnswer(dc T, resp R, resolvedSecret 
 	}
 	if len(payload) > remote.MaxEncodedSize {
 		payload = ""
+		k8s.SetCondition(asConditionAware(dc), k8s.NewConditionBuilder(k8s.ConditionDriftDetection).
+			ObservedGeneration(dc.GetGeneration()).
+			Status(k8s.ConditionStatusFalse).
+			Reason(k8s.ReasonAnswerTooLarge).
+			Message(answerTooLargeMessage).
+			Build())
+		log.Info(ctx, "Not storing APIM's answer, too large to keep in the status: drift detection is off for this resource",
+			log.KeyValues(dc,
+				"kind", dc.GetObjectKind().GroupVersionKind().GroupKind().String(),
+				"severity", "warning",
+				"limitKiB", remote.MaxEncodedSize/1024,
+			)...)
 	}
 	aware.SetRemotePayload(payload)
 	return nil
+}
+
+// answerTooLarge tells whether obj's last write did not store APIM's answer because it was over the size limit.
+func answerTooLarge[T core.ContextAwareObject](obj T) bool {
+	c := k8s.GetCondition(asConditionAware(obj), k8s.ConditionDriftDetection)
+	return c != nil && c.Reason == k8s.ReasonAnswerTooLarge
 }
