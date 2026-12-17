@@ -111,9 +111,9 @@ manager:
   ## @param manager.hostNetwork Use the host's network namespace. Please see https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/pod-v1/#hosts-namespaces about this topic. 
   hostNetwork: false
   scope:
-    ## @param manager.scope.cluster Use false to listen only in the release namespace. Secret and ConfigMap references resolve in any namespace the operator can read, unless `manager.crossNamespaceRefs` denies it.
+    ## @param manager.scope.cluster Use false to listen only in the release namespace. References resolve in any namespace the operator can read: `manager.crossNamespaceRefs` can deny those to a Secret or a ConfigMap, not those between resources (contextRef, API, application).
     cluster: true
-    ## @param manager.scope.namespaces Setting this list of namespaces will result in the operator listening only in this namespaces. Secret and ConfigMap references resolve in any namespace the operator can read, unless `manager.crossNamespaceRefs` denies it.
+    ## @param manager.scope.namespaces Setting this list of namespaces will result in the operator listening only in this namespaces. Resources in any of these namespaces can reference resources in the others. `manager.crossNamespaceRefs` can deny references to a Secret or a ConfigMap in another namespace.
     namespaces: []
   ## @param manager.applyCRDs If true, the manager will patch Custom Resource Definitions on startup.
   ## Please be aware that this will apply to Custom Resource Definitions 
