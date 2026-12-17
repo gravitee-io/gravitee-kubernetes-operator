@@ -176,7 +176,8 @@ func (LastSpecHashPredicate) Update(e event.UpdateEvent) bool {
 	case *v1alpha1.Application:
 		oo, _ := e.ObjectOld.(*v1alpha1.Application)
 		return hash.Calculate(&no.Spec) != hash.Calculate(&oo.Spec) ||
-			annotationChanged(oo, no, core.IgnoreGroupsAnnotation)
+			annotationChanged(oo, no, core.IgnoreGroupsAnnotation) ||
+			annotationChanged(oo, no, core.DriftDetectionAnnotation)
 	case *v1alpha1.Subscription:
 		oo, _ := e.ObjectOld.(*v1alpha1.Subscription)
 		return hash.Calculate(&no.Spec) != hash.Calculate(&oo.Spec)

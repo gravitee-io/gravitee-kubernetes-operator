@@ -56,6 +56,7 @@ func NewLifecycle() Lifecycle {
 		Delete:        apimapp.Delete,
 		Upsert:        apimapp.Upsert,
 		PostUpsert:    apimapp.UpdateStatus,
+		StoredAnswer:  apimapp.StoredAnswer,
 		Status:        apimapp.SetProcessingStatus,
 	})
 }
