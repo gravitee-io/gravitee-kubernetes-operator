@@ -31,7 +31,9 @@ type APIKeyAuth struct {
 	// +kubebuilder:validation:Required
 	APIKeyHeader string `json:"apiKeyHeader"`
 	// The key: a literal, a secret:// URI resolved by the gateway, or a templated Secret value
-	// ([[ secret `my-secret/key` ]]). Never returned by the platform.
+	// ([[ secret `my-secret/key` ]]).
+	// A secret template is refused while drift detection is on: use a secret:// URI, or set
+	// gravitee.io/drift-detection: "false". Never returned by the platform.
 	// +kubebuilder:validation:Required
 	APIKey string `json:"apiKey"`
 }
@@ -39,7 +41,8 @@ type APIKeyAuth struct {
 // BearerAuth is a bearer token sent in the Authorization header.
 type BearerAuth struct {
 	// The token: a literal, a secret:// URI resolved by the gateway, or a templated Secret value.
-	// Never returned by the platform.
+	// A secret template is refused while drift detection is on: use a secret:// URI, or set
+	// gravitee.io/drift-detection: "false". Never returned by the platform.
 	// +kubebuilder:validation:Required
 	Token string `json:"token"`
 }
@@ -49,7 +52,8 @@ type BasicAuth struct {
 	// +kubebuilder:validation:Required
 	Username string `json:"username"`
 	// A literal, a secret:// URI resolved by the gateway, or a templated Secret value.
-	// Never returned by the platform.
+	// A secret template is refused while drift detection is on: use a secret:// URI, or set
+	// gravitee.io/drift-detection: "false". Never returned by the platform.
 	// +kubebuilder:validation:Required
 	Password string `json:"password"`
 }
@@ -65,7 +69,8 @@ type OAuth2Auth struct {
 	// +kubebuilder:validation:Required
 	ClientID string `json:"clientId"`
 	// A literal, a secret:// URI resolved by the gateway, or a templated Secret value.
-	// Never returned by the platform.
+	// A secret template is refused while drift detection is on: use a secret:// URI, or set
+	// gravitee.io/drift-detection: "false". Never returned by the platform.
 	// +kubebuilder:validation:Required
 	ClientSecret string `json:"clientSecret"`
 	// +kubebuilder:validation:Optional

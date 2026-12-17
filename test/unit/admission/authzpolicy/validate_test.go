@@ -348,9 +348,10 @@ var _ = Describe("Detecting drift on an AuthzPolicy", func() {
 		platform.answerGet(http.StatusOK, remote(policyText, "DISABLED"))
 		old := answered(applied(), remote(policyText, "DEPLOYED"))
 
-		_, err := ctrl.ValidateUpdate(ctx, old, renamed(old))
+		warnings, err := ctrl.ValidateUpdate(ctx, old, renamed(old))
 
 		Expect(err).ToNot(HaveOccurred())
+		Expect(warnings).To(BeEmpty(), "the stored answer is compared, not skipped")
 	})
 
 	It("refuses an edit while the platform holds another text", func() {
@@ -364,20 +365,41 @@ var _ = Describe("Detecting drift on an AuthzPolicy", func() {
 		Expect(err).To(MatchError(ContainSubstring("forbid(principal, action, resource);")))
 	})
 
-	// The platform holds the routing scope the old pdpRef resolves to, so moving the policy to a
-	// scope is an edit. Admission resolves the new spec only: drift resolves the old one, without
-	// which its pdpRef would compare as an empty scope and both sides would differ from the platform.
+	// The stored answer holds the routing scope the old pdpRef resolved to; drift never resolves the old pdpRef. It
+	// compares the stored answer with the platform, then the edit on the paths the platform changed since: here only
+	// the name, which the edit carries, so moving the policy to a scope is admitted.
 	It("admits retargeting a pdpRef while the platform holds its routing scope", func() {
 		cluster(newPdp("orders-eu", devCtx, "orders@eu"))
 		routedAnswer := strings.Replace(remote(policyText, "DEPLOYED"), `"targets":["default"]`, `"targets":["orders@eu"]`, 1)
-		platform.answerGet(http.StatusOK, routedAnswer)
-		retargeted := applied()
-		routed := answered(retargeted.DeepCopy(), routedAnswer)
+		platform.answerGet(http.StatusOK, strings.Replace(routedAnswer,
+			`"name":"Hotel booking — read access"`, `"name":"Hotel booking — read only"`, 1))
+		retargeted := renamed(applied())
+		routed := answered(applied(), routedAnswer)
 		routed.Spec.Targets = []authzpdp.Target{byRef("orders-eu")}
 
-		_, err := ctrl.ValidateUpdate(ctx, routed, retargeted)
+		warnings, err := ctrl.ValidateUpdate(ctx, routed, retargeted)
 
 		Expect(err).ToNot(HaveOccurred())
+		Expect(warnings).To(BeEmpty(), "the stored answer is compared, not skipped")
+	})
+
+	// The platform answers targets sorted; the policy lists them in its own order. The console added a target since
+	// the last write, and the edit copies it.
+	It("admits an edit holding the console's target in another order than the platform's", func() {
+		cluster()
+		answer := func(targets string) string {
+			return strings.Replace(remote(policyText, "DEPLOYED"), `"targets":["default"]`, `"targets":`+targets, 1)
+		}
+		platform.answerGet(http.StatusOK, answer(`["default","hotels@eu","orders@eu"]`))
+		old := answered(applied(), answer(`["default","orders@eu"]`))
+		old.Spec.Targets = []authzpdp.Target{{Scope: "orders@eu"}, {Scope: "default"}}
+		edited := renamed(old)
+		edited.Spec.Targets = []authzpdp.Target{{Scope: "orders@eu"}, {Scope: "hotels@eu"}, {Scope: "default"}}
+
+		warnings, err := ctrl.ValidateUpdate(ctx, old, edited)
+
+		Expect(err).ToNot(HaveOccurred())
+		Expect(warnings).To(BeEmpty(), "the stored answer is compared, not skipped")
 	})
 
 	// Comparing would apply the remote-missing policy, deny here, and refuse the very edit that
