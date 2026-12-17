@@ -50,8 +50,6 @@ services:
       host: 0.0.0.0
       authentication:
         type: basic
-        users:
-          admin: admin
       secured: false
 
   sync: 
