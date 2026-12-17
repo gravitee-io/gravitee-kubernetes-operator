@@ -21,6 +21,7 @@ import (
 
 	v4 "github.com/gravitee-io/gravitee-kubernetes-operator/api/model/api/v4"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/utils"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/el"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
 	coreV1 "k8s.io/api/core/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -133,7 +134,102 @@ func buildEndpoint(
 	rewrite *gwAPIv1.HTTPURLRewriteFilter,
 ) *v4.Endpoint {
 	target := buildEndpointTarget(ctx, match, backendRef, namespace, rewrite)
+<<<<<<< HEAD
 	return newEndpoint(backendRef, backendIndex, matchIndex, target)
+=======
+	ep := newEndpoint(backendRef, backendIndex, matchIndex, target)
+
+	if rewrite != nil && rewrite.Hostname != nil {
+		ep.ConfigOverride.Put("headers", []map[string]string{
+			{"name": "Host", "value": string(*rewrite.Hostname)},
+		})
+		httpConfig := utils.NewGenericStringMap()
+		httpConfig.Put("propagateClientHost", false)
+		ep.ConfigOverride.Put("http", httpConfig)
+	}
+
+	applyBackendProtocol(ctx, ep, backendRef, namespace, route)
+
+	return ep
+}
+
+func applyBackendRefHeaders(ep *v4.Endpoint, backendRef gwAPIv1.HTTPBackendRef) {
+	for _, f := range backendRef.Filters {
+		if f.RequestHeaderModifier == nil {
+			continue
+		}
+		mod := f.RequestHeaderModifier
+		var headers []map[string]string
+
+		if existing, ok := ep.ConfigOverride.Get("headers").([]map[string]string); ok {
+			headers = existing
+		}
+
+		for _, h := range mod.Set {
+			headers = append(headers, map[string]string{"name": string(h.Name), "value": el.TemplateLiteral(h.Value)})
+		}
+		for _, h := range mod.Add {
+			headers = append(headers, map[string]string{"name": string(h.Name), "value": el.TemplateLiteral(h.Value)})
+		}
+
+		if len(headers) > 0 {
+			ep.ConfigOverride.Put("headers", headers)
+		}
+	}
+}
+
+func applyBackendProtocol(
+	ctx context.Context,
+	ep *v4.Endpoint,
+	backendRef gwAPIv1.HTTPBackendRef,
+	namespace string,
+	route *gwAPIv1.HTTPRoute,
+) {
+	if !k8s.IsServiceKind(backendRef.BackendObjectReference) || backendRef.Port == nil {
+		return
+	}
+
+	svc := &coreV1.Service{}
+	key := client.ObjectKey{Namespace: namespace, Name: string(backendRef.Name)}
+	if err := k8s.GetClient().Get(ctx, key, svc); err != nil {
+		return
+	}
+
+	servicePort := int32(*backendRef.Port)
+	for _, p := range svc.Spec.Ports {
+		if p.Port != servicePort {
+			continue
+		}
+
+		tlsCfg := lookupBackendTLSPolicy(ctx, string(backendRef.Name), namespace, p.Name)
+		applyBackendTLS(ctx, ep, tlsCfg, route)
+
+		if p.AppProtocol == nil {
+			return
+		}
+		switch *p.AppProtocol {
+		case appProtocolH2C:
+			httpConfig := getOrCreateHTTPConfig(ep)
+			httpConfig.Put("version", "HTTP_2")
+			httpConfig.Put("clearTextUpgrade", false)
+		case appProtocolWS:
+			httpConfig := getOrCreateHTTPConfig(ep)
+			httpConfig.Put("version", "HTTP_1_1")
+			ep.ConfigOverride.Put("websocket", true)
+		}
+		return
+	}
+}
+
+func getOrCreateHTTPConfig(ep *v4.Endpoint) *utils.GenericStringMap {
+	if existing, ok := ep.ConfigOverride.Get("http").(*utils.GenericStringMap); ok {
+		return existing
+	}
+	httpConfig := utils.NewGenericStringMap()
+	httpConfig.Put("propagateClientHost", true)
+	ep.ConfigOverride.Put("http", httpConfig)
+	return httpConfig
+>>>>>>> 70ab351 (fix: escape route and Ingress values in EL expressions (GKO-3531))
 }
 
 func newEndpoint(backendRef gwAPIv1.HTTPBackendRef, backendIndex, matchIndex int, target string) *v4.Endpoint {
