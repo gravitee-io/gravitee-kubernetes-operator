@@ -197,6 +197,37 @@ var _ = Describe("apimgroup.DriftSpecs", func() {
 		Entry("resource with an empty list", []sdk.GroupMember{}),
 	)
 
+	DescribeTable("compares a group without members after the console added one, through the stored answer and "+
+		"the fetched remote",
+		func(annotations map[string]string, drifted bool) {
+			// stateWith is APIM's state of the group, holding members.
+			stateWith := func(members ...sdk.GroupMember) sdk.GroupState {
+				return sdk.GroupState{Hrid: "default-developers", Name: "Developers", NotifyMembers: new(true),
+					Members: members}
+			}
+			old := developers()
+			old.Annotations = annotations
+			answer, err := json.Marshal(stateWith(member("alice")))
+			Expect(err).ToNot(HaveOccurred())
+			payload, err := remote.Encode(answer)
+			Expect(err).ToNot(HaveOccurred())
+			old.SetRemotePayload(payload)
+			edited := old.DeepCopy()
+			edited.Spec.Name = "Devs"
+			newer := toDTO(edited)
+
+			stored, ok, err := apimgroup.StoredRemote(old, newer)
+			Expect(err).ToNot(HaveOccurred())
+			Expect(ok).To(BeTrue())
+			report := compare(stored, newer, apimgroup.RemoteDTO(newer, stateWith(member("alice"), member("console-added"))))
+
+			Expect(report.Drifted()).To(Equal(drifted), report.String())
+		},
+		Entry("admits it under gravitee.io/ignore-members: APIM owns the members",
+			map[string]string{core.IgnoreMembersAnnotation: "true"}, false),
+		Entry("refuses it without the annotation: the next sync would clear the member", nil, true),
+	)
+
 	It("still refuses a member added in the console that the resource does not list", func() {
 		stored := withMembers(member("known"))
 		inAPIM := withMembers(member("known"), member("console-added"))
