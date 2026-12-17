@@ -20,6 +20,7 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/api/base"
 	v4 "github.com/gravitee-io/gravitee-kubernetes-operator/api/model/api/v4"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/utils"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/el"
 	gwAPIv1 "sigs.k8s.io/gateway-api/apis/v1"
 )
 
@@ -55,7 +56,7 @@ func mapSetHeader(headers []gwAPIv1.HTTPHeader) []map[string]any {
 	for i := range headers {
 		set[i] = map[string]any{
 			"name":  string(headers[i].Name),
-			"value": headers[i].Value,
+			"value": el.TemplateLiteral(headers[i].Value),
 		}
 	}
 	return set
@@ -70,7 +71,7 @@ func mapAddHeader(headers []gwAPIv1.HTTPHeader) []map[string]any {
 				add,
 				map[string]any{
 					"name":  string(header.Name),
-					"value": val,
+					"value": el.TemplateLiteral(val),
 				},
 			)
 		}
