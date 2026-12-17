@@ -21,7 +21,9 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"unicode/utf8"
 
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/env"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	kErrors "k8s.io/apimachinery/pkg/util/errors"
 )
@@ -91,12 +93,28 @@ func NewUnrecoverableError(message string) error {
 
 var unRecoverableStatusCodes = []int{http.StatusBadRequest, http.StatusUnauthorized}
 
+// maxReportedBody bounds the raw body an error message repeats.
+const maxReportedBody = 1 << 10
+
 func (err ServerError) Error() string {
 	message := err.Message
 	if message == "" {
 		message = http.StatusText(err.StatusCode)
 	}
-	return fmt.Sprintf("request [%s] %s failed with status %d (%s): %s", err.Method, err.URL, err.StatusCode, message, err.Body)
+	return fmt.Sprintf(
+		"request [%s] %s failed with status %d (%s): %s",
+		err.Method, err.URL, err.StatusCode, message, truncate(err.Body, maxReportedBody),
+	)
+}
+
+func truncate(value string, limit int) string {
+	if len(value) <= limit {
+		return value
+	}
+	for limit > 0 && !utf8.RuneStart(value[limit]) {
+		limit--
+	}
+	return value[:limit] + "… (truncated)"
 }
 
 func NewServerError(resp *http.Response) ServerError {
@@ -112,7 +130,12 @@ func NewServerError(resp *http.Response) ServerError {
 
 	defer resp.Body.Close()
 
-	body, err := io.ReadAll(resp.Body)
+	// An error body is read up to the response limit, like any other.
+	var reader io.Reader = resp.Body
+	if limit := env.Config.HTTPClientMaxResponseBytes; limit > 0 {
+		reader = io.LimitReader(resp.Body, limit)
+	}
+	body, err := io.ReadAll(reader)
 
 	if err != nil {
 		return serverError

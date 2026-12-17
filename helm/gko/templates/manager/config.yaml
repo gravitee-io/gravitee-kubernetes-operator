@@ -92,6 +92,9 @@ data:
   HTTP_CLIENT_INSECURE_SKIP_CERT_VERIFY: "true"
   {{- end }}
   HTTP_CLIENT_TIMEOUT_SECONDS: {{ quote .Values.manager.httpClient.timeoutSeconds }}
+  {{- if .Values.manager.httpClient.maxResponseBytes }}
+  HTTP_CLIENT_MAX_RESPONSE_BYTES: {{ quote (int64 .Values.manager.httpClient.maxResponseBytes) }}
+  {{- end }}
   {{- if .Values.manager.httpClient.proxy.enabled }}
   HTTP_CLIENT_PROXY_ENABLED: "true"
   {{ if .Values.manager.httpClient.proxy.useSystemProxy }}
