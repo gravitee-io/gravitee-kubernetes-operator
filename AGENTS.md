@@ -170,7 +170,7 @@ Two packages are involved:
 
 A resource on `internal/lifecycle` can keep APIM's answer to its last write in its status and compare with it instead
 of its previous version, so values APIM rewrites on save (`qa-x` stored as `/qa-x/`) need no drift tag. Today:
-ApiV4Definition, Group (members by identity, `group.DriftKeys`), Portal (navigation entries by position). Packages: `internal/drift/remote` (encoding of the answer), `internal/drift/plain` (comparison).
+ApiV4Definition, Group (members by identity, `group.DriftKeys`), Portal (navigation entries by position), SharedPolicyGroup (steps by position, no rule). Packages: `internal/drift/remote` (encoding of the answer), `internal/drift/plain` (comparison).
 
 - Storing: `ResourceLifecycle.StoredAnswer` returns the PUT's answer as received; after each write the lifecycle sets
   `status.lastRemotePayload` (`v1:` then gzip + base64, empty over 256 KiB), whether drift detection is on or off. A write whose compile resolved a `[[ secret ]]` template stores nothing: the answer would hold its value.
