@@ -30,7 +30,6 @@ import (
 	autoscalingV2 "k8s.io/api/autoscaling/v2"
 	coreV1 "k8s.io/api/core/v1"
 	policyV1 "k8s.io/api/policy/v1"
-	rbacV1 "k8s.io/api/rbac/v1"
 	metaV1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
 	"k8s.io/apimachinery/pkg/util/sets"
@@ -53,10 +52,7 @@ func DeployGateway(
 	if err := CreateOrUpdate(ctx, sa); err != nil {
 		return err
 	}
-	if err := CreateOrUpdate(ctx, getRole(gw)); err != nil {
-		return err
-	}
-	if err := CreateOrUpdate(ctx, getRoleBinding(gw)); err != nil {
+	if err := DeployGatewayRBAC(ctx, gw); err != nil {
 		return err
 	}
 
@@ -798,45 +794,6 @@ func getServiceAccount(gw *gateway.Gateway) *coreV1.ServiceAccount {
 	return sa
 }
 
-func getRoleBinding(gw *gateway.Gateway) *rbacV1.ClusterRoleBinding {
-	binding := &rbacV1.ClusterRoleBinding{
-		ObjectMeta: metaV1.ObjectMeta{
-			Name: gw.Object.Name,
-		},
-		Subjects: []rbacV1.Subject{
-			{
-				Kind:      "ServiceAccount",
-				Name:      gw.Object.Name,
-				Namespace: gw.Object.Namespace,
-			},
-		},
-		RoleRef: rbacV1.RoleRef{
-			APIGroup: "rbac.authorization.k8s.io",
-			Kind:     "ClusterRole",
-			Name:     gw.Object.Name,
-		},
-	}
-	setOwnerReference(gw.Object, binding)
-	return binding
-}
-
-func getRole(gw *gateway.Gateway) *rbacV1.ClusterRole {
-	role := &rbacV1.ClusterRole{
-		ObjectMeta: metaV1.ObjectMeta{
-			Name: gw.Object.Name,
-		},
-		Rules: []rbacV1.PolicyRule{
-			{
-				APIGroups: []string{""},
-				Verbs:     []string{"get", "list", "watch"},
-				Resources: []string{"configmaps", "secrets"},
-			},
-		},
-	}
-	setOwnerReference(gw.Object, role)
-	return role
-}
-
 func getPodTemplateSpec(
 	gw *gateway.Gateway,
 	parameters *v1alpha1.GatewayClassParameters,
@@ -913,8 +870,8 @@ func getTLSVolumes(gw *gateway.Gateway) []coreV1.Volume {
 
 	var volumes []coreV1.Volume
 	seen := make(map[string]bool)
-	for _, l := range gw.Object.Spec.Listeners {
-		if l.TLS == nil || len(l.TLS.CertificateRefs) == 0 {
+	for i, l := range gw.Object.Spec.Listeners {
+		if !servesCertificate(gw, i, l) {
 			continue
 		}
 		if !multiTLSPorts.Has(portMapping[l.Port]) {
@@ -948,8 +905,8 @@ func getTLSVolumeMounts(gw *gateway.Gateway) []coreV1.VolumeMount {
 
 	var mounts []coreV1.VolumeMount
 	seen := make(map[string]bool)
-	for _, l := range gw.Object.Spec.Listeners {
-		if l.TLS == nil || len(l.TLS.CertificateRefs) == 0 {
+	for i, l := range gw.Object.Spec.Listeners {
+		if !servesCertificate(gw, i, l) {
 			continue
 		}
 		if !multiTLSPorts.Has(portMapping[l.Port]) {
@@ -969,17 +926,24 @@ func getTLSVolumeMounts(gw *gateway.Gateway) []coreV1.VolumeMount {
 	return mounts
 }
 
+// servesCertificate tells whether the gateway serves the certificate of the listener at index i in
+// the spec. The Secrets its service account reads and the ones its pod mounts both follow it.
+func servesCertificate(gw *gateway.Gateway, i int, l gwAPIv1.Listener) bool {
+	return l.TLS != nil && len(l.TLS.CertificateRefs) > 0 && isListenerAccepted(gw, i)
+}
+
+// isListenerAccepted tells whether the status of the listener at index i in the spec is Accepted.
+func isListenerAccepted(gw *gateway.Gateway, i int) bool {
+	if i >= len(gw.Object.Status.Listeners) {
+		return false
+	}
+	return IsAccepted(gateway.WrapListenerStatus(&gw.Object.Status.Listeners[i]))
+}
+
 func getMultiTLSPorts(gw *gateway.Gateway, portMapping map[gwAPIv1.PortNumber]int32) sets.Set[int32] {
 	tlsCountByPort := make(map[int32]int)
 	for i, l := range gw.Object.Spec.Listeners {
-		if IsKafkaListener(l) || l.TLS == nil {
-			continue
-		}
-		if i >= len(gw.Object.Status.Listeners) {
-			continue
-		}
-		status := gateway.WrapListenerStatus(&gw.Object.Status.Listeners[i])
-		if !IsAccepted(status) {
+		if IsKafkaListener(l) || l.TLS == nil || !isListenerAccepted(gw, i) {
 			continue
 		}
 		tlsCountByPort[portMapping[l.Port]]++
