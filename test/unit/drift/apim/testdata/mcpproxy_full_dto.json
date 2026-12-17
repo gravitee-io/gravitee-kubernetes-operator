@@ -4,6 +4,9 @@
   "name": "Drift full",
   "description": "Every field the proxy accepts",
   "contextPath": "/mcp/drift-full",
+  "tags": [
+    "europe"
+  ],
   "mode": "PROXY",
   "state": "STARTED",
   "proxy": {
@@ -43,7 +46,8 @@
         }
       }
     ],
-    "enableFGA": true
+    "enableFGA": true,
+    "filterToolsList": true
   },
   "flowExecution": {
     "mode": "BEST_MATCH",

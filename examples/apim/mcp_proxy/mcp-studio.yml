@@ -11,9 +11,10 @@
 # distributed under the License is distributed on an "AS IS" BASIS,
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
-# A Studio selecting tools from the CatalogMcpServer in
-# examples/apim/catalog_mcp_server/catalog-mcp-server.yml. Applied before that server has
-# synced, it waits (ResolvedRefs=False) and converges once the server is registered.
+# A Studio selecting tools from the CatalogMcpServers in
+# examples/apim/catalog_mcp_server/catalog-mcp-server.yml and catalog-mcp-server-no-auth.yml.
+# Applied before those servers have synced, it waits (ResolvedRefs=False) and converges once
+# they are registered.
 apiVersion: v1
 kind: Secret
 metadata:
@@ -42,6 +43,9 @@ spec:
           name: github
         tool: list_pull_requests
         alias: list_prs
+      - serverRef:
+          name: internal-tools
+        tool: search_runbooks
     # One entry per server a selected tool comes from; type NONE when it needs no credential.
     upstreamAuth:
       - serverRef:
@@ -50,8 +54,15 @@ spec:
           type: BEARER
           bearer:
             token: "[[ secret `github-mcp-upstream/token` ]]"
+      # Forwards the caller's own token, here one issued by the Keycloak realm the server trusts.
+      - serverRef:
+          name: internal-tools
+        auth:
+          type: PASSTHROUGH
     # Inserts the tool-level authorization policy on tools/call.
     enableFGA: true
+    # Filters tools/list so each caller sees only the tools enableFGA lets them call.
+    filterToolsList: true
   identityProviders:
     - name: keycloak
       type: OAUTH2_GENERIC

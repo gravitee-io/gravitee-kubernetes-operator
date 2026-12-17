@@ -47,6 +47,11 @@ type PlanOAuth2 struct {
 	// Scopes required on the token. Only a GRAVITEE_AM provider accepts them.
 	// +kubebuilder:validation:Optional
 	Scopes []string `json:"scopes,omitempty"`
+	// Accept only tokens of clients holding an accepted subscription to this plan. Off, any valid
+	// token of the provider reaches the proxy, and pausing a subscription cannot cut an agent at
+	// this plan. Unlike the rest of security, it changes in place on the published plan.
+	// +kubebuilder:validation:Optional
+	RequireSubscription bool `json:"requireSubscription,omitempty"`
 }
 
 // PlanSecurity is the consumer authentication of a plan, discriminated by type with at most
@@ -68,7 +73,8 @@ type PlanSecurity struct {
 
 // Plan is a consumer plan of the proxy. Plans converge by name: a declared plan the proxy does
 // not have is created and published, an open plan absent from the declaration is closed, which
-// ends its subscriptions, and changing the security of an existing plan is refused.
+// ends its subscriptions, and changing the security of an existing plan is refused, except
+// security.oauth2.requireSubscription.
 type Plan struct {
 	// +kubebuilder:validation:Required
 	Name string `json:"name"`

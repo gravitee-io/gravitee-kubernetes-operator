@@ -62,6 +62,7 @@ func ToDTO(obj *v1alpha1.McpProxy) (sdk.AimMcpProxy, error) {
 		Name:              spec.Name,
 		Description:       spec.Description,
 		ContextPath:       spec.ContextPath,
+		Tags:              spec.Tags,
 		Mode:              sdk.AimMcpProxyMode(spec.Mode),
 		State:             &state,
 		FlowExecution:     toFlowExecution(spec.FlowExecution),
@@ -146,11 +147,15 @@ func toProxy(proxy *mcpproxy.Proxy) (*sdk.AimMcpProxyProxy, error) {
 	return dto, nil
 }
 
+// toStudio sends filterToolsList only when it is true, its default being false.
 func toStudio(studio *mcpproxy.Studio, ns string) (*sdk.AimMcpProxyStudio, error) {
 	dto := &sdk.AimMcpProxyStudio{
 		Tools:        make([]sdk.AimMcpProxyStudioTool, 0, len(studio.Tools)),
 		UpstreamAuth: make([]sdk.AimMcpProxyStudioUpstreamAuth, 0, len(studio.UpstreamAuth)),
 		EnableFGA:    new(studio.EnableFGA),
+	}
+	if studio.FilterToolsList {
+		dto.FilterToolsList = new(true)
 	}
 	for _, tool := range studio.Tools {
 		dto.Tools = append(dto.Tools, sdk.AimMcpProxyStudioTool{
@@ -184,6 +189,12 @@ func toUpstreamAuth(auth mcpproxy.UpstreamAuth) (sdk.AimMcpProxyUpstreamAuth, er
 	case "", mcpproxy.UpstreamAuthTypeNone:
 		return sdk.AimMcpProxyUpstreamAuth{
 			None: &sdk.AimMcpProxyNoUpstreamAuth{Type: sdk.AimMcpProxyNoUpstreamAuthTypeNONE},
+		}, nil
+	case mcpproxy.UpstreamAuthTypePassthrough:
+		return sdk.AimMcpProxyUpstreamAuth{
+			Passthrough: &sdk.AimMcpProxyPassthroughUpstreamAuth{
+				Type: sdk.AimMcpProxyPassthroughUpstreamAuthTypePASSTHROUGH,
+			},
 		}, nil
 	case mcpproxy.UpstreamAuthTypeAPIKey:
 		if auth.APIKey != nil {
@@ -242,7 +253,7 @@ func toPlans(plans []mcpproxy.Plan) ([]sdk.AimMcpProxyPlan, error) {
 	return dtos, nil
 }
 
-// toPlanSecurity sends propagateApiKey only when it is true, its default being false.
+// toPlanSecurity sends propagateApiKey and requireSubscription only when they are true, their default being false.
 func toPlanSecurity(security mcpproxy.PlanSecurity) (sdk.AimMcpProxyPlanSecurity, error) {
 	switch security.Type {
 	case mcpproxy.PlanSecurityKeyLess:
@@ -263,11 +274,15 @@ func toPlanSecurity(security mcpproxy.PlanSecurity) (sdk.AimMcpProxyPlanSecurity
 		}
 	case mcpproxy.PlanSecurityOAuth2:
 		if security.OAuth2 != nil {
-			return sdk.AimMcpProxyPlanSecurity{OAuth2: &sdk.AimMcpProxyOAuth2PlanSecurity{
+			oauth2 := &sdk.AimMcpProxyOAuth2PlanSecurity{
 				Type:     sdk.AimMcpProxyOAuth2PlanSecurityTypeOAUTH2,
 				Provider: security.OAuth2.Provider,
 				Scopes:   security.OAuth2.Scopes,
-			}}, nil
+			}
+			if security.OAuth2.RequireSubscription {
+				oauth2.RequireSubscription = new(true)
+			}
+			return sdk.AimMcpProxyPlanSecurity{OAuth2: oauth2}, nil
 		}
 	default:
 		return sdk.AimMcpProxyPlanSecurity{}, fmt.Errorf("unknown security type %s", security.Type)
