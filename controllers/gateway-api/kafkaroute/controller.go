@@ -16,6 +16,8 @@ package kafkaroute
 
 import (
 	"context"
+	"errors"
+	"time"
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/controllers/gateway-api/kafkaroute/internal"
@@ -23,14 +25,20 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/event"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/log"
+	coreV1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/tools/record"
 
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/predicate"
 
 	util "sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
+	gwAPIv1 "sigs.k8s.io/gateway-api/apis/v1"
 )
+
+const gatewayNotReadyRequeue = 2 * time.Second
 
 type Reconciler struct {
 	Scheme   *runtime.Scheme
@@ -64,8 +72,8 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 			if err := internal.Accept(ctx, dc); err != nil {
 				return err
 			}
-			if !internal.IsAccepted(ctx, dc) {
-				return nil
+			if !internal.IsAccepted(dc) {
+				return internal.Unprogram(ctx, dc)
 			}
 			if err := internal.Program(ctx, dc); err != nil {
 				return err
@@ -74,9 +82,14 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 		})
 	})
 
+	if errors.Is(err, internal.ErrGatewayNotReady) {
+		log.Debug(ctx, "Gateway status not ready, requeuing KafkaRoute", "route", req.NamespacedName)
+		return ctrl.Result{RequeueAfter: gatewayNotReadyRequeue}, nil
+	}
+
 	if err != nil {
 		log.ErrorRequeuingReconcile(ctx, err, route)
-		return ctrl.Result{}, nil
+		return ctrl.Result{}, err
 	}
 
 	dc.Status.DeepCopyInto(&route.Status)
@@ -92,5 +105,11 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 func (r *Reconciler) SetupWithManager(mgr ctrl.Manager) error {
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&v1alpha1.KafkaRoute{}).
+		Watches(&gwAPIv1.ReferenceGrant{}, internal.WatchReferenceGrants()).
+		Watches(&gwAPIv1.Gateway{}, internal.WatchGateways()).
+		Watches(
+			&coreV1.Namespace{}, internal.WatchNamespaces(),
+			builder.WithPredicates(predicate.LabelChangedPredicate{}),
+		).
 		Complete(r)
 }

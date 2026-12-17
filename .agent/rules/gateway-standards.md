@@ -42,7 +42,7 @@ Each phase sets its own condition. Do not skip phases or merge them.
 ## Cross-Namespace References
 
 - All cross-namespace references (backend Services, TLS secrets) require a `ReferenceGrant`
-- Use `SupportsRouteNamespace()` to check `allowedRoutes` namespace policy on listeners
+- Use `AdmittingListeners()` to check `allowedRoutes` namespace policy on the listeners a parentRef designates
 - Watch `ReferenceGrant` resources and map changes back to affected Gateways/Routes
 
 ## Route Programming
