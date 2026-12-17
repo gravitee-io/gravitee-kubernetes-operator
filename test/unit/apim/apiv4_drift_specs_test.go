@@ -12,16 +12,19 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-
 package apim_test
 
 import (
+	"encoding/json"
+
 	sdk "github.com/gravitee-io/gravitee-automation-sdk/apim-sdk/pkg/sdk"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/apiv4"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift/plain"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift/remote"
 )
 
 // apiV4DTO is a DTO whose spec the test fills; stored, new and remote start from it.
@@ -261,6 +264,48 @@ var _ = Describe("apiv4.DriftSpecs", func() {
 
 			Expect(compare(withOps, resource(false), withOps).Drifted()).To(BeFalse())
 		})
+	})
+
+	Describe("groups of a resource without groups, through the stored answer and the fetched remote", func() {
+		// stateOf is APIM's state of the API dto describes, holding groups.
+		stateOf := func(dto apiv4.DTO, groups ...string) sdk.ApiV4State {
+			GinkgoHelper()
+			raw, err := json.Marshal(dto.ApiV4)
+			Expect(err).ToNot(HaveOccurred())
+			var state sdk.ApiV4State
+			Expect(json.Unmarshal(raw, &state)).To(Succeed())
+			state.Groups = groups
+			return state
+		}
+
+		DescribeTable("after the console added a group",
+			func(annotations map[string]string, drifted bool) {
+				old := apiV4ForSDK()
+				old.Spec.Groups = nil
+				old.Annotations = annotations
+				answer, err := json.Marshal(stateOf(toAPIV4DTO(old), "dev"))
+				Expect(err).ToNot(HaveOccurred())
+				payload, err := remote.Encode(answer)
+				Expect(err).ToNot(HaveOccurred())
+				old.SetRemotePayload(payload)
+				edited := old.DeepCopy()
+				edited.Spec.Description = new("v2")
+				newer := toAPIV4DTO(edited)
+
+				stored, ok, err := apiv4.StoredRemote(old, newer)
+				Expect(err).ToNot(HaveOccurred())
+				Expect(ok).To(BeTrue())
+				inAPIM := apiv4.RemoteDTO(newer, stateOf(toAPIV4DTO(old), "dev", "ops"))
+				s, n, r := apiv4.DriftSpecs(stored, newer, inAPIM, edited.Namespace)
+				report, err := plain.Compare(s, n, r, apiv4.DriftKeys...)
+
+				Expect(err).ToNot(HaveOccurred())
+				Expect(report.Drifted()).To(Equal(drifted), report.String())
+			},
+			Entry("admits it under gravitee.io/ignore-groups: APIM owns the groups",
+				map[string]string{core.IgnoreGroupsAnnotation: "true"}, false),
+			Entry("refuses it without the annotation: the next sync would clear the group", nil, true),
+		)
 	})
 
 	It("admits a resource listing only unknown groups after the console removed every group", func() {

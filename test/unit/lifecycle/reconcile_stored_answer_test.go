@@ -108,6 +108,15 @@ func reconcileAPIV4(l apiV4Lifecycle, cli client.Client, name string) *v1alpha1.
 	return api
 }
 
+// oversizedAnswer is an answer whose stored payload would be over the size limit: random bytes do not compress.
+func oversizedAnswer() answerResponse {
+	GinkgoHelper()
+	noise := make([]byte, remotepayload.MaxEncodedSize)
+	_, err := rand.Read(noise)
+	Expect(err).ToNot(HaveOccurred())
+	return answerWith(base64.StdEncoding.EncodeToString(noise))
+}
+
 func decodedDescription(payload string) string {
 	GinkgoHelper()
 	var stored map[string]any
@@ -139,16 +148,29 @@ var _ = Describe("ResourceLifecycle.Reconcile stores APIM's answer", func() {
 		Expect(decodedDescription(api.GetRemotePayload())).To(Equal("Orders v2"))
 	})
 
-	It("keeps nothing when the answer is over the size limit", func() {
-		noise := make([]byte, remotepayload.MaxEncodedSize)
-		_, err := rand.Read(noise)
-		Expect(err).ToNot(HaveOccurred())
-		answer := answerWith(base64.StdEncoding.EncodeToString(noise))
+	It("keeps nothing when the answer is over the size limit, and says drift detection is off for the resource", func() {
 		cli := newAPIV4Cluster(newAPIV4("api", nil))
 
-		api := reconcileAPIV4(newAPIV4Lifecycle(answer), cli, "api")
+		api := reconcileAPIV4(newAPIV4Lifecycle(oversizedAnswer()), cli, "api")
 
 		Expect(api.GetRemotePayload()).To(BeEmpty())
+		Expect(api.GetConditions()).To(HaveKeyWithValue(k8s.ConditionDriftDetection, And(
+			HaveField("Status", metav1.ConditionFalse),
+			HaveField("Reason", k8s.ReasonAnswerTooLarge),
+			HaveField("Message", "drift detection is off for this resource: the answer to its last write is "+
+				"larger than 256 KiB once compressed, too large to keep in the status"),
+		)))
+		Expect(api.GetConditions()[k8s.ConditionAccepted].Status).To(Equal(metav1.ConditionTrue))
+	})
+
+	It("stores the answer again and clears the condition once an answer fits under the limit", func() {
+		cli := newAPIV4Cluster(newAPIV4("api", nil))
+		reconcileAPIV4(newAPIV4Lifecycle(oversizedAnswer()), cli, "api")
+
+		api := reconcileAPIV4(newAPIV4Lifecycle(answerWith("Orders v2")), cli, "api")
+
+		Expect(decodedDescription(api.GetRemotePayload())).To(Equal("Orders v2"))
+		Expect(api.GetConditions()).ToNot(HaveKey(k8s.ConditionDriftDetection))
 	})
 
 	It("stores nothing when the resource resolved a secret with drift detection off: APIM's answer would hold its value", func() {

@@ -199,7 +199,7 @@ func (l ResourceLifecycle[T, D, C, R]) upsert(ctx context.Context, dc T, resolve
 			return err
 		}
 	}
-	return l.storeAnswer(dc, resp, len(resolvedSecrets()) > 0)
+	return l.storeAnswer(ctx, dc, resp, len(resolvedSecrets()) > 0)
 }
 
 func (l ResourceLifecycle[T, D, C, R]) delete(ctx context.Context, obj, dc T) error {

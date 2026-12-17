@@ -32,9 +32,20 @@ upgrade: see [Resources synced before the upgrade](README.md#resources-synced-be
 
 ### Very large resources are not checked
 
-GKO keeps the answer only when it fits in 256 KiB once compressed, which takes well over 1 MB of JSON (an API with
-several large inline pages, for instance). Above that, nothing is stored, and every update of that resource is
-admitted without a drift check, with the warning above.
+GKO keeps the answer only when it fits in 256 KiB once compressed. Text compresses well: an API needs well over 1 MB
+of JSON, such as several large inline pages, to reach it. Images do not: a portal theme with an inline logo of about
+200 KB can be enough.
+
+Above that, nothing is stored and drift detection is off for that resource. Its status shows a `DriftDetection`
+condition set to `False` with the reason `AnswerTooLarge`, and every update is admitted without a drift check, with
+this warning:
+
+```
+drift detection is off for this resource: the answer to its last write is larger than 256 KiB once compressed, too large to keep in the status
+```
+
+Drift detection comes back, and the condition goes away, at the first sync whose answer fits again, for example once
+the inline images are made smaller.
 
 ### Fields the resource leaves out belong to the server
 
@@ -57,9 +68,9 @@ the `members` of a `Group`. A member, group or category added in the console is 
 
 With drift detection on, a resource that holds a `[[ secret ]]` template is refused: the stored answer could hold the
 secret's value. This applies whether the resource has its own management context or reaches the server through
-another resource (a subscription through its API). A management context's own secret template does not count, and
-a resource that reaches no server (an API without a management context, synced to the gateway only) still accepts
-secret templates.
+another resource (a subscription through its API). Only templates in the resource itself count: one in its
+management context or in a resource it refers to (the API of a subscription) does not. A resource that reaches no
+server (an API without a management context, synced to the gateway only) still accepts secret templates.
 
 It affects, among others, fields documented for secret templates:
 
