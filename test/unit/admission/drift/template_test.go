@@ -17,6 +17,7 @@ package drift
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/dictionary"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
@@ -26,6 +27,7 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/env"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s/dynamic"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/template"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -159,6 +161,8 @@ var _ = Describe("Drift detection on templated values", func() {
 		},
 		Entry("a referenced object deleted since skips drift with a warning",
 			errors.NewResolveRefError(apierrors.NewNotFound(schema.GroupResource{Resource: "apiresources"}, "gone")), true),
+		Entry("a reference to another namespace, denied since, skips drift with a warning",
+			errors.NewResolveRefError(fmt.Errorf("Secret [platform/cert] %w [default]", dynamic.ErrRefInOtherNamespace)), true),
 		Entry("a referenced object that cannot be read refuses the update",
 			errors.NewResolveRefError(apierrors.NewTimeoutError("the API server did not answer in time", 1)), false),
 	)
