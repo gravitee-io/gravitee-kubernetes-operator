@@ -22,6 +22,7 @@ import (
 
 	v4 "github.com/gravitee-io/gravitee-kubernetes-operator/api/model/api/v4"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/utils"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/el"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
 	coreV1 "k8s.io/api/core/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -176,10 +177,10 @@ func applyBackendRefHeaders(ep *v4.Endpoint, backendRef gwAPIv1.HTTPBackendRef) 
 		}
 
 		for _, h := range mod.Set {
-			headers = append(headers, map[string]string{"name": string(h.Name), "value": h.Value})
+			headers = append(headers, map[string]string{"name": string(h.Name), "value": el.TemplateLiteral(h.Value)})
 		}
 		for _, h := range mod.Add {
-			headers = append(headers, map[string]string{"name": string(h.Name), "value": h.Value})
+			headers = append(headers, map[string]string{"name": string(h.Name), "value": el.TemplateLiteral(h.Value)})
 		}
 
 		if len(headers) > 0 {
