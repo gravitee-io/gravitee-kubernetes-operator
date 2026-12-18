@@ -17,6 +17,8 @@ package lifecycle
 import (
 	"context"
 
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/admission"
 	admissiondrift "github.com/gravitee-io/gravitee-kubernetes-operator/internal/admission/drift"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
@@ -28,6 +30,7 @@ import (
 
 func (a AdmissionLifecycle[T, D, C]) ValidateCreate(ctx context.Context, obj T) *errors.AdmissionErrors {
 	errs := errors.NewAdmissionErrors()
+	warnIgnoredAnnotation(obj, errs)
 
 	ctx, resolvedSecrets := template.WithSecretRecorder(ctx)
 	a.templateAndRefs(ctx, obj, errs)
@@ -69,6 +72,7 @@ func (a AdmissionLifecycle[T, D, C]) ValidateUpdate(
 	if k8s.MetadataOnlyUpdate(oldObj, newObj, oldObj.GetSpec(), newObj.GetSpec()) {
 		return errs
 	}
+	warnIgnoredAnnotation(newObj, errs)
 	// Decided before the templates are compiled into newObj.
 	payloadChanged := a.payloadChanged(oldObj, newObj)
 
@@ -253,6 +257,10 @@ func (a AdmissionLifecycle[T, D, C]) detectDrift(
 	if !drift.IsDriftEnabled(newObj) {
 		return
 	}
+	if warning, bypassed := drift.Bypass(newObj, lastAppliedAt(oldObj)); bypassed {
+		errs.AddWarning(warning)
+		return
+	}
 	if a.DeferDrift != nil {
 		if reason := a.DeferDrift(ctx, oldObj, newObj); reason != "" {
 			errs.AddWarning(reason)
@@ -308,6 +316,21 @@ func (a AdmissionLifecycle[T, D, C]) detectDrift(
 		oldDTO, newDTO, remote = a.DriftDTO(oldDTO), a.DriftDTO(newDTO), a.DriftDTO(remote)
 	}
 	admissiondrift.CompareWithRemote(newCopy, oldDTO, newDTO, remote, secrets(), errs)
+}
+
+// warnIgnoredAnnotation warns about a gravitee.io/drift-detection value that does not do what its author expects.
+func warnIgnoredAnnotation[T core.ContextAwareObject](obj T, errs *errors.AdmissionErrors) {
+	if warning := drift.AnnotationWarning(obj); warning != "" {
+		errs.AddWarning(warning)
+	}
+}
+
+// lastAppliedAt returns when the operator last wrote obj to its remote, nil when its status does not say.
+func lastAppliedAt[T core.ContextAwareObject](obj T) *metav1.Time {
+	if aware, ok := any(obj).(core.RemotePayloadAware); ok {
+		return aware.GetLastAppliedAt()
+	}
+	return nil
 }
 
 // syncPending tells whether the last reconcile outcome is older than obj's spec: a reconcile of that version may have

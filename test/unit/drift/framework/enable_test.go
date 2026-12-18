@@ -61,7 +61,7 @@ var _ = Describe("Drift enablement", func() {
 	})
 
 	DescribeTable(
-		"supported CRD uses annotation if present, otherwise falls back to config",
+		"the annotation can only turn drift detection off for a supported CRD, otherwise the config applies",
 		func(cfg bool, annotatedValue string, expected bool) {
 			env.Config.DriftDetection.Enabled = cfg
 
@@ -74,7 +74,10 @@ var _ = Describe("Drift enablement", func() {
 		},
 		Entry("config=true, annotation missing -> enabled", true, "", true),
 		Entry("config=false, annotation missing -> disabled", false, "", false),
-		Entry("config=false, annotation=true -> enabled (annotation overrides config)", false, env.TrueString, true),
+		Entry("config=false, annotation=true -> disabled (the annotation cannot turn it on)", false, env.TrueString, false),
+		Entry("config=true, annotation=true -> enabled (falls back to config)", true, env.TrueString, true),
+		Entry("config=true, annotation=bypassAfter -> enabled (only the comparison may be bypassed)", true, "bypassAfter 72h", true),
+		Entry("config=false, annotation=bypassAfter -> disabled", false, "bypassAfter 72h", false),
 		Entry("config=true, annotation=false -> disabled (annotation overrides config)", true, env.FalseString, false),
 		Entry("config=true, annotation invalid -> enabled (falls back to config)", true, "invalid", true),
 		Entry("config=false, annotation invalid -> disabled (falls back to config)", false, "invalid", false),

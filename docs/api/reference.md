@@ -714,6 +714,7 @@ _Appears in:_
 | `errors` _[Errors](#errors)_ | When API has been created regardless of errors, this field is<br />used to persist the error message encountered during admission |  |  |
 | `plans` _object (keys:string, values:string)_ | This field is used to store the list of plans that have been created<br />for the API definition if a management context has been defined<br />to sync the API with an APIM instance |  | Optional: \{\} <br /> |
 | `lastRemotePayload` _string_ | The spec APIM answered at the operator's last write, as its version, then gzip then base64 of its JSON.<br />Drift detection compares the resource only on the paths APIM changed since.<br />Left empty when the payload is too large. |  | Optional: \{\} <br /> |
+| `lastAppliedAt` _[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.32/#time-v1-meta)_ | When the operator last applied the resource successfully. |  | Optional: \{\} <br /> |
 
 
 #### Application
@@ -860,6 +861,7 @@ _Appears in:_
 | `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.32/#condition-v1-meta) array_ | Conditions describe the current conditions of the AuthzEntity.<br />Known condition types are:<br />* "Accepted"<br />* "ResolvedRefs"<br />* "AutomationAPIManaged" | \{  \} | MaxItems: 8 <br />Optional: \{\} <br /> |
 | `errors` _[Errors](#errors)_ | When the entity has been created regardless of errors, this field is<br />used to persist the error message encountered during admission |  |  |
 | `lastRemotePayload` _string_ | The entity APIM answered at the operator's last write, as its version, then gzip then base64 of its JSON.<br />Drift detection compares the resource only on the paths APIM changed since.<br />Left empty when the payload is too large. |  | Optional: \{\} <br /> |
+| `lastAppliedAt` _[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.32/#time-v1-meta)_ | When the operator last applied the resource successfully. |  | Optional: \{\} <br /> |
 
 
 #### AuthzPdp
@@ -932,6 +934,7 @@ _Appears in:_
 | `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.32/#condition-v1-meta) array_ | Conditions describe the current conditions of the AuthzPdp.<br />Known condition types are:<br />* "Accepted"<br />* "ResolvedRefs"<br />* "AutomationAPIManaged" | \{  \} | MaxItems: 8 <br />Optional: \{\} <br /> |
 | `errors` _[Errors](#errors)_ | When the PDP gateway has been created regardless of errors, this field is<br />used to persist the error message encountered during admission |  |  |
 | `lastRemotePayload` _string_ | The PDP APIM answered at the operator's last write, as its version, then gzip then base64 of its JSON.<br />Drift detection compares the resource only on the paths APIM changed since.<br />Left empty when the payload is too large. |  | Optional: \{\} <br /> |
+| `lastAppliedAt` _[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.32/#time-v1-meta)_ | When the operator last applied the resource successfully. |  | Optional: \{\} <br /> |
 
 
 #### AuthzPolicy
@@ -1005,6 +1008,7 @@ _Appears in:_
 | `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.32/#condition-v1-meta) array_ | Conditions describe the current conditions of the AuthzPolicy.<br />Known condition types are:<br />* "Accepted"<br />* "ResolvedRefs"<br />* "AutomationAPIManaged" | \{  \} | MaxItems: 8 <br />Optional: \{\} <br /> |
 | `errors` _[Errors](#errors)_ | When the policy has been created regardless of errors, this field is<br />used to persist the error message encountered during admission |  |  |
 | `lastRemotePayload` _string_ | The policy APIM answered at the operator's last write, as its version, then gzip then base64 of its JSON.<br />Drift detection compares the resource only on the paths APIM changed since.<br />Left empty when the payload is too large. |  | Optional: \{\} <br /> |
+| `lastAppliedAt` _[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.32/#time-v1-meta)_ | When the operator last applied the resource successfully. |  | Optional: \{\} <br /> |
 
 
 #### AuthzSchema
@@ -1073,6 +1077,7 @@ _Appears in:_
 | `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.32/#condition-v1-meta) array_ | Conditions describe the current conditions of the AuthzSchema.<br />Known condition types are:<br />* "Accepted"<br />* "ResolvedRefs"<br />* "AutomationAPIManaged" | \{  \} | MaxItems: 8 <br />Optional: \{\} <br /> |
 | `errors` _[Errors](#errors)_ | When the schema document has been created regardless of errors, this field is<br />used to persist the error message encountered during admission |  |  |
 | `lastRemotePayload` _string_ | The schema APIM answered at the operator's last write, as its version, then gzip then base64 of its JSON.<br />Drift detection compares the resource only on the paths APIM changed since.<br />Left empty when the payload is too large. |  | Optional: \{\} <br /> |
+| `lastAppliedAt` _[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.32/#time-v1-meta)_ | When the operator last applied the resource successfully. |  | Optional: \{\} <br /> |
 
 
 #### CatalogMcpServer
@@ -1142,6 +1147,7 @@ _Appears in:_
 | `prompts` _[Prompt](#prompt) array_ |  |  | Optional: \{\} <br /> |
 | `resources` _[Resource](#resource) array_ |  |  | Optional: \{\} <br /> |
 | `lastRemotePayload` _string_ | The server APIM answered at the operator's last write, as its version, then gzip then base64 of its JSON.<br />Drift detection compares the resource only on the paths APIM changed since.<br />Left empty when the payload is too large. |  | Optional: \{\} <br /> |
+| `lastAppliedAt` _[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.32/#time-v1-meta)_ | When the operator last applied the resource successfully. |  | Optional: \{\} <br /> |
 
 
 
@@ -1559,6 +1565,7 @@ _Appears in:_
 | `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.32/#condition-v1-meta) array_ | Conditions describe the current conditions of the McpProxy.<br />Known condition types are:<br />* "Accepted"<br />* "ResolvedRefs"<br />* "AutomationAPIManaged" | \{  \} | MaxItems: 8 <br />Optional: \{\} <br /> |
 | `errors` _[Errors](#errors)_ | When the proxy has been created regardless of errors, this field is<br />used to persist the error message encountered during admission |  |  |
 | `lastRemotePayload` _string_ | The proxy APIM answered at the operator's last write, as its version, then gzip then base64 of its JSON.<br />Drift detection compares the resource only on the paths APIM changed since.<br />Left empty when the payload is too large. |  | Optional: \{\} <br /> |
+| `lastAppliedAt` _[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.32/#time-v1-meta)_ | When the operator last applied the resource successfully. |  | Optional: \{\} <br /> |
 
 
 #### Notification

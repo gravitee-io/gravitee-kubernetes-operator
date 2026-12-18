@@ -58,6 +58,9 @@ type McpProxyStatus struct {
 	// Left empty when the payload is too large.
 	// +kubebuilder:validation:Optional
 	LastRemotePayload string `json:"lastRemotePayload,omitempty"`
+	// When the operator last applied the resource successfully.
+	// +kubebuilder:validation:Optional
+	LastAppliedAt *metav1.Time `json:"lastAppliedAt,omitempty"`
 }
 
 func (s *McpProxyStatus) DeepCopyFrom(obj client.Object) error {
@@ -129,6 +132,14 @@ func (t *McpProxy) GetRemotePayload() string {
 
 func (t *McpProxy) SetRemotePayload(payload string) {
 	t.Status.LastRemotePayload = payload
+}
+
+func (t *McpProxy) GetLastAppliedAt() *metav1.Time {
+	return t.Status.LastAppliedAt
+}
+
+func (t *McpProxy) SetLastAppliedAt(at metav1.Time) {
+	t.Status.LastAppliedAt = &at
 }
 
 func (t *McpProxy) GetRef() core.ObjectRef {
