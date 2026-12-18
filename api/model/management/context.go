@@ -141,6 +141,20 @@ func (c *Context) SecretRef() *refs.NamespacedName {
 	return c.Auth.SecretRef
 }
 
+// CredentialsSecretRef is the Secret the operator reads this context's credentials from. An enabled Gravitee
+// Cloud context reads its token Secret, which replaces auth (ConfigureCloud) whether or not the admission
+// webhook stored that replacement; any other context reads auth.secretRef. Nil when it reads no Secret.
+func (c *Context) CredentialsSecretRef() *refs.NamespacedName {
+	if c.HasCloud() && c.Cloud.IsEnabled() {
+		if c.Cloud.HasSecretRef() {
+			return c.Cloud.SecretRef
+		}
+		return nil
+	}
+
+	return c.SecretRef()
+}
+
 func (c *Context) SetToken(token string) {
 	if !c.HasAuthentication() {
 		return

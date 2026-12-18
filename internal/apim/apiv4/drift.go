@@ -37,7 +37,13 @@ var DriftKeys = []plain.ListKey{
 // it declares, in the order APIM holds them. Pairing plans by hrid leaves their positions out.
 type DriftSpec struct {
 	sdk.ApiV4
-	PlanOrder []string `json:"planOrder,omitempty"`
+	PlanOrder  []string `json:"planOrder,omitempty"`
+	emptyLists []string
+}
+
+// EmptyLists names the lists the resource sets to nothing, which its JSON leaves out.
+func (s DriftSpec) EmptyLists() []string {
+	return s.emptyLists
 }
 
 // DriftSpecs returns the specs drift compares when the status keeps APIM's answer at the last write: stored, the
@@ -47,6 +53,8 @@ type DriftSpec struct {
 //   - metadata APIM adds on its own is left out: only the names the resource declares are compared;
 //   - members, categories and groups that neither the stored answer nor APIM holds are left out: APIM drops those it
 //     does not know at the write, while one the console removed since is still in the stored answer;
+//   - members, categories and groups are compared even when the resource leaves them out or sets none: APIM's write
+//     replaces them whole, so one added in the console since is drift;
 //   - groups are compared without the namespace prefix; categories, groups, labels and tags as sets;
 //   - the plan order is compared over the plans the resource declares, only when it gives each one an order.
 //
@@ -62,14 +70,36 @@ func DriftSpecs(stored, newer, remote DTO, namespace string) (DriftSpec, DriftSp
 	n.Categories = keepNamed(n.Categories, names(slices.Concat(s.Categories, r.Categories), identity), identity)
 
 	s.Groups, n.Groups, r.Groups = comparableGroups(s.Groups, n.Groups, r.Groups, namespace)
+	empty := slices.Concat(
+		unset("members", n.Members),
+		unset("categories", n.Categories),
+		unset("groups", n.Groups),
+	)
 	if s.ConsoleNotification != nil && n.ConsoleNotification != nil && r.ConsoleNotification != nil {
 		sc, nc, rc := *s.ConsoleNotification, *n.ConsoleNotification, *r.ConsoleNotification
 		sc.Groups, nc.Groups, rc.Groups = comparableGroups(sc.Groups, nc.Groups, rc.Groups, namespace)
+		empty = append(empty, emptied("consoleNotification.groups", n.ConsoleNotification.Groups, nc.Groups)...)
 		s.ConsoleNotification, n.ConsoleNotification, r.ConsoleNotification = &sc, &nc, &rc
 	}
-	return withPlanOrder(s, stored.Plans, newer.PlanOrder),
-		withPlanOrder(n, newer.Plans, newer.PlanOrder),
-		withPlanOrder(r, remote.Plans, newer.PlanOrder)
+	newSpec := withPlanOrder(n, newer.Plans, newer.PlanOrder)
+	newSpec.emptyLists = empty
+	return withPlanOrder(s, stored.Plans, newer.PlanOrder), newSpec, withPlanOrder(r, remote.Plans, newer.PlanOrder)
+}
+
+// unset returns path when the resource, once the rules applied, holds no item in the list.
+func unset[T any](path string, compared []T) []string {
+	if len(compared) == 0 {
+		return []string{path}
+	}
+	return nil
+}
+
+// emptied returns path when the rules left none of the items the resource sets in a list.
+func emptied[T any](path string, declared, compared []T) []string {
+	if len(declared) > 0 && len(compared) == 0 {
+		return []string{path}
+	}
+	return nil
 }
 
 // withPlanOrder keeps, in the order of plans, the hrids of declared: a plan only APIM holds has no order to compare.
