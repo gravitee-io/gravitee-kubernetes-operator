@@ -56,6 +56,7 @@ func NewLifecycle() Lifecycle {
 		Delete:        spg.Delete,
 		Upsert:        spg.Upsert,
 		PostUpsert:    spg.UpdateStatus,
+		StoredAnswer:  spg.StoredAnswer,
 		Status:        spg.SetProcessingStatus,
 	})
 }

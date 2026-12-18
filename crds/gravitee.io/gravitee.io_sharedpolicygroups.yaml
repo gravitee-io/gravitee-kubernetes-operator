@@ -231,6 +231,14 @@ spec:
                   description: The ID is used to identify an SharedPolicyGroup which is unique in
                     any environment.
                   type: string
+                lastAppliedAt:
+                  description: When the operator last applied the resource successfully.
+                  format: date-time
+                  type: string
+                lastRemotePayload:
+                  description: The shared policy group APIM answered at the operator's last write,
+                    as its version, then gzip then...
+                  type: string
                 organizationId:
                   description: The organization ID, if a management context has been defined to
                     sync with an APIM instance

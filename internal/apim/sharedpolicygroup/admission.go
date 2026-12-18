@@ -21,6 +21,7 @@ import (
 	sdk "github.com/gravitee-io/gravitee-automation-sdk/apim-sdk/pkg/sdk"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift/remote"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
 )
 
@@ -33,7 +34,7 @@ func PayloadChanged(_, _ *v1alpha1.SharedPolicyGroup) bool {
 // DryRun validates the group against APIM without persisting it. Warnings are reported only when APIM finds
 // nothing severe.
 func DryRun(ctx context.Context, client *apim.SDKClient, dto DTO) (*errors.AdmissionErrors, error) {
-	state, err := upsert(ctx, client, dto, true)
+	state, _, err := upsert(ctx, client, dto, true)
 	if err != nil {
 		return nil, err
 	}
@@ -59,7 +60,26 @@ func GetRemote(ctx context.Context, client *apim.SDKClient, dto DTO) (DTO, error
 	if err != nil {
 		return DTO{}, err
 	}
-	return DTO{SharedPolicyGroup: state.Spec(), HridContainsUUID: dto.HridContainsUUID}, nil
+	return RemoteDTO(dto, state), nil
+}
+
+// StoredRemote returns the remote as of the operator's last write, from the answer the status of old keeps, mapped
+// as GetRemote maps a fetched one. False when the status keeps no answer of the current version.
+func StoredRemote(old *v1alpha1.SharedPolicyGroup, dto DTO) (DTO, bool, error) {
+	payload := old.GetRemotePayload()
+	if !remote.IsCurrentVersion(payload) {
+		return DTO{}, false, nil
+	}
+	var state sdk.SharedPolicyGroupState
+	if err := remote.Decode(payload, &state); err != nil {
+		return DTO{}, false, err
+	}
+	return RemoteDTO(dto, state), true, nil
+}
+
+// RemoteDTO is the DTO of the fetched state, carrying the flags of the CR's dto.
+func RemoteDTO(dto DTO, state sdk.SharedPolicyGroupState) DTO {
+	return DTO{SharedPolicyGroup: state.Spec(), HridContainsUUID: dto.HridContainsUUID}
 }
 
 // GetState fetches the group state from APIM, server-managed fields (id, cross id) included.

@@ -30,19 +30,23 @@ import (
 
 // Upsert creates or updates the shared policy group in APIM.
 func Upsert(ctx context.Context, client *apim.SDKClient, dto DTO) (Response, error) {
-	state, err := upsert(ctx, client, dto, false)
+	state, answer, err := upsert(ctx, client, dto, false)
 	if err != nil {
 		return Response{}, err
 	}
 	return Response{
 		State:            state,
+		Answer:           answer,
 		OrgID:            client.GetOrgID(),
 		EnvID:            client.GetEnvID(),
 		HridContainsUUID: dto.HridContainsUUID,
 	}, nil
 }
 
-func upsert(ctx context.Context, client *apim.SDKClient, dto DTO, dryRun bool) (sdk.SharedPolicyGroupState, error) {
+// upsert sends the shared policy group and returns the state APIM answered, decoded and as received.
+func upsert(
+	ctx context.Context, client *apim.SDKClient, dto DTO, dryRun bool,
+) (sdk.SharedPolicyGroupState, []byte, error) {
 	params := &sdk.UpsertSharedPolicyGroupParams{DryRun: &dryRun}
 	if dto.HridContainsUUID {
 		params.HridContainsUUID = new(true)
@@ -52,12 +56,20 @@ func upsert(ctx context.Context, client *apim.SDKClient, dto DTO, dryRun bool) (
 	if err = errors.FromSDKResponse(err, func() (*http.Response, []byte) {
 		return resp.HTTPResponse, resp.Body
 	}); err != nil {
-		return sdk.SharedPolicyGroupState{}, err
+		return sdk.SharedPolicyGroupState{}, nil, err
 	}
 	if resp.JSON200 == nil {
-		return sdk.SharedPolicyGroupState{}, errors.UnexpectedSDKResponse(resp.HTTPResponse)
+		return sdk.SharedPolicyGroupState{}, nil, errors.UnexpectedSDKResponse(resp.HTTPResponse)
 	}
-	return *resp.JSON200, nil
+	return *resp.JSON200, resp.Body, nil
+}
+
+// StoredAnswer returns APIM's answer to an upsert, for ResourceLifecycle.StoredAnswer.
+func StoredAnswer(resp Response) ([]byte, bool) {
+	if resp.Answer == nil {
+		return nil, false
+	}
+	return resp.Answer, true
 }
 
 // Delete removes the shared policy group from APIM. A group already gone counts as deleted.
