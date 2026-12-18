@@ -66,11 +66,20 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 	}
 	events := event.NewRecorder(r.Recorder)
 
+	if !gw.Object.DeletionTimestamp.IsZero() {
+		return ctrl.Result{}, finalize(ctx, events, gw)
+	}
+
 	gwc, err := r.validateGatewayClass(ctx, gw)
 	if err != nil {
 		if errors.Is(err, errSkipObject) {
 			return ctrl.Result{}, nil
 		}
+		return ctrl.Result{}, err
+	}
+
+	if err := prepareRBAC(ctx, gw); err != nil {
+		log.ErrorRequeuingReconcile(ctx, err, gw.Object)
 		return ctrl.Result{}, err
 	}
 
@@ -104,13 +113,9 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 		}
 
 		return k8s.CreateOrUpdate(ctx, gw.Object, func() error {
-			util.AddFinalizer(gw.Object, core.GatewayFinalizer)
-
 			if !gw.Object.DeletionTimestamp.IsZero() {
-				return events.Record(event.Delete, gw.Object, func() error {
-					util.RemoveFinalizer(gw.Object, core.GatewayFinalizer)
-					return nil
-				})
+				log.Debug(ctx, "ignoring gateway as it is being deleted")
+				return nil
 			}
 
 			gwcAccepted := k8s.GetCondition(gwc, k8s.ConditionAccepted)
@@ -126,25 +131,7 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 			}
 
 			return events.Record(event.Update, gw.Object, func() error {
-				internal.Init(dc)
-
-				if err := internal.Resolve(ctx, dc, params); err != nil {
-					return err
-				}
-
-				if err := internal.DetectConflicts(dc); err != nil {
-					return err
-				}
-
-				if err := internal.Accept(dc); err != nil {
-					return err
-				}
-
-				if !k8s.IsAccepted(dc) {
-					return nil
-				}
-
-				return internal.Program(ctx, dc, params)
+				return deploy(ctx, dc, params)
 			})
 		})
 	})
@@ -158,7 +145,36 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 		return ctrl.Result{}, nil
 	}
 
-	if err := k8s.GetClient().Get(ctx, req.NamespacedName, gw.Object); client.IgnoreNotFound(err) != nil {
+	return updateStatus(ctx, gw, dc)
+}
+
+// deploy runs the phases of a Gateway in order, and stops before programming one that is not accepted.
+func deploy(ctx context.Context, dc *gateway.Gateway, params *v1alpha1.GatewayClassParameters) error {
+	internal.Init(dc)
+
+	if err := internal.Resolve(ctx, dc, params); err != nil {
+		return err
+	}
+
+	if err := internal.DetectConflicts(dc); err != nil {
+		return err
+	}
+
+	if err := internal.Accept(dc); err != nil {
+		return err
+	}
+
+	if !k8s.IsAccepted(dc) {
+		return nil
+	}
+
+	return internal.Program(ctx, dc, params)
+}
+
+// updateStatus saves the status computed on dc, then requeues the Gateway until it is programmed
+// and has an address.
+func updateStatus(ctx context.Context, gw, dc *gateway.Gateway) (ctrl.Result, error) {
+	if err := k8s.GetClient().Get(ctx, client.ObjectKeyFromObject(gw.Object), gw.Object); client.IgnoreNotFound(err) != nil {
 		log.ErrorRequeuingReconcile(ctx, err, gw.Object)
 		return ctrl.Result{}, err
 	} else if kErrors.IsNotFound(err) {
@@ -189,6 +205,33 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 
 	log.InfoEndReconcile(ctx, gw.Object)
 	return ctrl.Result{}, nil
+}
+
+// finalize cleans up after a Gateway this controller put its finalizer on. It needs neither the
+// gateway class nor its parameters, which may have been deleted first.
+func finalize(ctx context.Context, events *event.Recorder, gw *gateway.Gateway) error {
+	if !util.ContainsFinalizer(gw.Object, core.GatewayFinalizer) {
+		return nil
+	}
+	err := events.Record(event.Delete, gw.Object, func() error {
+		if err := k8s.FinalizeGateway(ctx, gw); err != nil {
+			return err
+		}
+		return client.IgnoreNotFound(k8s.GetClient().Update(ctx, gw.Object))
+	})
+	if err != nil {
+		log.ErrorRequeuingReconcile(ctx, err, gw.Object)
+	}
+	return err
+}
+
+// prepareRBAC runs for every Gateway of this controller, including the ones that are not going to
+// be programmed: it saves the finalizer, then removes the cluster-wide objects of older versions.
+func prepareRBAC(ctx context.Context, gw *gateway.Gateway) error {
+	if err := k8s.EnsureGatewayFinalizer(ctx, gw); err != nil {
+		return err
+	}
+	return k8s.MigrateLegacyGatewayRBAC(ctx, gw)
 }
 
 func checkGatewayProgrammed(ctx context.Context, gw *gateway.Gateway) (ctrl.Result, bool) {

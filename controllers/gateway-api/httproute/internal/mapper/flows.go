@@ -208,28 +208,28 @@ func buildFlowConditionExpressions(match gwAPIv1.HTTPRouteMatch) []el.Expression
 
 func buildParamCondition(match gwAPIv1.HTTPQueryParamMatch) el.Expression {
 	if *match.Type == gwAPIv1.QueryParamMatchExact {
-		return paramEqualsCondition.Format(match.Name, match.Value)
+		return paramEqualsCondition.Format(el.Literal(string(match.Name)), el.Literal(match.Value))
 	}
-	return paramMatchesCondition.Format(match.Name, match.Value)
+	return paramMatchesCondition.Format(el.Literal(string(match.Name)), el.Literal(match.Value))
 }
 
 func buildHeaderCondition(match gwAPIv1.HTTPHeaderMatch) el.Expression {
 	if *match.Type == gwAPIv1.HeaderMatchExact {
-		return headerEqualsCondition.Format(match.Name, match.Value)
+		return headerEqualsCondition.Format(el.Literal(string(match.Name)), el.Literal(match.Value))
 	}
-	return headerMatchesCondition.Format(match.Name, match.Value)
+	return headerMatchesCondition.Format(el.Literal(string(match.Name)), el.Literal(match.Value))
 }
 
 func buildPathCondition(match *gwAPIv1.HTTPPathMatch) el.Expression {
 	switch *match.Type {
 	case gwAPIv1.PathMatchPathPrefix:
-		return contextPathEqualsCondition.Format(addTrailingSlash(*match.Value))
+		return contextPathEqualsCondition.Format(el.Literal(addTrailingSlash(*match.Value)))
 	case gwAPIv1.PathMatchRegularExpression:
-		return contextPathEqualsCondition.Format(rootPath).
-			And(pathInfoMatchesCondition.Format(*match.Value))
+		return contextPathEqualsCondition.Format(el.Literal(rootPath)).
+			And(pathInfoMatchesCondition.Format(el.Literal(*match.Value)))
 	case gwAPIv1.PathMatchExact:
-		return contextPathEqualsCondition.Format(addTrailingSlash(*match.Value)).
-			And(pathInfoEqualsCondition.Format(getExpectedPathInfo(*match.Value)))
+		return contextPathEqualsCondition.Format(el.Literal(addTrailingSlash(*match.Value))).
+			And(pathInfoEqualsCondition.Format(el.Literal(getExpectedPathInfo(*match.Value))))
 	default:
 		panic(fmt.Sprintf("unsupported path match type: %s", *match.Type))
 	}

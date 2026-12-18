@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/el"
 	gwAPIv1 "sigs.k8s.io/gateway-api/apis/v1"
 )
 
@@ -30,9 +31,10 @@ func extractURLRewriteFilter(filters []gwAPIv1.HTTPRouteFilter) *gwAPIv1.HTTPURL
 	return nil
 }
 
+// getRewrittenPath returns the EL template of the rewritten path, in which the path of the route is text.
 func getRewrittenPath(path *gwAPIv1.HTTPPathModifier) string {
 	if path.ReplaceFullPath != nil {
-		return *path.ReplaceFullPath
+		return el.PathLiteral(*path.ReplaceFullPath)
 	}
 
 	prefixMatch := strings.TrimPrefix(*path.ReplacePrefixMatch, "/")
@@ -42,7 +44,5 @@ func getRewrittenPath(path *gwAPIv1.HTTPPathModifier) string {
 		return "{#request.pathInfo}"
 	}
 
-	rewrittenPath := fmt.Sprintf(locationPathWhenReplacePrefix, prefixMatchWithoutTrailingSlash)
-
-	return rewrittenPath
+	return fmt.Sprintf(locationPathWhenReplacePrefix, el.PathLiteral(prefixMatchWithoutTrailingSlash))
 }

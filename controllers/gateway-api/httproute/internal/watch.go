@@ -19,6 +19,7 @@ import (
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/log"
+	coreV1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
@@ -59,6 +60,29 @@ func buildRequest(route gwAPIv1.HTTPRoute) reconcile.Request {
 
 func WatchGateways() handler.EventHandler {
 	return handler.EnqueueRequestsFromMapFunc(requestsFromGateway)
+}
+
+// WatchNamespaces reconciles the HTTPRoutes of a Namespace when it changes, as a listener may admit
+// namespaces by their labels.
+func WatchNamespaces() handler.EventHandler {
+	return handler.EnqueueRequestsFromMapFunc(requestsFromNamespace)
+}
+
+func requestsFromNamespace(ctx context.Context, obj client.Object) []reconcile.Request {
+	ns, ok := obj.(*coreV1.Namespace)
+	if !ok {
+		return nil
+	}
+	list := &gwAPIv1.HTTPRouteList{}
+	if err := k8s.GetClient().List(ctx, list, client.InNamespace(ns.Name)); err != nil {
+		log.Error(ctx, err, "Failed to list HTTPRoutes when watching Namespaces")
+		return nil
+	}
+	reqs := make([]reconcile.Request, len(list.Items))
+	for i := range list.Items {
+		reqs[i] = buildRequest(list.Items[i])
+	}
+	return reqs
 }
 
 func WatchBackendTLSPolicies() handler.EventHandler {
@@ -123,30 +147,10 @@ func requestsFromGateway(ctx context.Context, obj client.Object) []reconcile.Req
 	var reqs []reconcile.Request
 	for i := range list.Items {
 		route := list.Items[i]
-		if referencesGateway(&route, gw) {
+		if k8s.ReferencesGateway(&route, route.Spec.ParentRefs, gw) {
 			reqs = append(reqs, buildRequest(route))
 		}
 	}
 
 	return reqs
-}
-
-func referencesGateway(route *gwAPIv1.HTTPRoute, gw *gwAPIv1.Gateway) bool {
-	for _, ref := range route.Spec.ParentRefs {
-		if !k8s.IsGatewayKind(ref) {
-			continue
-		}
-		if string(ref.Name) != gw.Name {
-			continue
-		}
-		refNS := ref.Namespace
-		if refNS == nil {
-			if route.Namespace == gw.Namespace {
-				return true
-			}
-		} else if string(*refNS) == gw.Namespace {
-			return true
-		}
-	}
-	return false
 }
