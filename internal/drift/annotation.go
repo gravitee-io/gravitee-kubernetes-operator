@@ -28,24 +28,33 @@ import (
 )
 
 const (
-	bypassAfterPrefix = "bypassAfter:"
-	minBypassAfter    = time.Minute
+	bypassAfterKeyword = "bypassAfter"
+	minBypassAfter     = time.Minute
 	// maxBypassAfter is 99y as model.ParseDuration reads it: years of 365 days.
 	maxBypassAfter = 99 * 365 * 24 * time.Hour
 )
 
-// CheckAnnotation returns an error when the gravitee.io/drift-detection annotation of obj holds a value that is
-// neither "false" nor a valid bypassAfter. Such a value is ignored: the global setting applies.
-func CheckAnnotation(obj metav1.Object) error {
+// AnnotationWarning says why the gravitee.io/drift-detection annotation of obj has no effect, empty when it has one or
+// when nobody needs to know. "true" never turns drift detection on: it warns only when the global setting leaves it
+// off. A value that cannot be read warns only when drift detection is globally on, since it relaxes nothing otherwise.
+func AnnotationWarning(obj metav1.Object) string {
 	value, ok := obj.GetAnnotations()[core.DriftDetectionAnnotation]
 	if !ok || value == env.FalseString {
-		return nil
+		return ""
 	}
-	if _, _, ok = bypassAfter(obj); ok {
-		return nil
+	globallyOn := env.Config.DriftDetection.Enabled
+	if value == env.TrueString {
+		if globallyOn {
+			return ""
+		}
+		return fmt.Sprintf("%s: \"true\" has no effect, drift detection is off in the operator configuration",
+			core.DriftDetectionAnnotation)
 	}
-	return fmt.Errorf("%s %q is ignored, the global setting applies: set \"false\" to turn drift detection off, or "+
-		"\"bypassAfter: 72h\" (1m to 99y)", core.DriftDetectionAnnotation, value)
+	if _, _, valid := bypassAfter(obj); valid || !globallyOn {
+		return ""
+	}
+	return fmt.Sprintf("%s: %q is ignored, drift detection stays on: use \"false\" or \"bypassAfter 72h\" (1m to 99y)",
+		core.DriftDetectionAnnotation, value)
 }
 
 // Bypass tells whether the comparison is skipped for obj because it was last applied longer ago than its bypassAfter,
@@ -64,14 +73,14 @@ func Bypass(obj metav1.Object, lastAppliedAt *metav1.Time) (string, bool) {
 		duration.HumanDuration(age), text, core.DriftDetectionAnnotation), true
 }
 
-// bypassAfter reads "bypassAfter: <duration>", as a duration and as written. False for any other value, or for a
+// bypassAfter reads "bypassAfter <duration>", as a duration and as written. False for any other value, or for a
 // duration out of bounds.
 func bypassAfter(obj metav1.Object) (time.Duration, string, bool) {
-	text, ok := strings.CutPrefix(obj.GetAnnotations()[core.DriftDetectionAnnotation], bypassAfterPrefix)
-	if !ok {
+	fields := strings.Fields(obj.GetAnnotations()[core.DriftDetectionAnnotation])
+	if len(fields) != 2 || fields[0] != bypassAfterKeyword {
 		return 0, "", false
 	}
-	text = strings.TrimSpace(text)
+	text := fields[1]
 	parsed, err := model.ParseDuration(text)
 	limit := time.Duration(parsed)
 	if err != nil || limit < minBypassAfter || limit > maxBypassAfter {
