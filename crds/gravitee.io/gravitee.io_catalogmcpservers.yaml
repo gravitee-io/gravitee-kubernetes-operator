@@ -94,8 +94,7 @@ spec:
                             clientId:
                               type: string
                             clientSecret:
-                              description: Client secret, a literal or a templated Secret value. Never
-                                returned by the platform.
+                              description: Client secret, a literal or a templated Secret value.
                               type: string
                             scope:
                               type: string
@@ -268,6 +267,14 @@ spec:
                 id:
                   description: The ID of the catalog server in the Gravitee API Management
                     instance
+                  type: string
+                lastAppliedAt:
+                  description: When the operator last applied the resource successfully.
+                  format: date-time
+                  type: string
+                lastRemotePayload:
+                  description: The server APIM answered at the operator's last write, as its
+                    version, then gzip then base64 of its...
                   type: string
                 lastSyncedAt:
                   description: When the platform last discovered the server, as an RFC 3339

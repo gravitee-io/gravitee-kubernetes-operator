@@ -30,6 +30,7 @@ var _ core.ContextAwareObject = &AuthzSchema{}
 var _ core.Spec = &AuthzSchemaSpec{}
 var _ core.Status = &AuthzSchemaStatus{}
 var _ core.ConditionAware = &AuthzSchema{}
+var _ core.RemotePayloadAware = &AuthzSchema{}
 
 // AuthzSchemaSpec defines the desired state of an AuthzSchema.
 // +kubebuilder:object:generate=true
@@ -53,6 +54,14 @@ func (spec *AuthzSchemaSpec) Hash() string {
 // AuthzSchemaStatus defines the observed state of an AuthzSchema.
 type AuthzSchemaStatus struct {
 	authzschema.Status `json:",inline"`
+	// The schema APIM answered at the operator's last write, as its version, then gzip then base64 of its JSON.
+	// Drift detection compares the resource only on the paths APIM changed since.
+	// Left empty when the payload is too large.
+	// +kubebuilder:validation:Optional
+	LastRemotePayload string `json:"lastRemotePayload,omitempty"`
+	// When the operator last applied the resource successfully.
+	// +kubebuilder:validation:Optional
+	LastAppliedAt *metav1.Time `json:"lastAppliedAt,omitempty"`
 }
 
 func (s *AuthzSchemaStatus) DeepCopyFrom(obj client.Object) error {
@@ -118,6 +127,22 @@ type AuthzSchemaList struct {
 	metav1.TypeMeta `json:",inline"`
 	metav1.ListMeta `json:"metadata,omitempty"`
 	Items           []AuthzSchema `json:"items"`
+}
+
+func (t *AuthzSchema) GetRemotePayload() string {
+	return t.Status.LastRemotePayload
+}
+
+func (t *AuthzSchema) SetRemotePayload(payload string) {
+	t.Status.LastRemotePayload = payload
+}
+
+func (t *AuthzSchema) GetLastAppliedAt() *metav1.Time {
+	return t.Status.LastAppliedAt
+}
+
+func (t *AuthzSchema) SetLastAppliedAt(at metav1.Time) {
+	t.Status.LastAppliedAt = &at
 }
 
 func (t *AuthzSchema) GetRef() core.ObjectRef {

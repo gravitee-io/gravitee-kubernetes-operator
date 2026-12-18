@@ -55,6 +55,7 @@ func NewLifecycle() Lifecycle {
 		Delete:        apimmcpproxy.Delete,
 		Upsert:        apimmcpproxy.Upsert,
 		PostUpsert:    apimmcpproxy.UpdateStatus,
+		StoredAnswer:  apimmcpproxy.StoredAnswer,
 		OnUpsertError: apimmcpproxy.OnUpsertError,
 	})
 }

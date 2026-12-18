@@ -39,7 +39,8 @@ type HeaderAuth struct {
 	Name string `json:"name"`
 	// Full header value: `Bearer <token>` for a bearer token, `Basic <base64>` for basic
 	// credentials, or the raw key for an API-key header. Use templating to read it from a
-	// Secret: [[ secret `my-secret/token` ]]. Never returned by the platform.
+	// Secret: [[ secret `my-secret/token` ]], with gravitee.io/drift-detection: "false" on the
+	// resource: a secret template is refused while drift detection is on. Never returned by the platform.
 	// +kubebuilder:validation:Required
 	Value string `json:"value"`
 }
@@ -49,7 +50,8 @@ type HeaderAuth struct {
 type OAuth2Auth struct {
 	// +kubebuilder:validation:Required
 	ClientID string `json:"clientId"`
-	// Client secret, a literal or a templated Secret value. Never returned by the platform.
+	// Client secret, a literal or a templated Secret value. A secret template is refused while drift
+	// detection is on: set gravitee.io/drift-detection: "false" to use one. Never returned by the platform.
 	// +kubebuilder:validation:Required
 	ClientSecret string `json:"clientSecret"`
 	// Token endpoint of the authorization server.
