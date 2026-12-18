@@ -16,7 +16,6 @@ package internal
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/gateway"
@@ -27,7 +26,7 @@ import (
 	gwAPIv1 "sigs.k8s.io/gateway-api/apis/v1"
 )
 
-var ErrGatewayNotReady = errors.New("gateway status not ready, requeue required")
+var ErrGatewayNotReady = k8s.ErrGatewayNotReady
 
 // GatewayCache stores fetched gateways keyed by a unique string representation of the parent reference.
 type GatewayCache map[string]*gwAPIv1.Gateway
