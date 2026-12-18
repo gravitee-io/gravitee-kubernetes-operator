@@ -77,38 +77,51 @@ func resolveParent(
 	return conditionBuilder.ResolveRefs("parent has been resolved").Build(), nil
 }
 
+// resolveBackendRefs reports the backends that do not resolve on every parent that does.
 func resolveBackendRefs(ctx context.Context, route *v1alpha1.KafkaRoute) error {
-	resolvedBuilder := k8s.NewResolvedRefsConditionBuilder(route.Generation)
-
-	for i, ref := range route.Spec.BackendRefs {
-		if !k8s.IsServiceKind(ref.BackendObjectReference) {
-			resolvedBuilder.RejectInvalidBackendKind(
-				fmt.Sprintf("backend %d is not of Service kind", i),
-			)
-		}
-		if resolved, err := isResolvedBackend(
-			ctx, route, ref.BackendObjectReference,
-		); err != nil {
-			return err
-		} else if !resolved {
-			resolvedBuilder.RejectBackendNotFound(
-				fmt.Sprintf("backend %d", i),
-			)
-		}
+	resolved, err := resolveBackends(ctx, route)
+	if err != nil || resolved.Status != metaV1.ConditionFalse {
+		return err
 	}
 
-	resolved := resolvedBuilder.Build()
-
-	if resolved.Status == metaV1.ConditionFalse {
-		for i := range route.Status.Parents {
-			ref := route.Status.Parents[i]
-			status := gateway.WrapRouteParentStatus(&ref)
-			k8s.SetCondition(status, resolved)
-			route.Status.Parents[i] = *status.Object
+	for i := range route.Status.Parents {
+		status := gateway.WrapRouteParentStatus(&route.Status.Parents[i])
+		if !k8s.IsResolved(status) {
+			continue
 		}
+		k8s.SetCondition(status, resolved)
+		route.Status.Parents[i] = *status.Object
 	}
 
 	return nil
+}
+
+// resolveBackends stops at the first backend the route may not use, so that a missing one after it does
+// not replace the refusal.
+func resolveBackends(ctx context.Context, route *v1alpha1.KafkaRoute) (*metaV1.Condition, error) {
+	builder := k8s.NewResolvedRefsConditionBuilder(route.Generation)
+
+	for i, ref := range route.Spec.BackendRefs {
+		if granted, err := isGrantedBackend(ctx, route, ref.BackendObjectReference); err != nil {
+			return nil, err
+		} else if !granted {
+			return builder.RejectBackendRefNotPermitted(
+				fmt.Sprintf("backend %d in another namespace is not allowed by a ReferenceGrant", i),
+			).Build(), nil
+		}
+		if !k8s.IsServiceKind(ref.BackendObjectReference) {
+			return builder.RejectInvalidBackendKind(
+				fmt.Sprintf("backend %d is not of Service kind", i),
+			).Build(), nil
+		}
+		if resolved, err := isResolvedBackend(ctx, route, ref.BackendObjectReference); err != nil {
+			return nil, err
+		} else if !resolved {
+			builder.RejectBackendNotFound(fmt.Sprintf("backend %d could not be found", i))
+		}
+	}
+
+	return builder.Build(), nil
 }
 
 func isResolvedBackend(
@@ -132,4 +145,23 @@ func isResolvedBackend(
 	}
 
 	return true, nil
+}
+
+// isGrantedBackend reports whether a backend in another namespace than the route is allowed by a
+// ReferenceGrant of that namespace. A backend in the route's namespace needs none.
+func isGrantedBackend(ctx context.Context, route *v1alpha1.KafkaRoute, ref gwAPIv1.BackendObjectReference) (bool, error) {
+	group := gwAPIv1.Group("")
+	if ref.Group != nil {
+		group = *ref.Group
+	}
+	kind := gwAPIv1.Kind(k8s.CoreV1ServiceKind)
+	if ref.Kind != nil {
+		kind = *ref.Kind
+	}
+	return k8s.IsGrantedReference(ctx, route, gwAPIv1.ObjectReference{
+		Group:     group,
+		Kind:      kind,
+		Name:      ref.Name,
+		Namespace: ref.Namespace,
+	})
 }

@@ -20,6 +20,7 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/refs"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/admission/amctx"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/env"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/test/internal/integration/constants"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/test/internal/integration/fixture"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/test/internal/integration/manager"
@@ -116,6 +117,54 @@ var _ = Describe("Validate AMContext", func() {
 
 		_, err := admissionCtrl.ValidateCreate(ctx, obj)
 		Expect(err).ToNot(HaveOccurred())
+	})
+
+	Context("with a Secret in another namespace", func() {
+		var secretRef *refs.NamespacedName
+
+		deny := func(denied bool) {
+			previous := env.Config.DenyCrossNamespaceSecretRefs
+			env.Config.DenyCrossNamespaceSecretRefs = denied
+			DeferCleanup(func() { env.Config.DenyCrossNamespaceSecretRefs = previous })
+		}
+
+		BeforeEach(func() {
+			namespace := &coreV1.Namespace{ObjectMeta: metaV1.ObjectMeta{Name: random.GetName()}}
+			Expect(manager.Client().Create(ctx, namespace)).To(Succeed())
+			secret := &coreV1.Secret{
+				ObjectMeta: metaV1.ObjectMeta{Name: random.GetName(), Namespace: namespace.Name},
+				Data:       map[string][]byte{"bearerToken": []byte("admin-token")},
+			}
+			Expect(manager.Client().Create(ctx, secret)).To(Succeed())
+			DeferCleanup(func() {
+				Expect(client.IgnoreNotFound(manager.Client().Delete(ctx, secret))).To(Succeed())
+			})
+			Eventually(func() error {
+				return manager.Client().Get(ctx, client.ObjectKeyFromObject(secret), &coreV1.Secret{})
+			}).Should(Succeed())
+			secretRef = &refs.NamespacedName{Name: secret.Name, Namespace: namespace.Name}
+		})
+
+		It("should accept it by default", func() {
+			deny(false)
+			obj := build(constants.AMContextFile)
+			obj.Spec.Auth.SecretRef = secretRef
+
+			_, err := admissionCtrl.ValidateCreate(ctx, obj)
+			Expect(err).ToNot(HaveOccurred())
+		})
+
+		It("should reject it when cross-namespace Secret refs are denied", func() {
+			deny(true)
+			obj := build(constants.AMContextFile)
+			obj.Spec.Auth.SecretRef = secretRef
+
+			_, err := admissionCtrl.ValidateCreate(ctx, obj)
+			Expect(err).To(MatchError(And(
+				ContainSubstring("Secret ["+secretRef.String()+"] is not in namespace ["+obj.Namespace+"]"),
+				ContainSubstring("cross-namespace Secret refs are denied"),
+			)))
+		})
 	})
 
 	It("should reject an update to a wrong token", func() {
