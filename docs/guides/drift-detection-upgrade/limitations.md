@@ -47,6 +47,15 @@ drift detection is off for this resource: the answer to its last write is larger
 Drift detection comes back, and the condition goes away, at the first sync whose answer fits again, for example once
 the inline images are made smaller.
 
+### Resources skipped by `bypassAfter` are not checked
+
+With the annotation `gravitee.io/drift-detection: "bypassAfter: 72h"`, an update of a resource last applied more than
+72 hours ago is admitted without a drift check, with a warning. A change made in the console before that update is
+overwritten. See [Skip drift detection on resources not applied for a while](README.md#skip-drift-detection-on-resources-not-applied-for-a-while).
+
+Only a sync by GKO counts as applying the resource. Applying an unchanged resource again syncs nothing, so the resource
+can become older than the limit even when a pipeline applies it every day.
+
 ### Fields the resource leaves out belong to the server
 
 Drift detection compares only what the resource sets. A field the resource leaves out is managed by APIM or AM: a
@@ -82,7 +91,7 @@ It affects, among others, fields documented for secret templates:
 - AM security domains, certificates, identity providers and reporters: plugin secrets.
 
 Use an APIM secret reference, `{#secrets.get(...)}`, instead, or turn drift detection off on that resource with the
-annotation `gravitee.io/drift-detection: "false"`.
+annotation `gravitee.io/drift-detection: "false"`. The `bypassAfter` value does not allow secret templates.
 
 ### Shared policy group steps are compared by position
 
