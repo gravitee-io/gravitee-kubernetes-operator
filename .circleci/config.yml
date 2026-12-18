@@ -495,70 +495,30 @@ jobs:
           name: Stage Docker image
           command: npx zx hack/scripts/stage-docker-image.mjs
 
+  # NOTE: converted to a no-op for now. The real rollout pushed to the
+  # cloud-gko repo; restore from git history when rollout is re-enabled.
   job-rollout-operator:
     docker:
-      - image: cimg/go:<< pipeline.parameters.go-version >>-node
+      - image: cimg/base:current
     steps:
-      - checkout
-      - setup_remote_docker
-      - keeper/env-export:
-          secret-url: keeper://TIlcGPFq4rN5GvgnZb9hng/field/password
-          var-name: GITHUB_TOKEN
-      - keeper/env-export:
-          secret-url: keeper://q9AKrHbbTqSGDoUl-Lg85g/field/login
-          var-name: GIT_AUTHOR_NAME
-      - keeper/env-export:
-          secret-url: keeper://q9AKrHbbTqSGDoUl-Lg85g/custom_field/email
-          var-name: GIT_AUTHOR_EMAIL
-      - keeper/env-export:
-          secret-url: keeper://q9AKrHbbTqSGDoUl-Lg85g/field/login
-          var-name: GIT_COMMITTER_NAME
-      - keeper/env-export:
-          secret-url: keeper://q9AKrHbbTqSGDoUl-Lg85g/custom_field/email
-          var-name: GIT_COMMITTER_EMAIL
-      - add_ssh_keys:
-          fingerprints:
-            - ac:88:23:8f:c6:0f:7d:f0:fc:df:73:20:34:56:02:6c
       - run:
-          name: "Rollout GKO components"
-          command: |
-            npx zx hack/scripts/rollout-operator.mjs
+          name: "Rollout GKO components (no-op)"
+          command: echo "rollout-operator is disabled (no-op) for now"
 
+  # NOTE: converted to a no-op for now. Parameters are kept so the
+  # workflow call stays valid; restore from git history to re-enable.
   job-rollout-apim:
     docker:
-      - image: cimg/go:<< pipeline.parameters.go-version >>-node
+      - image: cimg/base:current
     parameters:
       apim-source-branch:
         type: string
       apim-commit-hash:
         type: string
     steps:
-      - checkout
-      - setup_remote_docker
-      - keeper/env-export:
-          secret-url: keeper://TIlcGPFq4rN5GvgnZb9hng/field/password
-          var-name: GITHUB_TOKEN
-      - keeper/env-export:
-          secret-url: keeper://q9AKrHbbTqSGDoUl-Lg85g/field/login
-          var-name: GIT_AUTHOR_NAME
-      - keeper/env-export:
-          secret-url: keeper://q9AKrHbbTqSGDoUl-Lg85g/custom_field/email
-          var-name: GIT_AUTHOR_EMAIL
-      - keeper/env-export:
-          secret-url: keeper://q9AKrHbbTqSGDoUl-Lg85g/field/login
-          var-name: GIT_COMMITTER_NAME
-      - keeper/env-export:
-          secret-url: keeper://q9AKrHbbTqSGDoUl-Lg85g/custom_field/email
-          var-name: GIT_COMMITTER_EMAIL
-      - add_ssh_keys:
-          fingerprints:
-            - ac:88:23:8f:c6:0f:7d:f0:fc:df:73:20:34:56:02:6c
       - run:
-          name: "Rollout APIM components"
-          command: |
-            npx zx hack/scripts/rollout-apim.mjs --verbose \
-              --srcBranch=<< parameters.apim-source-branch >> \
-              --srcSha=<< parameters.apim-commit-hash >>
+          name: "Rollout APIM components (no-op)"
+          command: echo "rollout-apim is disabled (no-op) for now"
        
   job-release:
     docker:

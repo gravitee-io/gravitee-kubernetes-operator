@@ -222,6 +222,28 @@ var _ = Describe("Portal stored answer", func() {
 			Expect(report.String()).To(ContainSubstring("+structure.topNavbar[0].visibility: PRIVATE"))
 		})
 
+		It("refuses an update when the console made public an entry that inherits a private parent", func() {
+			answer := func(child string) string {
+				return `{"hrid": "default-dev", "name": "Dev", "navigation": [
+					{"path": "/projects", "visibility": "PRIVATE"},
+					{"path": "/projects/docs", "visibility": "` + child + `"}
+				]}`
+			}
+			underPrivate := portalOnDeprecatedNavigation()
+			underPrivate.Spec.Navigation = []*nav.NavigationPath{
+				{Path: "/projects", Visibility: new(nav.Visibility("PRIVATE"))},
+				{Path: "/projects/docs"},
+			}
+			stored, newDTO, remoteDTO := apimportal.DriftSpecs(
+				portalSpecOf(answer("PRIVATE")), portalDTO(underPrivate), portalSpecOf(answer("PUBLIC")), "default",
+			)
+
+			report, err := plain.Compare(stored, newDTO, remoteDTO)
+
+			Expect(err).ToNot(HaveOccurred())
+			Expect(report.String()).To(ContainSubstring("-navigation[1].visibility: PRIVATE\n+navigation[1].visibility: PUBLIC"))
+		})
+
 		It("refuses an update when an entry was added in the console", func() {
 			added := strings.ReplaceAll(portalAnswer, `{"path": "/projects/beta", "visibility": "PUBLIC"}`,
 				`{"path": "/projects/beta", "visibility": "PUBLIC"}, {"path": "/console", "visibility": "PUBLIC"}`)

@@ -155,7 +155,7 @@ Mappers are plain functions in `internal/apim/model/` (`ToAPIV4DTO`, `ToAuthzSch
 
 ### Drift detection
 
-Drift detection rejects admission **updates** when APIM was changed outside the operator while the CRD still reflects the old desired state. It is disabled globally by default (`DRIFT_DETECTION_ENABLED`, Helm `manager.driftDetection.enabled`) and can be overridden per resource with the `gravitee.io/drift-detection` annotation (`true` / `false`). Policy env vars: `DRIFT_DETECTION_POLICY`, `DRIFT_DETECTION_ON_REMOTE_MISSING`, `DRIFT_DETECTION_ON_FETCH_FAILURE` (`deny` | `warn` | `allow`).
+Drift detection rejects admission **updates** when APIM was changed outside the operator while the CRD still reflects the old desired state. It is disabled globally by default, and only the global setting turns it on (`DRIFT_DETECTION_ENABLED`, Helm `manager.driftDetection.enabled`). The `gravitee.io/drift-detection` annotation can only relax it for one resource: `"false"` turns it off, `"bypassAfter 72h"` (1m to 99y) skips the comparison, with a warning, once `status.lastAppliedAt` is older than that, and still refuses secret templates. `"true"` has no effect, with a warning when drift detection is globally off; any other value is ignored, with a warning when it is globally on (`internal/drift/annotation.go`). Policy env vars: `DRIFT_DETECTION_POLICY`, `DRIFT_DETECTION_ON_REMOTE_MISSING`, `DRIFT_DETECTION_ON_FETCH_FAILURE` (`deny` | `warn` | `allow`).
 
 Two packages are involved:
 
@@ -174,6 +174,8 @@ ApiV4Definition, Portal (navigation entries by position). Packages: `internal/dr
 
 - Storing: `ResourceLifecycle.StoredAnswer` returns the PUT's answer as received; after each write the lifecycle sets
   `status.lastRemotePayload` (`v1:` then gzip + base64, empty over 256 KiB), whether drift detection is on or off. A write whose compile resolved a `[[ secret ]]` template stores nothing: the answer would hold its value.
+- The same step sets `status.lastAppliedAt`, also when the answer is not stored. A kind that stores its answer
+  implements every method of `core.RemotePayloadAware`: the lifecycle reaches them through an optional interface.
 - Admission (`AdmissionLifecycle.StoredRemote`): a sync still pending skips drift with a warning; no stored answer (or
   one of another version, or one that cannot be read) admits with a warning, and the next write stores it. Otherwise `plain.Compare` looks only at the paths where APIM differs from the stored answer, and
   refuses where the resource differs from APIM there. A field the resource leaves out belongs to APIM and is never
@@ -183,7 +185,8 @@ ApiV4Definition, Portal (navigation entries by position). Packages: `internal/dr
   pairs lists of objects by identity (`apiv4.DriftKeys`: plans and pages by hrid, metadata by name, members by identity,
   properties by key). The SDK's `drift:` tags are not read on this path.
 - With drift detection on, a `[[ secret ]]` template is refused on a resource synced with a management context, by
-  the webhook and by the reconcile (a management context's own secret template does not count).
+  the webhook and by the reconcile (a secret template in its management context or in a resource it refers to does
+  not count).
 
 The rest of this section describes the comparison with the previous version, for the kinds that do not store an
 answer.

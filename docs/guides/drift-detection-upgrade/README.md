@@ -6,6 +6,64 @@ From this version, GKO keeps APIM's answer to its last write in the status of ea
 Drift detection compares with that answer, so values APIM rewrites on save (path slashes, CORS header case, defaults)
 no longer read as changes made in the console.
 
+## The drift detection annotation
+
+Drift detection is turned on for the whole operator, with `manager.driftDetection.enabled`. The annotation
+`gravitee.io/drift-detection` can only turn it off or bypass it for one resource:
+
+| Value | Effect on the resource |
+|-------|------------------------|
+| `"false"` | Drift detection is off. |
+| `"bypassAfter 72h"` | Drift detection is skipped when the resource was last applied more than 72 hours ago. |
+
+`"true"` has no effect: the operator's setting applies. When that setting is off, creating or updating the resource
+shows a warning:
+
+```
+gravitee.io/drift-detection: "true" has no effect, drift detection is off in the operator configuration
+```
+
+To check some resources only, turn drift detection on for the operator and set the annotation to `"false"` on the
+others.
+
+Any other value is ignored, with a warning when drift detection is on:
+
+```
+gravitee.io/drift-detection: "bypassAfter 10s" is ignored, drift detection stays on: use "false" or "bypassAfter 72h" (1m to 99y)
+```
+
+### Skip drift detection on resources not applied for a while
+
+With `bypassAfter`, a resource nobody applied for a long time can be updated even when someone changed it in the
+console since:
+
+```yaml
+metadata:
+  annotations:
+    gravitee.io/drift-detection: "bypassAfter 72h"
+```
+
+The duration goes from one minute (`1m`) to 99 years (`99y`). The units are `y`, `w`, `d`, `h`, `m`, `s` and `ms`, from the
+largest to the smallest when you combine them: `3d`, `1d12h`.
+
+Such an update can overwrite changes made in the console, so it comes with a warning:
+
+```
+drift detection bypassed: last applied 3d8h ago, over the 72h set by gravitee.io/drift-detection
+```
+
+The time of the last successful sync is in the status of the resource:
+
+```sh
+kubectl get apiv4definition orders -n shop -o jsonpath='{.status.lastAppliedAt}'
+```
+
+- Applying a resource again without any change does not move that time: nothing is synced.
+- Any sync the operator runs moves it, even when nobody changed the resource: a restart with
+  `manager.reconcile.strategy=always`, a change in something the resource refers to, or a change of this annotation.
+- A failed sync leaves it as it was.
+- A resource with no time yet, because it was last synced by an older GKO, is never skipped this way.
+
 ## Resources synced before the upgrade
 
 A resource synced by an older GKO has no stored answer yet (`status.lastRemotePayload` is empty). Left as it is, its
@@ -43,7 +101,7 @@ the resource was last applied is overwritten.
    kubectl get apiv4definition orders -n shop -o jsonpath='{.status.lastRemotePayload}' | cut -c1-3
    ```
 
-4. Put the annotation back as it was: remove it, or set the value noted in step 1.
+4. Put the annotation back as it was: remove it, or set the value noted in step 1 (`"true"` has no effect).
 
    ```sh
    kubectl annotate apiv4definition orders -n shop gravitee.io/drift-detection-
@@ -92,6 +150,13 @@ would then read as drift and refuse the next update.
 
 ## Secret templates
 
-With drift detection on, `[[ secret ]]` templates are refused on resources synced with a management context: the
-stored answer would hold the secret's value. Use an APIM secret reference `{#secrets.get(...)}` instead, or keep drift
-detection off on that resource with the annotation `gravitee.io/drift-detection: "false"`.
+With drift detection on, a `[[ secret ]]` template in a resource that syncs with APIM or AM is refused, whether the
+resource holds its management context or reaches it through another resource (a subscription through its API): the
+stored answer would hold the secret's value. Only templates in the resource itself count: one in its management
+context or in a resource it refers to (the API of a subscription) does not. Use an APIM
+secret reference `{#secrets.get(...)}` instead, or keep drift detection off on that resource with the annotation
+`gravitee.io/drift-detection: "false"`. `bypassAfter` does not allow them.
+
+## Limitations
+
+What drift detection does not cover, and what it requires: [Drift detection: limitations](limitations.md).
