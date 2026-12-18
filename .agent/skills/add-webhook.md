@@ -249,8 +249,8 @@ admission response must not carry those mutations unless they came from `Default
 
 ### `validateUpdate`
 
-Eight of the eleven resources with an update path use the same four-step shape — what cannot
-change, then the whole create chain, then drift. Start here:
+Eight of the eleven resources with an update path use the same three-step shape — what cannot
+change, then the whole create chain. Start here:
 
 ```go
 func validateUpdate(
@@ -276,21 +276,13 @@ func validateUpdate(
 
 	// 3. The whole create chain — templates, ctxref, spec, cluster, dry-run.
 	errs.MergeWith(validateCreate(ctx, newObj))
-	if errs.IsSevere() {
-		return errs
-	}
-
-	// 4. Drift, always last: it is the only check that can be disabled at runtime, and it
-	//    needs a spec that already passed everything else.
-	mergeDriftValidation(ctx, oldObj, newObj, errs)
 
 	return errs
 }
 ```
 
-`dictionary` and `portal` are the minimal form of this — literally
-`errs := validateCreate(ctx, newObj)` then drift, with no immutability step. Note that those two
-keep `validateUpdate` in `drift.go` rather than `validate.go`, since drift is all it adds.
+A hand-written `validateUpdate` has no drift step: only resources on `internal/lifecycle` check
+drift (section 6).
 
 **The three that do not delegate to `validateCreate`** — `application`, `policygroups` and
 `subscription` — re-run the chain inline because their update path needs extra checks interleaved
@@ -375,67 +367,34 @@ wiring a new one.
 
 ## 6. Drift (update only)
 
-Only after the resource has a DTO and a `GetByHRID` in `internal/apim`. Put the glue in
-`internal/admission/<resource>/drift.go`:
+Only a resource on `internal/lifecycle` checks drift, as the last check of an update. Drift
+compares the answer APIM gave at the resource's last write, kept in `status.lastRemotePayload`,
+with APIM's current state. It refuses the update where APIM changed a field since that write and
+the resource sets that field to another value. A field the resource leaves out belongs to APIM and
+is never compared.
 
-Ten resources have drift today. Seven expose a `mergeDriftValidation(ctx, old, new, errs)` helper
-here and call it as the last line of `validateUpdate`; that is the form to copy:
+To give a resource drift:
 
-```go
-func mergeDriftValidation(
-	ctx context.Context,
-	oldObj *v1alpha1.MyResource,
-	newObj *v1alpha1.MyResource,
-	errs *errors.AdmissionErrors,
-) {
-	errs.MergeWith(drift.ValidateDrift(ctx, oldObj, newObj, resolveRefs, getRemote,
-		drift.MapDTO(toMyResourceDTO)))
-}
+- `ResourceLifecycle.StoredAnswer` returns the PUT's answer as received; the lifecycle stores it
+  after each write.
+- `AdmissionLifecycle.GetRemote` reads APIM's current state as the DTO (turn the GET state into the
+  PUT type with its `Spec()`), and `StoredRemote` reads the stored answer back as the same DTO.
+- `AdmissionLifecycle.DriftSpecs` applies the rules saying what not to compare (a list APIM answers
+  sorted is compared sorted); `DriftKeys` pairs lists of objects by identity
+  (`plain.ListKey{Path: "members", Key: plain.Fields("source", "sourceId")}`). Other lists pair by position.
+- `DeferDrift` skips drift while the stored object cannot be compared with the remote (its last
+  apply was refused, or a reference it names is gone).
 
-// Required by the signature even when there is nothing to resolve.
-func resolveRefs(context.Context, *v1alpha1.MyResource) error {
-	return nil
-}
-
-func toMyResourceDTO(obj *v1alpha1.MyResource) model.MyResourceDTO {
-	return model.ToMyResourceDTO(obj.Spec.MyResource, refs.NewNamespacedNameFromObject(obj).HRID())
-}
-
-func getRemote(apimClient *apim.APIM, obj *v1alpha1.MyResource) (any, error) {
-	hrid := refs.NewNamespacedNameFromObject(obj).HRID()
-	remote, err := apimClient.MyResources.GetByHRID(hrid)
-	if err != nil {
-		return nil, err
-	}
-	return remote.MyResourceDTO, nil
-}
-```
-
-The getter above is the shape for a resource with no legacy UUIDs. On `application`, `api/v4` and
-`policygroups` it branches on `k8s.IsAutomationAPIManaged`, calls `PopulateIDs` and falls back to
-`GetByID` — carry that over only if the CRD can predate 4.12.
-
-Two variations you will see:
-
-- The other three — `dictionary`, `group` and `portal` — skip the helper and inline
-  `drift.ValidateDrift` in a three-line `validateUpdate` that lives in `drift.go` itself, because
-  drift is all they add to create.
-- When the APIM client comes from a **related** resource rather than the object's own context ref,
-  the helper resolves that resource first, fails severely if it cannot, and then calls
-  `drift.ValidateDriftWithContext` with a context-resolver closure. `portallisting` resolves its
-  portal this way; `subscription` uses the application's context. The remote getter is then built
-  by a closure over the already-resolved dependency (`getRemotePortalListing(prtl)`) so it is never
-  resolved twice.
-
-The DTO mapper and the remote getter must produce the **same struct type**, by value — note the
-getter reaching into the state wrapper for the embedded `.MyResourceDTO`. Full callback contract
-and tag reference: [AGENTS.md](../../AGENTS.md#drift-detection).
+See `internal/admission/group/ctrl.go` and `internal/apim/group/{admission,drift}.go`. Full
+reference: [AGENTS.md](../../AGENTS.md#drift-detection).
 
 ## 7. Tests
 
 **Unit tests, plus envtest (AM) or integration (APIM) in this repo.** Unit tests go under `test/unit/admission/` and
-`test/unit/drift/apim/` — the pure parts: field validation predicates, defaulting, immutability
-comparisons, DTO drift tags. Call `drift.Init()` in `BeforeSuite` for any suite touching drift.
+`test/unit/<area>/` — the pure parts: field validation predicates, defaulting, immutability
+comparisons, each `DriftSpecs` rule and `DriftKeys` pairing through `plain.Compare`. Call
+`drift.Init()` (`internal/admission/drift`) in `BeforeSuite` for any suite whose admission checks
+drift.
 AM admission checks that need real Secrets or the in-process AM mock go in
 `test/envtest/<area>/admission/`, run with `make envtest`. APIM admission checks that need the
 manager cache or APIM go in `test/integration/admission/<area>/`, run against kind with `make it`.
@@ -446,9 +405,9 @@ against a mutated APIM and deletion guards are exercised by the epic's critical 
 rejection text stable and specific, since that journey will match on it.
 
 Cover at minimum: a valid object is admitted; each severe check rejects with its own message;
-warnings do not reject; defaulting fills what it should. For drift, four cases — minimal and
-fully-populated specs updated in step with APIM (no drift), and the same two with APIM mutated
-out-of-band (drift detected).
+warnings do not reject; defaulting fills what it should. For drift, cover the stored
+answer: an update in step with APIM (no drift), APIM changed on a field the resource sets (drift
+detected), and APIM changed on a field the resource leaves out (no drift).
 
 
 ## 8. Final checks

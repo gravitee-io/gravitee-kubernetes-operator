@@ -27,11 +27,11 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/authz"
 )
 
-// ToDTO maps an entity whose refs dynamic.ResolveAuthzEntityRefs has resolved onto the payload a PUT sends: each
-// target is a scope, sent in declaration order. It is the single mapping used by the sync path, the dry run and
-// drift detection, and reads nothing from the cluster. The platform sorts targets, parents and attribute keys and
-// answers {} and [] for absent ones: the SDK's drift tags compare none of them by position. active is always
-// sent, so that an unset one reads as true. An unresolved pdpRef is an error: it has no scope to send.
+// ToDTO maps an entity whose refs dynamic.ResolveAuthzEntityRefs has resolved onto the payload a PUT sends: each target
+// is a scope, sent in declaration order. It is the single mapping used by the sync path, the dry run and drift
+// detection, and reads nothing from the cluster. The platform sorts targets, parents and attribute keys and answers {}
+// and [] for absent ones: drift compares targets sorted (DriftSpecs) and parents by identity (DriftKeys). active is
+// always sent, so that an unset one reads as true. An unresolved pdpRef is an error: it has no scope to send.
 func ToDTO(obj *v1alpha1.AuthzEntity) (sdk.AuthzEntity, error) {
 	targets, err := authz.ToTargets(obj, obj.Spec.Targets)
 	if err != nil {

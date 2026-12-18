@@ -35,8 +35,9 @@ type DTO struct {
 	HridContainsUUID bool `json:"-" drift:"ignore"`
 }
 
-// ToDTO maps a SharedPolicyGroup CRD to the Automation API payload. SDK defaults are not applied: they would
-// defeat the drift equivalences. A step without a policy is sent with an empty policy, which APIM refuses.
+// ToDTO maps a SharedPolicyGroup CRD to the Automation API payload. SDK defaults are not applied: the payload carries
+// only what the CRD sets, and APIM fills the rest. A step without a policy is sent with an empty policy, which APIM
+// refuses.
 func ToDTO(obj *v1alpha1.SharedPolicyGroup) (DTO, error) {
 	cp := obj.DeepCopy()
 	cp.PopulateIDs(nil, k8s.IsAutomationAPIManaged(cp))
