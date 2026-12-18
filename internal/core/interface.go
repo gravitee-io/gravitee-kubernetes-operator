@@ -280,10 +280,13 @@ type ConditionAware interface {
 }
 
 // RemotePayloadAware is an object that keeps what APIM answered at the operator's last write,
-// for drift detection to compare only what changed in APIM since.
+// for drift detection to compare only what changed in APIM since, and when that write was.
 type RemotePayloadAware interface {
 	GetRemotePayload() string
 	SetRemotePayload(payload string)
+	// GetLastAppliedAt is nil when no write is recorded.
+	GetLastAppliedAt() *metav1.Time
+	SetLastAppliedAt(at metav1.Time)
 }
 
 type ConditionAwareObject interface {
