@@ -29,16 +29,18 @@ import (
 
 // Upsert creates or updates the page under its portal or API in APIM.
 func Upsert(ctx context.Context, client *apim.SDKClient, dto DTO) (Response, error) {
-	state, err := put(ctx, client, dto, false)
+	state, answer, err := put(ctx, client, dto, false)
 	if err != nil {
 		return Response{}, err
 	}
-	return newResponse(state), nil
+	resp := newResponse(state)
+	resp.Answer = answer
+	return resp, nil
 }
 
-func put(ctx context.Context, client *apim.SDKClient, dto DTO, dryRun bool) (sdk.DocumentationState, error) {
+func put(ctx context.Context, client *apim.SDKClient, dto DTO, dryRun bool) (sdk.DocumentationState, []byte, error) {
 	if client == nil {
-		return sdk.DocumentationState{}, navigation.ErrNoClient
+		return sdk.DocumentationState{}, nil, navigation.ErrNoClient
 	}
 	var (
 		state    *sdk.DocumentationState
@@ -63,13 +65,22 @@ func put(ctx context.Context, client *apim.SDKClient, dto DTO, dryRun bool) (sdk
 		}
 	}
 	if err = errors.FromSDKResponse(err, httpResp); err != nil {
-		return sdk.DocumentationState{}, err
+		return sdk.DocumentationState{}, nil, err
 	}
 	if state == nil {
 		resp, _ := httpResp()
-		return sdk.DocumentationState{}, errors.UnexpectedSDKResponse(resp)
+		return sdk.DocumentationState{}, nil, errors.UnexpectedSDKResponse(resp)
 	}
-	return *state, nil
+	_, body := httpResp()
+	return *state, body, nil
+}
+
+// StoredAnswer returns APIM's answer to an upsert, for ResourceLifecycle.StoredAnswer.
+func StoredAnswer(resp Response) ([]byte, bool) {
+	if resp.Answer == nil {
+		return nil, false
+	}
+	return resp.Answer, true
 }
 
 // Delete removes the page from its portal or API in APIM. A page already gone counts as deleted.

@@ -31,6 +31,7 @@ var _ core.ContextAwareObject = &PortalListing{}
 var _ core.Spec = &PortalListingSpec{}
 var _ core.Status = &PortalListingStatus{}
 var _ core.ConditionAware = &PortalListing{}
+var _ core.RemotePayloadAware = &PortalListing{}
 
 // PortalListingSpec defines the desired state of a PortalListing.
 // +kubebuilder:object:generate=true
@@ -45,6 +46,14 @@ func (spec *PortalListingSpec) Hash() string {
 // PortalListingStatus defines the observed state of a PortalListing.
 type PortalListingStatus struct {
 	portallisting.Status `json:",inline"`
+	// The listing APIM answered at the operator's last write, as its version, then gzip then base64 of its JSON.
+	// Drift detection compares the resource only on the paths APIM changed since.
+	// Left empty when the payload is too large.
+	// +kubebuilder:validation:Optional
+	LastRemotePayload string `json:"lastRemotePayload,omitempty"`
+	// When the operator last applied the resource successfully.
+	// +kubebuilder:validation:Optional
+	LastAppliedAt *metav1.Time `json:"lastAppliedAt,omitempty"`
 }
 
 func (s *PortalListingStatus) DeepCopyFrom(obj client.Object) error {
@@ -115,6 +124,22 @@ type PortalListingList struct {
 	metav1.TypeMeta `json:",inline"`
 	metav1.ListMeta `json:"metadata,omitempty"`
 	Items           []PortalListing `json:"items"`
+}
+
+func (p *PortalListing) GetRemotePayload() string {
+	return p.Status.LastRemotePayload
+}
+
+func (p *PortalListing) SetRemotePayload(payload string) {
+	p.Status.LastRemotePayload = payload
+}
+
+func (p *PortalListing) GetLastAppliedAt() *metav1.Time {
+	return p.Status.LastAppliedAt
+}
+
+func (p *PortalListing) SetLastAppliedAt(at metav1.Time) {
+	p.Status.LastAppliedAt = &at
 }
 
 func (p *PortalListing) GetRef() core.ObjectRef {

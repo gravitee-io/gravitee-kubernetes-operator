@@ -52,6 +52,7 @@ var resourceLifecycle = lifecycle.NewResourceLifecycle(Lifecycle{
 	Delete:        apimdocs.Delete,
 	Upsert:        apimdocs.Upsert,
 	PostUpsert:    apimdocs.UpdateStatus,
+	StoredAnswer:  apimdocs.StoredAnswer,
 })
 
 // +kubebuilder:rbac:groups=gravitee.io,resources=documentations,verbs=get;list;watch;create;update;patch;delete;deletecollection

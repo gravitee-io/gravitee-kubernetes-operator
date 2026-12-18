@@ -196,20 +196,24 @@ func (LastSpecHashPredicate) Update(e event.UpdateEvent) bool {
 		return hash.Calculate(&no.Spec) != hash.Calculate(&oo.Spec)
 	case *v1alpha1.Documentation:
 		oo, _ := e.ObjectOld.(*v1alpha1.Documentation)
-		return hash.Calculate(&no.Spec) != hash.Calculate(&oo.Spec)
+		return hash.Calculate(&no.Spec) != hash.Calculate(&oo.Spec) ||
+			annotationChanged(oo, no, core.DriftDetectionAnnotation)
 	case *v1alpha1.Portal:
 		oo, _ := e.ObjectOld.(*v1alpha1.Portal)
 		return hash.Calculate(&no.Spec) != hash.Calculate(&oo.Spec) ||
 			annotationChanged(oo, no, core.DriftDetectionAnnotation)
 	case *v1alpha1.PortalListing:
 		oo, _ := e.ObjectOld.(*v1alpha1.PortalListing)
-		return hash.Calculate(&no.Spec) != hash.Calculate(&oo.Spec)
+		return hash.Calculate(&no.Spec) != hash.Calculate(&oo.Spec) ||
+			annotationChanged(oo, no, core.DriftDetectionAnnotation)
 	case *v1alpha1.PortalLink:
 		oo, _ := e.ObjectOld.(*v1alpha1.PortalLink)
-		return hash.Calculate(&no.Spec) != hash.Calculate(&oo.Spec)
+		return hash.Calculate(&no.Spec) != hash.Calculate(&oo.Spec) ||
+			annotationChanged(oo, no, core.DriftDetectionAnnotation)
 	case *v1alpha1.PortalTheme:
 		oo, _ := e.ObjectOld.(*v1alpha1.PortalTheme)
-		return hash.Calculate(&no.Spec) != hash.Calculate(&oo.Spec)
+		return hash.Calculate(&no.Spec) != hash.Calculate(&oo.Spec) ||
+			annotationChanged(oo, no, core.DriftDetectionAnnotation)
 	case *v1alpha1.CatalogMcpServer:
 		oo, _ := e.ObjectOld.(*v1alpha1.CatalogMcpServer)
 		return hash.Calculate(&no.Spec) != hash.Calculate(&oo.Spec)

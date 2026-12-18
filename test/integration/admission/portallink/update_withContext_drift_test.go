@@ -35,7 +35,7 @@ const (
 	updatedName  = "updated link name"
 	remoteName   = "remote updated link name"
 	localCRDName = "local CRD link name"
-	nameAssert   = `name: "%s" != "%s"`
+	nameAssert   = "--- GKO\n+++ Remote\n@@\n-name: %s\n+name: %s"
 )
 
 var _ = Describe("Validate drift", labels.WithContext, func() {

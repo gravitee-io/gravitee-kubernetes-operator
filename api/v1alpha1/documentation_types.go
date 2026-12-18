@@ -31,6 +31,7 @@ var _ core.ContextAwareObject = &Documentation{}
 var _ core.Spec = &DocumentationSpec{}
 var _ core.Status = &DocumentationStatus{}
 var _ core.ConditionAware = &Documentation{}
+var _ core.RemotePayloadAware = &Documentation{}
 
 // DocumentationSpec defines the desired state of a Documentation.
 // +kubebuilder:object:generate=true
@@ -46,6 +47,14 @@ func (spec *DocumentationSpec) Hash() string {
 // DocumentationStatus defines the observed state of a Documentation.
 type DocumentationStatus struct {
 	documentation.Status `json:",inline"`
+	// The documentation page APIM answered at the operator's last write, as its version, then gzip then base64 of its JSON.
+	// Drift detection compares the resource only on the paths APIM changed since.
+	// Left empty when the payload is too large.
+	// +kubebuilder:validation:Optional
+	LastRemotePayload string `json:"lastRemotePayload,omitempty"`
+	// When the operator last applied the resource successfully.
+	// +kubebuilder:validation:Optional
+	LastAppliedAt *metav1.Time `json:"lastAppliedAt,omitempty"`
 }
 
 func (s *DocumentationStatus) DeepCopyFrom(obj client.Object) error {
@@ -110,6 +119,22 @@ type DocumentationList struct {
 	metav1.TypeMeta `json:",inline"`
 	metav1.ListMeta `json:"metadata,omitempty"`
 	Items           []Documentation `json:"items"`
+}
+
+func (d *Documentation) GetRemotePayload() string {
+	return d.Status.LastRemotePayload
+}
+
+func (d *Documentation) SetRemotePayload(payload string) {
+	d.Status.LastRemotePayload = payload
+}
+
+func (d *Documentation) GetLastAppliedAt() *metav1.Time {
+	return d.Status.LastAppliedAt
+}
+
+func (d *Documentation) SetLastAppliedAt(at metav1.Time) {
+	d.Status.LastAppliedAt = &at
 }
 
 func (d *Documentation) GetRef() core.ObjectRef {

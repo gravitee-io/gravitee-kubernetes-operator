@@ -29,16 +29,18 @@ import (
 
 // Upsert creates or updates the link under its portal or API in APIM.
 func Upsert(ctx context.Context, client *apim.SDKClient, dto DTO) (Response, error) {
-	state, err := put(ctx, client, dto, false)
+	state, answer, err := put(ctx, client, dto, false)
 	if err != nil {
 		return Response{}, err
 	}
-	return newResponse(state), nil
+	resp := newResponse(state)
+	resp.Answer = answer
+	return resp, nil
 }
 
-func put(ctx context.Context, client *apim.SDKClient, dto DTO, dryRun bool) (sdk.PortalLinkState, error) {
+func put(ctx context.Context, client *apim.SDKClient, dto DTO, dryRun bool) (sdk.PortalLinkState, []byte, error) {
 	if client == nil {
-		return sdk.PortalLinkState{}, navigation.ErrNoClient
+		return sdk.PortalLinkState{}, nil, navigation.ErrNoClient
 	}
 	var (
 		state    *sdk.PortalLinkState
@@ -63,13 +65,22 @@ func put(ctx context.Context, client *apim.SDKClient, dto DTO, dryRun bool) (sdk
 		}
 	}
 	if err = errors.FromSDKResponse(err, httpResp); err != nil {
-		return sdk.PortalLinkState{}, err
+		return sdk.PortalLinkState{}, nil, err
 	}
 	if state == nil {
 		resp, _ := httpResp()
-		return sdk.PortalLinkState{}, errors.UnexpectedSDKResponse(resp)
+		return sdk.PortalLinkState{}, nil, errors.UnexpectedSDKResponse(resp)
 	}
-	return *state, nil
+	_, body := httpResp()
+	return *state, body, nil
+}
+
+// StoredAnswer returns APIM's answer to an upsert, for ResourceLifecycle.StoredAnswer.
+func StoredAnswer(resp Response) ([]byte, bool) {
+	if resp.Answer == nil {
+		return nil, false
+	}
+	return resp.Answer, true
 }
 
 // Delete removes the link from its portal or API in APIM. A link already gone counts as deleted.
