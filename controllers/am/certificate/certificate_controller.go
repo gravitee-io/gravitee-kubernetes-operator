@@ -57,6 +57,7 @@ func NewLifecycle() Lifecycle {
 		Delete:        certificate.Delete,
 		Upsert:        certificate.Upsert,
 		PostUpsert:    certificate.UpdateStatus,
+		StoredAnswer:  certificate.Response.StoredAnswer,
 	})
 }
 

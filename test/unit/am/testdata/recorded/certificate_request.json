@@ -1,0 +1,6 @@
+{
+  "key": "gko3504-cert",
+  "name": "Signing 2",
+  "type": "pkcs12-am-certificate",
+  "configuration": "{\"content\":\"{\\\"name\\\":\\\"keystore.p12\\\",\\\"content\\\":\\\"aW5saW5lLWtleXN0b3Jl\\\"}\",\"alias\":\"signing\",\"storepass\":\"changeme\",\"keypass\":\"changeme\",\"algorithm\":\"RS256\",\"use\":[\"sig\"]}"
+}

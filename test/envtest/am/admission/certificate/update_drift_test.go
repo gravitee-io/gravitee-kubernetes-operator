@@ -33,8 +33,9 @@ var _ = Describe("Validate drift", func() {
 	ctx := context.Background()
 	admissionCtrl := amcertificate.NewAdmissionCtrl()
 
-	// inAM applies the domain only, edits the certificate spec with local, and stores the certificate in the
-	// AM mock as AM returns it: the spec, with the fields remote overrides.
+	// inAM applies the domain only, edits the certificate spec with local, and stores the certificate in the AM
+	// mock as the operator writes it, then as AM returns it after a console change: the spec, with the fields
+	// remote overrides.
 	inAM := func(local func(*v1alpha1.AMCertificateSpec), remote func(*internal.Certificate)) *v1alpha1.AMCertificate {
 		fixtures := withDomain()
 		cert := fixtures.AMCertificate
@@ -44,12 +45,19 @@ var _ = Describe("Validate drift", func() {
 
 		dto, err := internal.ToCertificateDTO(cert)
 		Expect(err).ToNot(HaveOccurred())
-		remote(&dto)
+		// written as the controller writes it, AM's answer kept in the status: drift only runs for a resource AM
+		// accepted
 		resp, err := am.NewSDKClient().UpsertCertificateWithResponse(ctx, dto.DomainKey, nil, dto.Certificate)
 		Expect(err).ToNot(HaveOccurred())
 		Expect(resp.JSON200).ToNot(BeNil(), string(resp.Body))
-		// synced as the controller leaves it: drift only runs for a resource AM accepted
 		cert.Status.Key = resp.JSON200.Key
+		cert.Status.LastRemotePayload = am.StoredAnswer(resp.Body)
+
+		// then changed in the console
+		remote(&dto)
+		resp, err = am.NewSDKClient().UpsertCertificateWithResponse(ctx, dto.DomainKey, nil, dto.Certificate)
+		Expect(err).ToNot(HaveOccurred())
+		Expect(resp.JSON200).ToNot(BeNil(), string(resp.Body))
 		return cert
 	}
 	validateUpdate := func(cert *v1alpha1.AMCertificate) func() error {

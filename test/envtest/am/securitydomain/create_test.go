@@ -74,6 +74,13 @@ var _ = Describe("Create", func() {
 		By("expecting security domain to be accepted")
 
 		Expect(assert.AMSecurityDomainAccepted(fixtures.AMSecurityDomain)).To(Succeed())
+
+		By("expecting AM's answer kept in the status: the context's token is not the domain's secret")
+
+		Eventually(func() string {
+			Expect(manager.GetLatest(ctx, fixtures.AMSecurityDomain)).To(Succeed())
+			return fixtures.AMSecurityDomain.Status.LastRemotePayload
+		}, constants.EventualTimeout, constants.Interval).ShouldNot(BeEmpty())
 	})
 
 	It("should create a security domain with full settings", func() {

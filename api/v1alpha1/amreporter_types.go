@@ -32,6 +32,7 @@ var _ core.ContextAwareObject = &AMReporter{}
 var _ core.Spec = &AMReporterSpec{}
 var _ core.Status = &AMReporterStatus{}
 var _ core.ConditionAware = &AMReporter{}
+var _ core.RemotePayloadAware = &AMReporter{}
 
 // AMReporterSpec defines the desired state of an AM reporter.
 // +kubebuilder:object:generate=true
@@ -46,6 +47,14 @@ func (spec *AMReporterSpec) Hash() string {
 // AMReporterStatus defines the observed state of an AM reporter.
 type AMReporterStatus struct {
 	am.ReporterStatus `json:",inline"`
+	// The reporter AM answered at the operator's last write, as its version, then gzip then base64 of its JSON.
+	// Drift detection compares the resource only on the paths AM changed since.
+	// Left empty when the payload is too large.
+	// +kubebuilder:validation:Optional
+	LastRemotePayload string `json:"lastRemotePayload,omitempty"`
+	// When the operator last applied the resource successfully.
+	// +kubebuilder:validation:Optional
+	LastAppliedAt *metav1.Time `json:"lastAppliedAt,omitempty"`
 }
 
 func (s *AMReporterStatus) DeepCopyFrom(obj client.Object) error {
@@ -158,4 +167,20 @@ func (c *AMReporter) SetConditions(conditions []metav1.Condition) {
 
 func (c *AMReporter) GetDomainRef() core.ObjectRef {
 	return &c.Spec.DomainRef
+}
+
+func (c *AMReporter) GetRemotePayload() string {
+	return c.Status.LastRemotePayload
+}
+
+func (c *AMReporter) SetRemotePayload(payload string) {
+	c.Status.LastRemotePayload = payload
+}
+
+func (c *AMReporter) GetLastAppliedAt() *metav1.Time {
+	return c.Status.LastAppliedAt
+}
+
+func (c *AMReporter) SetLastAppliedAt(at metav1.Time) {
+	c.Status.LastAppliedAt = &at
 }

@@ -40,7 +40,8 @@ func Upsert(ctx context.Context, client *am.Client, dto Application) (Response, 
 		DomainSubResourceResponse: am.DomainSubResourceResponse{
 			DomainKey: dto.DomainKey,
 			BaseResponse: am.BaseResponse{
-				Key: resp.JSON200.Key,
+				Key:    resp.JSON200.Key,
+				Answer: resp.Body,
 				OrgEnv: am.OrgEnv{
 					OrgID: client.GetOrgID(),
 					EnvID: client.GetEnvID(),

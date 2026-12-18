@@ -36,6 +36,7 @@ var _ core.ContextAwareObject = &AMApplication{}
 var _ core.Spec = &AMApplicationSpec{}
 var _ core.Status = &AMApplicationStatus{}
 var _ core.ConditionAware = &AMApplication{}
+var _ core.RemotePayloadAware = &AMApplication{}
 
 // AMApplicationSpec defines the desired state of an AM application.
 // +kubebuilder:object:generate=true
@@ -50,6 +51,14 @@ func (spec *AMApplicationSpec) Hash() string {
 // AMApplicationStatus defines the observed state of an AM application.
 type AMApplicationStatus struct {
 	am.ApplicationStatus `json:",inline"`
+	// The application AM answered at the operator's last write, as its version, then gzip then base64 of its JSON.
+	// Drift detection compares the resource only on the paths AM changed since.
+	// Left empty when the payload is too large.
+	// +kubebuilder:validation:Optional
+	LastRemotePayload string `json:"lastRemotePayload,omitempty"`
+	// When the operator last applied the resource successfully.
+	// +kubebuilder:validation:Optional
+	LastAppliedAt *metav1.Time `json:"lastAppliedAt,omitempty"`
 }
 
 func (s *AMApplicationStatus) DeepCopyFrom(obj client.Object) error {
@@ -204,4 +213,20 @@ func amKey(key *string) string {
 		return ""
 	}
 	return *key
+}
+
+func (c *AMApplication) GetRemotePayload() string {
+	return c.Status.LastRemotePayload
+}
+
+func (c *AMApplication) SetRemotePayload(payload string) {
+	c.Status.LastRemotePayload = payload
+}
+
+func (c *AMApplication) GetLastAppliedAt() *metav1.Time {
+	return c.Status.LastAppliedAt
+}
+
+func (c *AMApplication) SetLastAppliedAt(at metav1.Time) {
+	c.Status.LastAppliedAt = &at
 }

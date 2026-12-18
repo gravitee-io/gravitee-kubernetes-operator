@@ -41,6 +41,9 @@ func NewAdmissionCtrl() AdmissionCtrl {
 			PreCheck:      internal.ValidateKey,
 			DryRun:        internal.DryRun,
 			GetRemote:     internal.GetRemote,
+			StoredRemote:  internal.StoredRemote,
+			DriftSpecs:    internal.DriftSpecs,
+			DriftKeys:     internal.DriftKeys,
 			ToDTO:         internal.ToDomainDTO,
 		}),
 	}

@@ -201,6 +201,14 @@ spec:
                 key:
                   description: The Key of the security domain in the AM instance.
                   type: string
+                lastAppliedAt:
+                  description: When the operator last applied the resource successfully.
+                  format: date-time
+                  type: string
+                lastRemotePayload:
+                  description: The identity provider AM answered at the operator's last write, as
+                    its version, then gzip then...
+                  type: string
                 name:
                   description: The name of the identity provider in AM. For the system identity
                     provider, the one AM builds.

@@ -32,6 +32,7 @@ var _ core.ContextAwareObject = &AMIdentityProvider{}
 var _ core.Spec = &AMIdentityProviderSpec{}
 var _ core.Status = &AMIdentityProviderStatus{}
 var _ core.ConditionAware = &AMIdentityProvider{}
+var _ core.RemotePayloadAware = &AMIdentityProvider{}
 var _ core.AMDomainSubResource = &AMIdentityProvider{}
 
 // AMIdentityProviderSpec defines the desired state of an AM identity provider.
@@ -47,6 +48,14 @@ func (spec *AMIdentityProviderSpec) Hash() string {
 // AMIdentityProviderStatus defines the observed state of an AM identity provider.
 type AMIdentityProviderStatus struct {
 	am.IdentityProviderStatus `json:",inline"`
+	// The identity provider AM answered at the operator's last write, as its version, then gzip then base64 of its JSON.
+	// Drift detection compares the resource only on the paths AM changed since.
+	// Left empty when the payload is too large.
+	// +kubebuilder:validation:Optional
+	LastRemotePayload string `json:"lastRemotePayload,omitempty"`
+	// When the operator last applied the resource successfully.
+	// +kubebuilder:validation:Optional
+	LastAppliedAt *metav1.Time `json:"lastAppliedAt,omitempty"`
 }
 
 func (s *AMIdentityProviderStatus) DeepCopyFrom(obj client.Object) error {
@@ -158,4 +167,20 @@ func (p *AMIdentityProvider) SetConditions(conditions []metav1.Condition) {
 
 func (p *AMIdentityProvider) GetDomainRef() core.ObjectRef {
 	return &p.Spec.DomainRef
+}
+
+func (p *AMIdentityProvider) GetRemotePayload() string {
+	return p.Status.LastRemotePayload
+}
+
+func (p *AMIdentityProvider) SetRemotePayload(payload string) {
+	p.Status.LastRemotePayload = payload
+}
+
+func (p *AMIdentityProvider) GetLastAppliedAt() *metav1.Time {
+	return p.Status.LastAppliedAt
+}
+
+func (p *AMIdentityProvider) SetLastAppliedAt(at metav1.Time) {
+	p.Status.LastAppliedAt = &at
 }

@@ -42,6 +42,8 @@ func NewAdmissionCtrl() AdmissionCtrl {
 			ToDTO:         internal.ToIdentityProviderDTOForDrift,
 			DryRun:        internal.DryRun,
 			GetRemote:     internal.GetRemote,
+			StoredRemote:  internal.StoredRemote,
+			DriftSpecs:    internal.DriftSpecs,
 			DeleteGuard:   search.AssertNoAMIdentityProviderRef,
 		}),
 	}

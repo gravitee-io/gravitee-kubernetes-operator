@@ -55,6 +55,7 @@ func NewLifecycle() Lifecycle {
 		Delete:        internal.Delete,
 		Upsert:        internal.Upsert,
 		PostUpsert:    internal.UpdateStatus,
+		StoredAnswer:  am.BaseResponse.StoredAnswer,
 	})
 }
 

@@ -1,0 +1,10 @@
+{
+  "key": "gko3504-idp",
+  "name": "Inline users 2",
+  "type": "inline-am-idp",
+  "configuration": "{\"users\":[{\"username\":\"jdoe\",\"firstname\":\"John\",\"lastname\":\"Doe\",\"email\":\"john@example.com\",\"password\":\"change-me\"}]}",
+  "domainWhitelist": [
+    "b.example.com",
+    "a.example.com"
+  ]
+}

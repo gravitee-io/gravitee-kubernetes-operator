@@ -57,6 +57,7 @@ func NewLifecycle() Lifecycle {
 		Delete:        reporter.Delete,
 		Upsert:        reporter.Upsert,
 		PostUpsert:    reporter.UpdateStatus,
+		StoredAnswer:  reporter.Response.StoredAnswer,
 	})
 }
 

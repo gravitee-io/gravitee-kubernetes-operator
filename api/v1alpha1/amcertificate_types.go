@@ -32,6 +32,7 @@ var _ core.ContextAwareObject = &AMCertificate{}
 var _ core.Spec = &AMCertificateSpec{}
 var _ core.Status = &AMCertificateStatus{}
 var _ core.ConditionAware = &AMCertificate{}
+var _ core.RemotePayloadAware = &AMCertificate{}
 
 // AMCertificateSpec defines the desired state of an AM certificate.
 // +kubebuilder:object:generate=true
@@ -46,6 +47,14 @@ func (spec *AMCertificateSpec) Hash() string {
 // AMCertificateStatus defines the observed state of an AM certificate.
 type AMCertificateStatus struct {
 	am.CertificateStatus `json:",inline"`
+	// The certificate AM answered at the operator's last write, as its version, then gzip then base64 of its JSON.
+	// Drift detection compares the resource only on the paths AM changed since.
+	// Left empty when the payload is too large.
+	// +kubebuilder:validation:Optional
+	LastRemotePayload string `json:"lastRemotePayload,omitempty"`
+	// When the operator last applied the resource successfully.
+	// +kubebuilder:validation:Optional
+	LastAppliedAt *metav1.Time `json:"lastAppliedAt,omitempty"`
 }
 
 func (s *AMCertificateStatus) DeepCopyFrom(obj client.Object) error {
@@ -158,4 +167,20 @@ func (c *AMCertificate) SetConditions(conditions []metav1.Condition) {
 
 func (c *AMCertificate) GetDomainRef() core.ObjectRef {
 	return &c.Spec.DomainRef
+}
+
+func (c *AMCertificate) GetRemotePayload() string {
+	return c.Status.LastRemotePayload
+}
+
+func (c *AMCertificate) SetRemotePayload(payload string) {
+	c.Status.LastRemotePayload = payload
+}
+
+func (c *AMCertificate) GetLastAppliedAt() *metav1.Time {
+	return c.Status.LastAppliedAt
+}
+
+func (c *AMCertificate) SetLastAppliedAt(at metav1.Time) {
+	c.Status.LastAppliedAt = &at
 }
