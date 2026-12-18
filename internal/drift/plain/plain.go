@@ -76,7 +76,15 @@ func Fields(fields ...string) func(item map[string]any) string {
 	}
 }
 
-// Compare returns the paths where remote differs from stored and newer differs from remote.
+// EmptyLists is implemented by a value that sets lists to nothing: the JSON of an SDK struct leaves an empty list
+// out, where it would read as a list the resource leaves to APIM.
+type EmptyLists interface {
+	// EmptyLists returns the paths of those lists, object keys from the root joined by dots.
+	EmptyLists() []string
+}
+
+// Compare returns the paths where remote differs from stored and newer differs from remote. When newer implements
+// EmptyLists, each of its lists is an empty list on every side that leaves it out.
 func Compare(stored, newer, remote any, keys ...ListKey) (Report, error) {
 	trees := make([]any, 3)
 	for i, value := range []any{stored, newer, remote} {
@@ -85,6 +93,13 @@ func Compare(stored, newer, remote any, keys ...ListKey) (Report, error) {
 			return Report{}, err
 		}
 		trees[i] = t
+	}
+	if lists, ok := newer.(EmptyLists); ok {
+		for _, at := range lists.EmptyLists() {
+			for _, t := range trees {
+				setEmptyList(t, strings.Split(at, "."))
+			}
+		}
 	}
 	for _, k := range keys {
 		pairByIdentity(trees, strings.Split(k.Path, "."), k.Key)
@@ -321,6 +336,17 @@ func pairByIdentity(trees []any, at []string, key func(map[string]any) string) {
 		if parent != nil {
 			parent[last] = keyed[i]
 		}
+	}
+}
+
+// setEmptyList puts an empty list at the given keys when the object holding them leaves the last one out.
+func setEmptyList(t any, at []string) {
+	parent, _ := asObject(t)
+	for _, key := range at[:len(at)-1] {
+		parent, _ = asObject(parent[key])
+	}
+	if _, set := parent[at[len(at)-1]]; parent != nil && !set {
+		parent[at[len(at)-1]] = []any{}
 	}
 }
 

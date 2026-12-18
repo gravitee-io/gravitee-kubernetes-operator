@@ -17,6 +17,8 @@ package lifecycle
 import (
 	"context"
 
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/admission"
 	admissiondrift "github.com/gravitee-io/gravitee-kubernetes-operator/internal/admission/drift"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
@@ -28,6 +30,7 @@ import (
 
 func (a AdmissionLifecycle[T, D, C]) ValidateCreate(ctx context.Context, obj T) *errors.AdmissionErrors {
 	errs := errors.NewAdmissionErrors()
+	warnIgnoredAnnotation(obj, errs)
 
 	ctx, resolvedSecrets := template.WithSecretRecorder(ctx)
 	a.templateAndRefs(ctx, obj, errs)
@@ -69,6 +72,7 @@ func (a AdmissionLifecycle[T, D, C]) ValidateUpdate(
 	if k8s.MetadataOnlyUpdate(oldObj, newObj, oldObj.GetSpec(), newObj.GetSpec()) {
 		return errs
 	}
+	warnIgnoredAnnotation(newObj, errs)
 	// Decided before the templates are compiled into newObj.
 	payloadChanged := a.payloadChanged(oldObj, newObj)
 
@@ -253,6 +257,10 @@ func (a AdmissionLifecycle[T, D, C]) detectDrift(
 	if !drift.IsDriftEnabled(newObj) {
 		return
 	}
+	if warning, bypassed := drift.Bypass(newObj, lastAppliedAt(oldObj)); bypassed {
+		errs.AddWarning(warning)
+		return
+	}
 	if a.DeferDrift != nil {
 		if reason := a.DeferDrift(ctx, oldObj, newObj); reason != "" {
 			errs.AddWarning(reason)
@@ -310,6 +318,22 @@ func (a AdmissionLifecycle[T, D, C]) detectDrift(
 	admissiondrift.CompareWithRemote(newCopy, oldDTO, newDTO, remote, secrets(), errs)
 }
 
+// warnIgnoredAnnotation warns about a gravitee.io/drift-detection value that has no effect, even when drift detection
+// is globally off: someone relying on "true" to turn it on would not know otherwise.
+func warnIgnoredAnnotation[T core.ContextAwareObject](obj T, errs *errors.AdmissionErrors) {
+	if err := drift.CheckAnnotation(obj); err != nil {
+		errs.AddWarning(err.Error())
+	}
+}
+
+// lastAppliedAt returns when the operator last wrote obj to its remote, nil when its status does not say.
+func lastAppliedAt[T core.ContextAwareObject](obj T) *metav1.Time {
+	if aware, ok := any(obj).(core.RemotePayloadAware); ok {
+		return aware.GetLastAppliedAt()
+	}
+	return nil
+}
+
 // syncPending tells whether the last reconcile outcome is older than obj's spec: a reconcile of that version may have
 // written to APIM without storing the answer yet, and a comparison would refuse what the operator itself wrote.
 func syncPending[T core.ContextAwareObject](obj T) bool {
@@ -319,7 +343,7 @@ func syncPending[T core.ContextAwareObject](obj T) bool {
 
 // compareSinceLastWrite compares the remote with APIM's answer at the operator's last write, which the status of
 // oldObj keeps, and newDTO with the remote on the paths that changed since. Without such an answer it warns and
-// admits: the next write stores one.
+// admits: the next write stores one, unless the last answer was too large to store.
 func (a AdmissionLifecycle[T, D, C]) compareSinceLastWrite(
 	oldObj, newCopy T, newDTO, remote D, secrets []string, errs *errors.AdmissionErrors,
 ) {
@@ -330,6 +354,10 @@ func (a AdmissionLifecycle[T, D, C]) compareSinceLastWrite(
 	stored, ok, err := a.StoredRemote(oldObj, newDTO)
 	if err != nil {
 		errs.AddWarningf("drift detection skipped: the answer APIM gave at the last write cannot be read: %s", err)
+		return
+	}
+	if !ok && answerTooLarge(oldObj) {
+		errs.AddWarning(answerTooLargeMessage)
 		return
 	}
 	if !ok {
