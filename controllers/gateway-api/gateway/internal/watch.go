@@ -286,6 +286,9 @@ func requestsFromSecret(ctx context.Context, obj client.Object) []reconcile.Requ
 		if !secret.DeletionTimestamp.IsZero() {
 			continue
 		}
+		if k8s.IsBackendClientCertificate(&gw, secret) {
+			reqs = append(reqs, buildRequest(gw))
+		}
 		for _, l := range gw.Spec.Listeners {
 			if hasSecretRef(l, secret) {
 				reqs = append(reqs, buildRequest(gw))
