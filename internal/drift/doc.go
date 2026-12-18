@@ -220,7 +220,7 @@
 // Drift detection is disabled globally by default via [env.Config.DriftDetection.Enabled] (set by
 // DRIFT_DETECTION_ENABLED environment variable). The gravitee.io/drift-detection annotation turns it off for
 // a resource with "false", or skips the comparison of one last applied longer ago than a duration with
-// "bypassAfter: 72h". It never turns it on.
+// "bypassAfter 72h". It never turns it on.
 //
 // Additionally, some resource types are unsupported or disabled by default:
 //   - Subscriptions bound to a definition-v2 ApiDefinition are unsupported
