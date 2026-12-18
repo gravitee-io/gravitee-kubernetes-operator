@@ -43,11 +43,20 @@ type ApiV4DefinitionSpec struct {
 // ApiV4DefinitionStatus defines the observed state of API Definition.
 type ApiV4DefinitionStatus struct {
 	base.Status `json:",inline"`
+	// The spec APIM answered at the operator's last write, as its version, then gzip then base64 of its JSON.
+	// Drift detection compares the resource only on the paths APIM changed since.
+	// Left empty when the payload is too large.
+	// +kubebuilder:validation:Optional
+	LastRemotePayload string `json:"lastRemotePayload,omitempty"`
+	// When the operator last applied the resource successfully.
+	// +kubebuilder:validation:Optional
+	LastAppliedAt *metav1.Time `json:"lastAppliedAt,omitempty"`
 }
 
 var _ core.ApiDefinitionObject = &ApiV4Definition{}
 var _ core.SubscribableStatus = &ApiV4DefinitionStatus{}
 var _ core.ConditionAware = &ApiV4Definition{}
+var _ core.RemotePayloadAware = &ApiV4Definition{}
 var _ core.Spec = &ApiDefinitionV2Spec{}
 
 // ApiV4Definition is the Schema for the v4 apidefinitions API.
@@ -65,6 +74,22 @@ type ApiV4Definition struct {
 
 	Spec   ApiV4DefinitionSpec   `json:"spec,omitempty"`
 	Status ApiV4DefinitionStatus `json:"status,omitempty"`
+}
+
+func (api *ApiV4Definition) GetRemotePayload() string {
+	return api.Status.LastRemotePayload
+}
+
+func (api *ApiV4Definition) SetRemotePayload(payload string) {
+	api.Status.LastRemotePayload = payload
+}
+
+func (api *ApiV4Definition) GetLastAppliedAt() *metav1.Time {
+	return api.Status.LastAppliedAt
+}
+
+func (api *ApiV4Definition) SetLastAppliedAt(at metav1.Time) {
+	api.Status.LastAppliedAt = &at
 }
 
 func (api *ApiV4Definition) GetType() string {

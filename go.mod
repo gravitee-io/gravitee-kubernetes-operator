@@ -7,12 +7,13 @@ require (
 	github.com/golang-jwt/jwt/v5 v5.3.1
 	github.com/gravitee-io/gravitee-automation-sdk/am-mock-server v1.7.0
 	github.com/gravitee-io/gravitee-automation-sdk/am-sdk/v2 v2.6.2
-	github.com/gravitee-io/gravitee-automation-sdk/apim-sdk v0.5.0
+	github.com/gravitee-io/gravitee-automation-sdk/apim-sdk v0.5.1-0.20261215175553-ec5245bdfbcf
 	github.com/gravitee-io/gravitee-automation-sdk/common v1.4.1
 	github.com/moby/moby v27.5.1+incompatible
 	github.com/onsi/ginkgo/v2 v2.28.0
 	github.com/onsi/gomega v1.40.0
 	github.com/pmezard/go-difflib v1.0.1-0.20181226105442-5d4384ee4fb2
+	github.com/prometheus/common v0.67.5
 	github.com/speakeasy-api/openapi v1.24.0
 	github.com/zeebo/xxh3 v1.0.2
 	golang.org/x/exp v0.0.0-20261214193729-c46b427933ef
@@ -164,7 +165,6 @@ require (
 	github.com/pkg/errors v0.9.1
 	github.com/prometheus/client_golang v1.23.2 // indirect
 	github.com/prometheus/client_model v0.6.2 // indirect
-	github.com/prometheus/common v0.67.5 // indirect
 	github.com/prometheus/procfs v0.20.1 // indirect
 	github.com/spf13/pflag v1.0.10 // indirect
 	go.uber.org/multierr v1.11.0 // indirect

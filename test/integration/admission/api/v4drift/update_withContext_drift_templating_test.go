@@ -33,8 +33,10 @@ var _ = Describe("Validate drift for templated APIs", labels.WithContext, func()
 		fixtures := fixture.Builder().
 			WithAPIv4(constants.ApiV4WithTemplatingFile).
 			WithContext(constants.ContextWithCredentialsFile).
-			Build().
-			Apply()
+			Build()
+		// The fixture's secret template is refused while drift detection is on: only the configmap one is tested here.
+		(*fixtures.APIv4.Spec.Plans)["KeyLess"].Security.Type = "KEY_LESS"
+		fixtures.Apply()
 
 		By("replacing the templated endpoint target with a plain one")
 		newAPI := fixtures.APIv4.DeepCopy()
@@ -42,5 +44,20 @@ var _ = Describe("Validate drift for templated APIs", labels.WithContext, func()
 
 		_, err := admissionCtrl.ValidateUpdate(ctx, fixtures.APIv4, newAPI)
 		Expect(err).ToNot(HaveOccurred())
+	})
+
+	// GKO-3504: drift compares with APIM's answer at the last write, which would hold the secret's value.
+	It("should refuse a secret template while drift detection is on", func() {
+		fixtures := fixture.Builder().
+			WithAPIv4(constants.ApiV4WithTemplatingFile).
+			WithContext(constants.ContextWithCredentialsFile).
+			Build()
+		api := fixtures.APIv4
+		fixtures.APIv4 = nil
+		fixtures.Apply()
+
+		_, err := admissionCtrl.ValidateCreate(ctx, api)
+
+		Expect(err).To(MatchError(ContainSubstring("secret templates are not allowed when drift detection is enabled")))
 	})
 })

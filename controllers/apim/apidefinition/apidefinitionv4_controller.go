@@ -52,6 +52,7 @@ func NewV4Lifecycle() V4Lifecycle {
 		Delete:        apiv4.Delete,
 		Upsert:        apiv4.Upsert,
 		PostUpsert:    apiv4.UpdateStatus,
+		StoredAnswer:  apiv4.StoredAnswer,
 		OnUpsertError: apiv4.KeepAcceptedStatus,
 		Status:        apiv4.SetProcessingStatus,
 	})
