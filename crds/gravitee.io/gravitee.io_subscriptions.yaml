@@ -177,6 +177,10 @@ spec:
                 id:
                   description: Subscription ID
                   type: string
+                lastAppliedAt:
+                  description: When the operator last applied the resource successfully.
+                  format: date-time
+                  type: string
                 lastRemotePayload:
                   description: The subscription APIM answered at the operator's last write, as its
                     version, then gzip then base64...
