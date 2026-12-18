@@ -106,6 +106,13 @@ func saveConfigMap(
 		spec := &(t.Spec)
 		payload = spec
 	case *v1alpha1.ApiV4Definition:
+		if !t.HasContext() {
+			id, err := gatewayID(ctx, t)
+			if err != nil {
+				return err
+			}
+			t.KeepGatewayID(id)
+		}
 		cm.Data["apiDefinitionVersion"] = "4.0.0"
 		payload = t.ToGatewayDefinition()
 	}
@@ -138,6 +145,31 @@ func saveConfigMap(
 		log.Debug(ctx, "Updating config map", log.KeyValues(apiDefinition)...)
 		return k8s.GetClient().Update(ctx, cm)
 	})
+}
+
+// gatewayID returns the API id in the ConfigMap the operator last wrote for api, which is the id the gateway
+// deployed it under. It is empty when there is no such ConfigMap, or no id to read in it.
+func gatewayID(ctx context.Context, api client.Object) (string, error) {
+	cm := &v1.ConfigMap{}
+	err := k8s.GetClient().Get(ctx, client.ObjectKeyFromObject(api), cm)
+	if errors.IsNotFound(err) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if !ownsConfigMap(cm, api) {
+		return "", nil
+	}
+
+	definition := struct {
+		ID string `json:"id"`
+	}{}
+	if err := json.Unmarshal([]byte(cm.Data[definitionKey]), &definition); err != nil {
+		log.Info(ctx, "No API id could be read in the config map of the API", log.KeyValues(api)...)
+		return "", nil
+	}
+	return definition.ID, nil
 }
 
 // DeleteConfigMap deletes the gateway ConfigMap of an API. A ConfigMap of the same name the operator
