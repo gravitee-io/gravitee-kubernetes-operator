@@ -21,6 +21,7 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/api/base"
 	v4 "github.com/gravitee-io/gravitee-kubernetes-operator/api/model/api/v4"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/utils"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/el"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/log"
 	gwAPIv1 "sigs.k8s.io/gateway-api/apis/v1"
@@ -277,14 +278,15 @@ func hasParentWithProtocol(gw *gwAPIv1.Gateway, sectionName *gwAPIv1.SectionName
 	return false
 }
 
+// getLocationPath returns the EL template of the Location path, in which the path of the route is text.
 func getLocationPath(filter gwAPIv1.HTTPRequestRedirectFilter) string {
 	if filter.Path == nil {
 		return locationPathWhenNoGivenPath
 	}
 	if filter.Path.ReplaceFullPath != nil {
-		return *filter.Path.ReplaceFullPath
+		return el.PathLiteral(*filter.Path.ReplaceFullPath)
 	}
-	return fmt.Sprintf(locationPathWhenReplacePrefix, *filter.Path.ReplacePrefixMatch)
+	return fmt.Sprintf(locationPathWhenReplacePrefix, el.PathLiteral(*filter.Path.ReplacePrefixMatch))
 }
 
 func getStatusCode(filter gwAPIv1.HTTPRequestRedirectFilter) int {

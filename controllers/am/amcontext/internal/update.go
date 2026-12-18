@@ -24,6 +24,7 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
 	gerrors "github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s/dynamic"
 	v1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/types"
 	util "sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
@@ -44,6 +45,9 @@ func CreateOrUpdate(
 		secret := &v1.Secret{}
 
 		nsn := getSecretRef(instance)
+		if err := dynamic.CheckRefNamespace(dynamic.KindSecret, nsn.Namespace, nsn.Name, instance.Namespace); err != nil {
+			return err
+		}
 		if err := k8s.GetClient().Get(ctx, nsn, secret); err != nil {
 			return gerrors.NewResolveRefError(err)
 		}
@@ -81,12 +85,13 @@ func dereferenceSecret(ctx context.Context, dereferencedSecret string) error {
 		return gerrors.NewResolveRefError(err)
 	}
 
-	isRef, err := hasMoreReferences(ctx, refs.NewNamespacedName(nsn.Namespace, nsn.Name))
+	references, err := countReferences(ctx, refs.NewNamespacedName(nsn.Namespace, nsn.Name))
 	if err != nil {
 		return err
 	}
 
-	if !isRef {
+	// the context that stopped using the Secret is not counted: any reference left is another context
+	if references == 0 {
 		util.RemoveFinalizer(secret, core.AMContextSecretFinalizer)
 	}
 

@@ -42,7 +42,9 @@ var _ = Describe("NewStdClient", func() {
 	})
 
 	transportOf := func(c *http.Client) *http.Transport {
-		t, ok := c.Transport.(*http.Transport)
+		limited, ok := c.Transport.(*gkohttp.LimitedTransport)
+		Expect(ok).To(BeTrue())
+		t, ok := limited.Unwrap().(*http.Transport)
 		Expect(ok).To(BeTrue())
 		return t
 	}
