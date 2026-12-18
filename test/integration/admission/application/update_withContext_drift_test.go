@@ -182,7 +182,7 @@ var _ = Describe("Validate drift", labels.WithContext, func() {
 		setDriftAnnotation(newApp, env.TrueString)
 		warnings, err := admissionCtrl.ValidateUpdate(ctx, fixtures.Application, newApp)
 		Expect(err).ToNot(HaveOccurred())
-		Expect(warnings).To(ContainElement(ContainSubstring("the global setting applies")))
+		Expect(warnings).To(ContainElement(ContainSubstring(`"true" has no effect`)))
 	})
 
 	It("should not drift when CRD realigns with remote", func() {

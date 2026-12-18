@@ -35,7 +35,7 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/lifecycle"
 )
 
-const bypassAfter72h = "bypassAfter: 72h"
+const bypassAfter72h = "bypassAfter 72h"
 
 var _ = Describe("AdmissionLifecycle with the drift detection annotation", func() {
 	ctx := context.Background()
@@ -71,7 +71,6 @@ var _ = Describe("AdmissionLifecycle with the drift detection annotation", func(
 		return api
 	}
 	drifted := HaveField("Message", ContainSubstring("changed in the console"))
-	ignored := HaveField("Message", ContainSubstring("the global setting applies"))
 
 	It("admits an update with a warning when the last write is older than bypassAfter", func() {
 		old := lastApplied(80*time.Hour, bypassAfter72h)
@@ -114,8 +113,8 @@ var _ = Describe("AdmissionLifecycle with the drift detection annotation", func(
 		Expect(errs.Warning).To(BeEmpty())
 	})
 
-	DescribeTable("warns on an invalid value and applies the global setting",
-		func(value string, global bool) {
+	DescribeTable("applies the global setting whatever else the annotation says",
+		func(value string, global bool, warning string) {
 			withGlobalDrift(global)
 			old := lastApplied(80*time.Hour, value)
 
@@ -123,23 +122,30 @@ var _ = Describe("AdmissionLifecycle with the drift detection annotation", func(
 			updated := admission().ValidateUpdate(ctx, old, old.DeepCopy())
 
 			Expect(created.Severe).To(BeEmpty())
-			Expect(created.Warning).To(ConsistOf(ignored))
-			Expect(updated.Warning).To(ConsistOf(ignored))
 			if global {
 				Expect(updated.Severe).To(ConsistOf(drifted))
 			} else {
 				Expect(updated.Severe).To(BeEmpty())
 			}
+			for _, errs := range []*gerrors.AdmissionErrors{created, updated} {
+				if warning == "" {
+					Expect(errs.Warning).To(BeEmpty())
+				} else {
+					Expect(errs.Warning).To(ConsistOf(HaveField("Message", ContainSubstring(warning))))
+				}
+			}
 		},
-		Entry("true, globally on", env.TrueString, true),
-		Entry("true, globally off: it no longer turns drift detection on", env.TrueString, false),
-		Entry("empty, globally on", "", true),
-		Entry("empty, globally off", "", false),
-		Entry("out of bounds, globally on", "bypassAfter: 30s", true),
+		Entry("true, globally on", env.TrueString, true, ""),
+		Entry("true, globally off: it warns that it does not turn drift detection on", env.TrueString, false,
+			`"true" has no effect`),
+		Entry("empty, globally on", "", true, "is ignored"),
+		Entry("empty, globally off", "", false, ""),
+		Entry("out of bounds, globally on", "bypassAfter 30s", true, "is ignored"),
+		Entry("out of bounds, globally off", "bypassAfter 30s", false, ""),
 	)
 
 	It("does not warn on the operator's own metadata writes", func() {
-		old := lastApplied(time.Hour, env.TrueString)
+		old := lastApplied(time.Hour, "invalid")
 		updated := old.DeepCopy()
 		updated.Finalizers = []string{core.ApiDefinitionFinalizer}
 

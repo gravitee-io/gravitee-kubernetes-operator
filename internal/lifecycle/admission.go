@@ -318,11 +318,10 @@ func (a AdmissionLifecycle[T, D, C]) detectDrift(
 	admissiondrift.CompareWithRemote(newCopy, oldDTO, newDTO, remote, secrets(), errs)
 }
 
-// warnIgnoredAnnotation warns about a gravitee.io/drift-detection value that has no effect, even when drift detection
-// is globally off: someone relying on "true" to turn it on would not know otherwise.
+// warnIgnoredAnnotation warns about a gravitee.io/drift-detection value that does not do what its author expects.
 func warnIgnoredAnnotation[T core.ContextAwareObject](obj T, errs *errors.AdmissionErrors) {
-	if err := drift.CheckAnnotation(obj); err != nil {
-		errs.AddWarning(err.Error())
+	if warning := drift.AnnotationWarning(obj); warning != "" {
+		errs.AddWarning(warning)
 	}
 }
 

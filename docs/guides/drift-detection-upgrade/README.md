@@ -6,36 +6,41 @@ From this version, GKO keeps APIM's answer to its last write in the status of ea
 compares with that answer, so values APIM rewrites on save (path slashes, CORS header case, defaults) no longer read as
 changes made in the console.
 
-## The annotation no longer turns drift detection on
+## The drift detection annotation
 
-Drift detection is now turned on for the whole operator only, with `manager.driftDetection.enabled`. The annotation
-`gravitee.io/drift-detection` on a resource can only relax it:
+Drift detection is turned on for the whole operator, with `manager.driftDetection.enabled`. The annotation
+`gravitee.io/drift-detection` can only turn it off or bypass it for one resource:
 
 | Value | Effect on the resource |
 |-------|------------------------|
-| `"false"` | Drift detection is off, as before. |
-| `"bypassAfter: 72h"` | Drift detection is skipped when the resource was last applied more than 72 hours ago. |
-| Anything else, `"true"` included | Ignored: the operator's setting applies. Creating or updating the resource shows a warning. |
+| `"false"` | Drift detection is off. |
+| `"bypassAfter 72h"` | Drift detection is skipped when the resource was last applied more than 72 hours ago. |
 
-If you turned drift detection on for some resources only, with `"true"`, it is off for them after the upgrade until you
-turn it on for the operator. The warning reads:
+`"true"` has no effect: the operator's setting applies. When that setting is off, creating or updating the resource
+shows a warning:
 
 ```
-gravitee.io/drift-detection "true" is ignored, the global setting applies: set "false" to turn drift detection off, or "bypassAfter: 72h" (1m to 99y)
+gravitee.io/drift-detection: "true" has no effect, drift detection is off in the operator configuration
 ```
 
-To keep drift detection on those resources only, turn it on for the operator and set the annotation to `"false"` on
-the others.
+To check some resources only, turn drift detection on for the operator and set the annotation to `"false"` on the
+others.
+
+Any other value is ignored, with a warning when drift detection is on:
+
+```
+gravitee.io/drift-detection: "bypassAfter 10s" is ignored, drift detection stays on: use "false" or "bypassAfter 72h" (1m to 99y)
+```
 
 ### Skip drift detection on resources not applied for a while
 
 With `bypassAfter`, a resource nobody applied for a long time can be updated even when someone changed it in the
-console since. Put the whole value in quotes: without them, the YAML is invalid.
+console since:
 
 ```yaml
 metadata:
   annotations:
-    gravitee.io/drift-detection: "bypassAfter: 72h"
+    gravitee.io/drift-detection: "bypassAfter 72h"
 ```
 
 The duration goes from one minute (`1m`) to 99 years (`99y`). The units are `y`, `w`, `d`, `h`, `m`, `s` and `ms`, from the
@@ -96,7 +101,7 @@ the resource was last applied is overwritten.
    kubectl get apiv4definition orders -n shop -o jsonpath='{.status.lastRemotePayload}' | cut -c1-3
    ```
 
-4. Put the annotation back as it was: remove it, or set the value noted in step 1 (`true` has no effect any more).
+4. Put the annotation back as it was: remove it, or set the value noted in step 1 (`"true"` has no effect).
 
    ```sh
    kubectl annotate apiv4definition orders -n shop gravitee.io/drift-detection-
