@@ -54,6 +54,9 @@ type SubscriptionStatus struct {
 	// Left empty when the payload is too large.
 	// +kubebuilder:validation:Optional
 	LastRemotePayload string `json:"lastRemotePayload,omitempty"`
+	// When the operator last applied the resource successfully.
+	// +kubebuilder:validation:Optional
+	LastAppliedAt *metav1.Time `json:"lastAppliedAt,omitempty"`
 	// Conditions describe the current conditions of the Subscription.
 	//
 	// Known condition types are:
@@ -165,6 +168,14 @@ func (s *Subscription) GetRemotePayload() string {
 
 func (s *Subscription) SetRemotePayload(payload string) {
 	s.Status.LastRemotePayload = payload
+}
+
+func (s *Subscription) GetLastAppliedAt() *metav1.Time {
+	return s.Status.LastAppliedAt
+}
+
+func (s *Subscription) SetLastAppliedAt(at metav1.Time) {
+	s.Status.LastAppliedAt = &at
 }
 
 // GetOrgID is empty: the status holds no organization.
