@@ -139,6 +139,34 @@ var _ = Describe("ValidateNoConflictingPath", func() {
 		Expect(err).To(Equal(errors.NewSeveref(conflictMessage, "/a", "ns/existing")))
 	})
 
+	When("the API merges the HTTPRoutes of a Gateway", func() {
+		merged := func(name, gatewayOwner string) *v1alpha1.ApiV4Definition {
+			api := v4API("ns", name, httpListener(listenerPath("", "/a")))
+			api.Labels = map[string]string{"managed-by": "gravitee.io", "gateway-owner": gatewayOwner}
+			return api
+		}
+
+		It("skips the merged API of the same Gateway, which it replaces", func() {
+			cluster(merged("before", "gw"))
+
+			Expect(base.ValidateNoConflictingPath(ctx, merged("after", "gw"))).To(BeNil())
+		})
+
+		It("reports the merged API of another Gateway", func() {
+			cluster(merged("before", "other-gw"))
+
+			Expect(base.ValidateNoConflictingPath(ctx, merged("after", "gw"))).
+				To(Equal(errors.NewSeveref(conflictMessage, "/a", "ns/before")))
+		})
+
+		It("reports any other API, after the one it replaces", func() {
+			cluster(merged("before", "gw"), v4API("ns", "existing", httpListener(listenerPath("", "/a"))))
+
+			Expect(base.ValidateNoConflictingPath(ctx, merged("after", "gw"))).
+				To(Equal(errors.NewSeveref(conflictMessage, "/a", "ns/existing")))
+		})
+	})
+
 	It("reports the first ApiDefinition by namespace and name, before any ApiV4Definition", func() {
 		cluster(
 			v4API("ns", "a-v4", httpListener(listenerPath("", "/a"))),
