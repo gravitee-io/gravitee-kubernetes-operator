@@ -120,7 +120,10 @@ func buildEndpoints(
 			endpoints = append(endpoints, buildDummyEndpoint())
 		} else {
 			ns := k8s.GetRefNs(route, k8s.NsPtrToStr(backendRef.Namespace))
-			ep := buildEndpoint(ctx, backendRef, backendIndex, match, matchIndex, ns, rewrite, route)
+			ep, err := buildEndpoint(ctx, backendRef, backendIndex, match, matchIndex, ns, rewrite, route)
+			if err != nil {
+				return nil, err
+			}
 			if len(backendRefs) > 1 {
 				applyBackendRefHeaders(ep, backendRef)
 			}
@@ -146,7 +149,7 @@ func buildEndpoint(
 	namespace string,
 	rewrite *gwAPIv1.HTTPURLRewriteFilter,
 	route *gwAPIv1.HTTPRoute,
-) *v4.Endpoint {
+) (*v4.Endpoint, error) {
 	target := buildEndpointTarget(ctx, match, backendRef, namespace, rewrite)
 	ep := newEndpoint(backendRef, backendIndex, matchIndex, target)
 
@@ -159,9 +162,11 @@ func buildEndpoint(
 		ep.ConfigOverride.Put("http", httpConfig)
 	}
 
-	applyBackendProtocol(ctx, ep, backendRef, namespace, route)
+	if err := applyBackendProtocol(ctx, ep, backendRef, namespace, route); err != nil {
+		return nil, err
+	}
 
-	return ep
+	return ep, nil
 }
 
 func applyBackendRefHeaders(ep *v4.Endpoint, backendRef gwAPIv1.HTTPBackendRef) {
@@ -195,15 +200,15 @@ func applyBackendProtocol(
 	backendRef gwAPIv1.HTTPBackendRef,
 	namespace string,
 	route *gwAPIv1.HTTPRoute,
-) {
+) error {
 	if !k8s.IsServiceKind(backendRef.BackendObjectReference) || backendRef.Port == nil {
-		return
+		return nil
 	}
 
 	svc := &coreV1.Service{}
 	key := client.ObjectKey{Namespace: namespace, Name: string(backendRef.Name)}
 	if err := k8s.GetClient().Get(ctx, key, svc); err != nil {
-		return
+		return nil
 	}
 
 	servicePort := int32(*backendRef.Port)
@@ -213,10 +218,12 @@ func applyBackendProtocol(
 		}
 
 		tlsCfg := lookupBackendTLSPolicy(ctx, string(backendRef.Name), namespace, p.Name)
-		applyBackendTLS(ctx, ep, tlsCfg, route)
+		if err := applyBackendTLS(ctx, ep, tlsCfg, route); err != nil {
+			return err
+		}
 
 		if p.AppProtocol == nil {
-			return
+			return nil
 		}
 		switch *p.AppProtocol {
 		case appProtocolH2C:
@@ -228,8 +235,9 @@ func applyBackendProtocol(
 			httpConfig.Put("version", "HTTP_1_1")
 			ep.ConfigOverride.Put("websocket", true)
 		}
-		return
+		return nil
 	}
+	return nil
 }
 
 func getOrCreateHTTPConfig(ep *v4.Endpoint) *utils.GenericStringMap {
