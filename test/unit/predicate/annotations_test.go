@@ -42,6 +42,10 @@ func application(key, value string) client.Object {
 	return withAnnotation(&v1alpha1.Application{ObjectMeta: metav1.ObjectMeta{Name: "app", Namespace: "default"}}, key, value)
 }
 
+func prtl(key, value string) client.Object {
+	return withAnnotation(&v1alpha1.Portal{ObjectMeta: metav1.ObjectMeta{Name: "portal", Namespace: "default"}}, key, value)
+}
+
 func grp(key, value string) client.Object {
 	return withAnnotation(&v1alpha1.Group{
 		ObjectMeta: metav1.ObjectMeta{Name: "grp", Namespace: "default"},
@@ -60,6 +64,8 @@ var _ = Describe("LastSpecHashPredicate ignore annotations", func() {
 		Entry("ApiV4Definition ignore-groups removed", apiV4, core.IgnoreGroupsAnnotation, "true", ""),
 		Entry("ApiV4Definition drift detection turned off", apiV4, core.DriftDetectionAnnotation, "", "false"),
 		Entry("ApiV4Definition drift detection turned back on", apiV4, core.DriftDetectionAnnotation, "false", ""),
+		Entry("Portal drift detection turned off", prtl, core.DriftDetectionAnnotation, "", "false"),
+		Entry("Portal drift detection turned back on", prtl, core.DriftDetectionAnnotation, "false", ""),
 		Entry("Application ignore-groups added", application, core.IgnoreGroupsAnnotation, "", "true"),
 		Entry("Group ignore-members flipped", grp, core.IgnoreMembersAnnotation, "true", "false"),
 	)
