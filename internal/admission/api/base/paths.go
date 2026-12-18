@@ -78,7 +78,9 @@ func findCachedConflict(ctx context.Context, api core.ApiDefinitionObject) (Conf
 	return Conflict{}, nil
 }
 
-// findConflictOnPath returns the first API of lookupNs, other than api itself, that holds path.
+// findConflictOnPath returns the first API of lookupNs, other than api itself, that holds path. A merged
+// API is named after its routes: when a route joins or leaves, the new one is written before the one it
+// replaces is deleted, so the two do not conflict.
 func findConflictOnPath(
 	ctx context.Context, api core.ApiDefinitionObject, lookupNs, path string,
 ) (Conflict, error) {
@@ -88,6 +90,9 @@ func findConflictOnPath(
 	}
 	for _, other := range existing {
 		if other.GetName() == api.GetName() && other.GetNamespace() == api.GetNamespace() {
+			continue
+		}
+		if api.GetNamespace() == other.GetNamespace() && k8s.AreMergedForSameGateway(api, other) {
 			continue
 		}
 		if conflict, err := storedConflict(ctx, other, path); err != nil || !conflict.IsZero() {
