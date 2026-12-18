@@ -16,7 +16,7 @@ package internal
 
 import (
 	"context"
-	"encoding/pem"
+	"errors"
 	"fmt"
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/gateway"
@@ -111,74 +111,14 @@ func resolveBackendClientCert(
 	gw *gateway.Gateway,
 	builder *k8s.ConditionBuilder,
 ) error {
-	if gw.Object.Spec.TLS == nil || gw.Object.Spec.TLS.Backend == nil ||
-		gw.Object.Spec.TLS.Backend.ClientCertificateRef == nil {
-		return nil
-	}
-
-	ref := *gw.Object.Spec.TLS.Backend.ClientCertificateRef
-
-	if hasInvalidSecretGroup(ref) {
+	_, err := k8s.ResolveBackendClientCertificate(ctx, gw.Object)
+	if invalid := (*k8s.InvalidClientCertificateError)(nil); errors.As(err, &invalid) {
 		builder.
 			Reason(string(gwAPIv1.GatewayReasonInvalidClientCertificateRef)).
 			Status("False").
-			Message(fmt.Sprintf("ClientCertificateRef group [%s] is invalid", *ref.Group))
-		return fmt.Errorf("invalid group")
+			Message(invalid.Error())
 	}
-
-	if hasInvalidSecretKind(ref) {
-		builder.
-			Reason(string(gwAPIv1.GatewayReasonInvalidClientCertificateRef)).
-			Status("False").
-			Message(fmt.Sprintf("ClientCertificateRef kind [%s] is invalid", *ref.Kind))
-		return fmt.Errorf("invalid kind")
-	}
-
-	ns := ref.Namespace
-	if ns == nil {
-		gwNs := gwAPIv1.Namespace(gw.Object.Namespace)
-		ns = &gwNs
-	}
-
-	if string(*ns) != gw.Object.Namespace {
-		objectRef := gwAPIv1.ObjectReference{
-			Name:      ref.Name,
-			Group:     *ref.Group,
-			Kind:      *ref.Kind,
-			Namespace: ref.Namespace,
-		}
-		if granted, err := k8s.IsGrantedReference(ctx, gw.Object, objectRef); err != nil {
-			return err
-		} else if !granted {
-			builder.
-				Reason(string(gwAPIv1.GatewayReasonRefNotPermitted)).
-				Status("False").
-				Message("ClientCertificateRef cross-namespace reference not permitted")
-			return fmt.Errorf("ref not permitted")
-		}
-	}
-
-	key := client.ObjectKey{Namespace: string(*ns), Name: string(ref.Name)}
-	secret := &coreV1.Secret{}
-	if err := k8s.GetClient().Get(ctx, key, secret); client.IgnoreNotFound(err) != nil {
-		return err
-	} else if kErrors.IsNotFound(err) {
-		builder.
-			Reason(string(gwAPIv1.GatewayReasonInvalidClientCertificateRef)).
-			Status("False").
-			Message(fmt.Sprintf("ClientCertificateRef secret [%s] not found", key.String()))
-		return fmt.Errorf("secret not found")
-	}
-
-	if isMalformedSecret(secret) {
-		builder.
-			Reason(string(gwAPIv1.GatewayReasonInvalidClientCertificateRef)).
-			Status("False").
-			Message(fmt.Sprintf("ClientCertificateRef secret [%s] is malformed", key.String()))
-		return fmt.Errorf("secret malformed")
-	}
-
-	return nil
+	return err
 }
 
 func resolveKafkaListener(
@@ -223,14 +163,14 @@ func resolveTLSRef(
 	builder *k8s.ConditionBuilder,
 	ref gwAPIv1.SecretObjectReference,
 ) error {
-	if hasInvalidSecretGroup(ref) {
+	if k8s.HasInvalidSecretGroup(ref) {
 		builder.RejectInvalidCertificateRef(
 			fmt.Sprintf("TLS certificate group [%s] is invalid", *ref.Group),
 		)
 		return nil
 	}
 
-	if hasInvalidSecretKind(ref) {
+	if k8s.HasInvalidSecretKind(ref) {
 		builder.RejectInvalidCertificateRef(
 			fmt.Sprintf("TLS certificate kind [%s] is invalid", *ref.Kind),
 		)
@@ -269,7 +209,7 @@ func resolveTLSRef(
 		return nil
 	}
 
-	if isMalformedSecret(secret) {
+	if k8s.IsMalformedTLSSecret(secret) {
 		builder.RejectInvalidCertificateRef(
 			fmt.Sprintf("TLS certificate secret [%s] is malformed", key.String()),
 		)
@@ -377,44 +317,6 @@ func countAttachedKafkaRoutes(
 		}
 	}
 	return count, nil
-}
-
-func hasInvalidSecretGroup(ref gwAPIv1.SecretObjectReference) bool {
-	if ref.Group == nil {
-		return false
-	}
-	if *ref.Group == "" {
-		return false
-	}
-	return *ref.Group != gwAPIv1.Group(coreV1.SchemeGroupVersion.Group)
-}
-
-func hasInvalidSecretKind(ref gwAPIv1.SecretObjectReference) bool {
-	if ref.Kind == nil {
-		return false
-	}
-	if *ref.Kind == "" {
-		return false
-	}
-	return *ref.Kind != gwAPIv1.Kind("Secret")
-}
-
-func isMalformedSecret(secret *coreV1.Secret) bool {
-	var ok bool
-	var crt, key []byte
-	if crt, ok = secret.Data["tls.crt"]; !ok {
-		return true
-	}
-	if key, ok = secret.Data["tls.key"]; !ok {
-		return true
-	}
-	if p, _ := pem.Decode(crt); p == nil {
-		return true
-	}
-	if p, _ := pem.Decode(key); p == nil {
-		return true
-	}
-	return false
 }
 
 func buildRouteListOptions(gw *gwAPIv1.Gateway, listener gwAPIv1.Listener) *client.ListOptions {
