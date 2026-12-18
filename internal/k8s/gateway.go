@@ -318,6 +318,10 @@ func buildDeployment(
 
 	template.Spec.Volumes = getVolumes(gw, params)
 
+	if err := mountBackendClientCertificate(ctx, gw, template); err != nil {
+		return err
+	}
+
 	template.Labels = metadataLabels
 
 	deployment.Spec.Template = *template
