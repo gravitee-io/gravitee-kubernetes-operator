@@ -23,10 +23,11 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 )
 
-func hasMoreReferences(
+// countReferences returns how many ManagementContexts read their credentials from the Secret, those being deleted included.
+func countReferences(
 	ctx context.Context,
 	ref refs.NamespacedName,
-) (bool, error) {
+) (int, error) {
 	list := new(v1alpha1.ManagementContextList)
 	if err := search.FindByFieldReferencing(
 		ctx,
@@ -34,7 +35,7 @@ func hasMoreReferences(
 		ref,
 		list,
 	); err != nil {
-		return false, err
+		return 0, err
 	}
 
 	refs := make(map[string]struct{})
@@ -51,12 +52,12 @@ func hasMoreReferences(
 		ref,
 		list,
 	); err != nil {
-		return false, err
+		return 0, err
 	}
 
 	for _, item := range list.Items {
 		refs[item.GetNamespacedName().String()] = struct{}{}
 	}
 
-	return len(refs) > 1, nil
+	return len(refs), nil
 }

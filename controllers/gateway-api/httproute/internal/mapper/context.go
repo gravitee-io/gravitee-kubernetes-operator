@@ -22,7 +22,11 @@ import (
 	gwAPIv1 "sigs.k8s.io/gateway-api/apis/v1"
 )
 
-type gatewayCacheKey struct{}
+type (
+	gatewayCacheKey   struct{}
+	targetGatewayKey  struct{}
+	ignoreRolloutsKey struct{}
+)
 
 // GatewayCache stores fetched gateways keyed by a unique string representation of the parent reference.
 type GatewayCache map[string]*gwAPIv1.Gateway
@@ -36,6 +40,30 @@ func getGatewayCache(ctx context.Context) GatewayCache {
 		return cache
 	}
 	return nil
+}
+
+// WithTargetGateway maps routes for the given Gateway only: a route attached to several Gateways then
+// gets the client certificate of this one.
+func WithTargetGateway(ctx context.Context, gw *gwAPIv1.Gateway) context.Context {
+	return context.WithValue(ctx, targetGatewayKey{}, gw)
+}
+
+func getTargetGateway(ctx context.Context) *gwAPIv1.Gateway {
+	if gw, ok := ctx.Value(targetGatewayKey{}).(*gwAPIv1.Gateway); ok {
+		return gw
+	}
+	return nil
+}
+
+// IgnoringRollouts maps routes as if every gateway pod already mounted the client certificate of its
+// Gateway, instead of returning k8s.ErrGatewayNotReady.
+func IgnoringRollouts(ctx context.Context) context.Context {
+	return context.WithValue(ctx, ignoreRolloutsKey{}, true)
+}
+
+func ignoresRollouts(ctx context.Context) bool {
+	ignored, ok := ctx.Value(ignoreRolloutsKey{}).(bool)
+	return ok && ignored
 }
 
 func gatewayKey(routeMeta metaV1.ObjectMeta, ref gwAPIv1.ParentReference) string {
