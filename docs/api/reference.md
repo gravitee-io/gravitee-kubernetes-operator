@@ -6773,9 +6773,11 @@ _Appears in:_
 
 
 UpstreamAuth is the credential the gateway presents to an upstream MCP server, discriminated
-by type with exactly one nested block named after it. NONE passes the caller's credentials
-through. PASSTHROUGH forwards the caller's own credential; studio servers only. A reference to a vaulted credential is added later as one more type and one more
-block, so existing manifests are never reshaped.
+by type with exactly one nested block named after it. NONE presents no credential of the
+gateway's own: a PROXY then passes the caller's request through as it came, and a studio server
+gets no credential. PASSTHROUGH forwards the caller's own credential; studio servers only. A
+reference to a vaulted credential is added later as one more type and one more block, so existing
+manifests are never reshaped.
 
 
 

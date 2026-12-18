@@ -31,8 +31,8 @@ spec:
   name: GitHub MCP
   contextPath: /mcp/github
   # Sharding tags defined in the organization: only gateways carrying one of them deploy the
-  # proxy. The manifest owns them: leaving tags out removes them.
-  tags: ["europe"]
+  # proxy. The manifest owns them: leaving tags out removes them. Needs AIM 6.3.0.
+  # tags: ["europe"]
   mode: PROXY
   proxy:
     serverUrl: https://api.githubcopilot.com/mcp/
