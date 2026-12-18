@@ -66,7 +66,7 @@ func computeIsolationExclusions(ctx context.Context, route *gwAPIv1.HTTPRoute) (
 	exclusions := make([]el.Expression, 0, len(otherHostnames))
 	for _, h := range otherHostnames {
 		pattern := hostnameToRegex(h)
-		exclusions = append(exclusions, hostNotMatchesCondition.Format(pattern))
+		exclusions = append(exclusions, hostNotMatchesCondition.Format(el.Literal(pattern)))
 	}
 	return exclusions, nil
 }

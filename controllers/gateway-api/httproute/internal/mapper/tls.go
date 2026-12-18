@@ -16,6 +16,7 @@ package mapper
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	v4 "github.com/gravitee-io/gravitee-kubernetes-operator/api/model/api/v4"
@@ -175,9 +176,11 @@ func resolveCAData(ctx context.Context, policy *gwAPIv1.BackendTLSPolicy, namesp
 	return strings.Join(allCerts, "\n")
 }
 
-func applyBackendTLS(ctx context.Context, ep *v4.Endpoint, tlsCfg *backendTLSConfig, route *gwAPIv1.HTTPRoute) {
+func applyBackendTLS(
+	ctx context.Context, ep *v4.Endpoint, tlsCfg *backendTLSConfig, route *gwAPIv1.HTTPRoute,
+) error {
 	if tlsCfg == nil {
-		return
+		return nil
 	}
 
 	switchToHTTPS(ep)
@@ -193,12 +196,12 @@ func applyBackendTLS(ctx context.Context, ep *v4.Endpoint, tlsCfg *backendTLSCon
 		})
 	}
 
-	if certPEM, keyPEM := resolveGatewayClientCert(ctx, route); certPEM != "" && keyPEM != "" {
-		sslConfig.Put("keyStore", map[string]any{
-			"type":        "PEM",
-			"certContent": certPEM,
-			"keyContent":  keyPEM,
-		})
+	keyStore, err := k8s.BackendClientKeyStore(ctx, route, getTargetGateway(ctx))
+	if err != nil && !(ignoresRollouts(ctx) && errors.Is(err, k8s.ErrGatewayNotReady)) {
+		return err
+	}
+	if keyStore != nil {
+		sslConfig.Put("keyStore", keyStore)
 	}
 
 	ep.ConfigOverride.Put("ssl", sslConfig)
@@ -212,43 +215,7 @@ func applyBackendTLS(ctx context.Context, ep *v4.Endpoint, tlsCfg *backendTLSCon
 	}
 	headers = append(headers, map[string]string{"name": "Host", "value": tlsCfg.hostname})
 	ep.ConfigOverride.Put("headers", headers)
-}
-
-func resolveGatewayClientCert(ctx context.Context, route *gwAPIv1.HTTPRoute) (string, string) {
-	for _, parentRef := range route.Spec.ParentRefs {
-		if !k8s.IsGatewayKind(parentRef) {
-			continue
-		}
-
-		gw, err := k8s.ResolveGateway(ctx, route.ObjectMeta, parentRef)
-		if err != nil || gw == nil {
-			continue
-		}
-
-		if gw.Spec.TLS == nil || gw.Spec.TLS.Backend == nil || gw.Spec.TLS.Backend.ClientCertificateRef == nil {
-			continue
-		}
-
-		ref := *gw.Spec.TLS.Backend.ClientCertificateRef
-		ns := ref.Namespace
-		if ns == nil {
-			gwNs := gwAPIv1.Namespace(gw.Namespace)
-			ns = &gwNs
-		}
-
-		secret := &coreV1.Secret{}
-		key := client.ObjectKey{Namespace: string(*ns), Name: string(ref.Name)}
-		if err := k8s.GetClient().Get(ctx, key, secret); err != nil {
-			continue
-		}
-
-		certPEM := string(secret.Data["tls.crt"])
-		keyPEM := string(secret.Data["tls.key"])
-		if certPEM != "" && keyPEM != "" {
-			return certPEM, keyPEM
-		}
-	}
-	return "", ""
+	return nil
 }
 
 func switchToHTTPS(ep *v4.Endpoint) {

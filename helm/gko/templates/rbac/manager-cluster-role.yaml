@@ -93,8 +93,6 @@ rules:
     verbs:
 {{- if .Values.gatewayAPI.controller.enabled }}
       - create
-{{- end }}
-{{- if .Values.gatewayAPI.controller.matchAcrossRoutes }}
       - delete
 {{- end }}
       - get
