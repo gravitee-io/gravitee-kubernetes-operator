@@ -251,7 +251,7 @@ func (a AdmissionLifecycle[T, D, C]) dryRun(
 func (a AdmissionLifecycle[T, D, C]) detectDrift(
 	ctx context.Context, apiClient C, oldObj, newObj T, errs *errors.AdmissionErrors,
 ) {
-	if a.GetRemote == nil {
+	if a.GetRemote == nil || a.StoredRemote == nil {
 		return
 	}
 	if !drift.IsDriftEnabled(newObj) {
@@ -290,32 +290,7 @@ func (a AdmissionLifecycle[T, D, C]) detectDrift(
 		return
 	}
 
-	if a.StoredRemote != nil {
-		a.compareSinceLastWrite(oldObj, newCopy, newDTO, remote, secrets(), errs)
-		return
-	}
-
-	oldCopy, ok := oldObj.DeepCopyObject().(T)
-	if !ok {
-		errs.AddSeveref("lifecycle: DeepCopyObject is not %T", oldObj)
-		return
-	}
-	if !admissiondrift.CompileTemplates(ctx, oldCopy, errs) {
-		return
-	}
-	if err := a.resolveRefs(ctx, oldCopy); err != nil {
-		admissiondrift.ReportUnresolvedOldVersion(err, errs)
-		return
-	}
-	oldDTO, err := a.ToDTO(oldCopy)
-	if err != nil {
-		errs.AddSeveref("could not map the previous resource: %s", err.Error())
-		return
-	}
-	if a.DriftDTO != nil {
-		oldDTO, newDTO, remote = a.DriftDTO(oldDTO), a.DriftDTO(newDTO), a.DriftDTO(remote)
-	}
-	admissiondrift.CompareWithRemote(newCopy, oldDTO, newDTO, remote, secrets(), errs)
+	a.compareSinceLastWrite(oldObj, newCopy, newDTO, remote, secrets(), errs)
 }
 
 // warnIgnoredAnnotation warns about a gravitee.io/drift-detection value that does not do what its author expects.

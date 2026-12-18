@@ -80,9 +80,6 @@ type PayloadChangedFunc[T core.ContextAwareObject] func(oldValue, newValue T) bo
 // ImmutableFieldsFunc returns severe errors when frozen spec fields changed between old and new.
 type ImmutableFieldsFunc[T core.ContextAwareObject] func(oldValue, newValue T) *gerrors.AdmissionErrors
 
-// DriftDTOFunc normalises a DTO for drift comparison only (never for the payload sent to the remote).
-type DriftDTOFunc[D store.Identifiable] func(dto D) D
-
 // DryRunFunc validates dto against the remote API without persisting. Never maps the CR.
 // The findings are the remote's validation result (severe rejects, warnings admit); err is a call that
 // failed (transport, HTTP 4xx/5xx, undecodable body), which the lifecycle reports as a severe error.
@@ -209,10 +206,10 @@ type AdmissionLifecycle[T core.ContextAwareObject, D store.Identifiable, C core.
 	// at the last write are not taken for changes made in APIM. With no answer stored, drift is skipped with a
 	// warning: the next write stores one, unless it is too large to store (a DriftDetection condition then says
 	// drift detection is off for the resource). With drift detection on, a secret template is refused: that
-	// answer would hold the secret's value. Nil skips both and compares with the previous version of the resource.
+	// answer would hold the secret's value. Nil skips both, and drift detection.
 	StoredRemote StoredRemoteFunc[T, D]
 
-	// DriftSpecs runs in place of DriftDTO when drift compares a stored answer: it returns the values to compare
+	// DriftSpecs runs when drift compares the stored answer: it returns the values to compare
 	// (the stored answer, the resource's, APIM's current one) once the rules saying what not to compare are applied.
 	// Nil compares the DTOs as they are.
 	DriftSpecs func(stored, newer, remote D, namespace string) (any, any, any)
@@ -220,11 +217,6 @@ type AdmissionLifecycle[T core.ContextAwareObject, D store.Identifiable, C core.
 	// DriftKeys names the lists of objects drift pairs by identity when it compares a stored answer (plain.ListKey).
 	// The other lists pair by position.
 	DriftKeys []plain.ListKey
-
-	// DriftDTO normalises the old, new and remote DTOs before drift compares them with the previous version of the
-	// resource (no StoredRemote), for rules that apply to the comparison only. Nil compares the DTOs as ToDTO and
-	// GetRemote return them.
-	DriftDTO DriftDTOFunc[D]
 
 	// DeferDrift skips drift while the stored object is not what the remote holds (its last apply was refused) or
 	// cannot be mapped (a reference gone since). Runs before GetRemote, after DryRun, which it never skips: the

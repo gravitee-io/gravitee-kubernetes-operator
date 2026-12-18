@@ -50,7 +50,6 @@ var admissionLifecycle = lifecycle.NewAdmissionLifecycle(Lifecycle{
 	DriftSpecs: func(stored, newer, remote sdk.Portal, namespace string) (any, any, any) {
 		return apimportal.DriftSpecs(stored, newer, remote, namespace)
 	},
-	DriftDTO: apimportal.DriftDTO,
 	// The messages are the ones the webhook reported before the lifecycle.
 	UnprefixedResolveErrors: true,
 })
