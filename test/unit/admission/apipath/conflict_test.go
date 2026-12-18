@@ -147,22 +147,45 @@ var _ = Describe("ValidateNoConflictingPath", func() {
 		}
 
 		It("skips the merged API of the same Gateway, which it replaces", func() {
-			cluster(merged("before", "gw"))
+			cluster(merged("gw-route-gw-before", "gw"))
 
-			Expect(base.ValidateNoConflictingPath(ctx, merged("after", "gw"))).To(BeNil())
+			Expect(base.ValidateNoConflictingPath(ctx, merged("gw-route-gw-after", "gw"))).To(BeNil())
 		})
 
 		It("reports the merged API of another Gateway", func() {
-			cluster(merged("before", "other-gw"))
+			cluster(merged("gw-route-other-gw-before", "other-gw"))
 
-			Expect(base.ValidateNoConflictingPath(ctx, merged("after", "gw"))).
-				To(Equal(errors.NewSeveref(conflictMessage, "/a", "ns/before")))
+			Expect(base.ValidateNoConflictingPath(ctx, merged("gw-route-gw-after", "gw"))).
+				To(Equal(errors.NewSeveref(conflictMessage, "/a", "ns/gw-route-other-gw-before")))
+		})
+
+		It("reports the merged API to a copy of it under another name", func() {
+			cluster(merged("gw-route-gw-before", "gw"))
+
+			Expect(base.ValidateNoConflictingPath(ctx, merged("copy", "gw"))).
+				To(Equal(errors.NewSeveref(conflictMessage, "/a", "ns/gw-route-gw-before")))
+		})
+
+		It("reports a copy of the merged API under another name", func() {
+			cluster(merged("copy", "gw"))
+
+			Expect(base.ValidateNoConflictingPath(ctx, merged("gw-route-gw-after", "gw"))).
+				To(Equal(errors.NewSeveref(conflictMessage, "/a", "ns/copy")))
+		})
+
+		It("reports the merged API to one that only carries its gateway-owner label", func() {
+			cluster(merged("gw-route-gw-before", "gw"))
+			api := merged("gw-route-gw-after", "gw")
+			delete(api.Labels, "managed-by")
+
+			Expect(base.ValidateNoConflictingPath(ctx, api)).
+				To(Equal(errors.NewSeveref(conflictMessage, "/a", "ns/gw-route-gw-before")))
 		})
 
 		It("reports any other API, after the one it replaces", func() {
-			cluster(merged("before", "gw"), v4API("ns", "existing", httpListener(listenerPath("", "/a"))))
+			cluster(merged("gw-route-gw-before", "gw"), v4API("ns", "existing", httpListener(listenerPath("", "/a"))))
 
-			Expect(base.ValidateNoConflictingPath(ctx, merged("after", "gw"))).
+			Expect(base.ValidateNoConflictingPath(ctx, merged("gw-route-gw-after", "gw"))).
 				To(Equal(errors.NewSeveref(conflictMessage, "/a", "ns/existing")))
 		})
 	})
