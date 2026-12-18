@@ -92,6 +92,9 @@ data:
   HTTP_CLIENT_INSECURE_SKIP_CERT_VERIFY: "true"
   {{- end }}
   HTTP_CLIENT_TIMEOUT_SECONDS: {{ quote .Values.manager.httpClient.timeoutSeconds }}
+  {{- if .Values.manager.httpClient.maxResponseBytes }}
+  HTTP_CLIENT_MAX_RESPONSE_BYTES: {{ quote (int64 .Values.manager.httpClient.maxResponseBytes) }}
+  {{- end }}
   {{- if .Values.manager.httpClient.proxy.enabled }}
   HTTP_CLIENT_PROXY_ENABLED: "true"
   {{ if .Values.manager.httpClient.proxy.useSystemProxy }}
@@ -140,3 +143,13 @@ data:
   DRIFT_DETECTION_POLICY: {{ .Values.manager.driftDetection.policy }}
   DRIFT_DETECTION_ON_REMOTE_MISSING: {{ .Values.manager.driftDetection.onRemoteMissing.policy }}
   DRIFT_DETECTION_ON_FETCH_FAILURE: {{ .Values.manager.driftDetection.onFetchFailure.policy }}
+  {{- $refs := .Values.manager.crossNamespaceRefs | default dict }}
+  {{- range $key, $var := dict "secrets" "CROSS_NAMESPACE_SECRET_REFS" "configmaps" "CROSS_NAMESPACE_CONFIGMAP_REFS" }}
+  {{- $value := hasKey $refs $key | ternary (get $refs $key) "allow" | toString }}
+  {{- if not (has $value (list "allow" "deny")) }}
+  {{- fail (printf "manager.crossNamespaceRefs.%s must be allow or deny, got %q" $key $value) }}
+  {{- end }}
+  {{- if eq $value "deny" }}
+  {{ $var }}: deny
+  {{- end }}
+  {{- end }}
