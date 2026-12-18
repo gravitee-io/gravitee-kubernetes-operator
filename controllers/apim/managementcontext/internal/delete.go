@@ -49,12 +49,13 @@ func Delete(
 			return gerrors.NewResolveRefError(err)
 		}
 
-		isRef, err := hasMoreReferences(ctx, *ref)
+		references, err := countReferences(ctx, *ref)
 		if err != nil {
 			return err
 		}
 
-		if !isRef {
+		// the context being deleted is counted
+		if references <= 1 {
 			util.RemoveFinalizer(secret, core.ManagementContextSecretFinalizer)
 		}
 

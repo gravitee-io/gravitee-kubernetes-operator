@@ -16,13 +16,40 @@ package dynamic
 
 import (
 	"context"
+	"errors"
+	"fmt"
 
 	coreV1 "k8s.io/api/core/v1"
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/env"
+	gerrors "github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 )
+
+// ErrRefInOtherNamespace a ref names another namespace than the resource declaring it, and refs of its kind are denied.
+var ErrRefInOtherNamespace = errors.New("is not in namespace")
+
+// Kinds CheckRefNamespace accepts.
+const (
+	KindSecret    = "Secret"
+	KindConfigMap = "ConfigMap"
+)
+
+// CheckRefNamespace returns a ResolveRefError wrapping ErrRefInOtherNamespace when cross-namespace refs to kind are
+// denied and refNs is neither empty nor parentNs.
+func CheckRefNamespace(kind, refNs, refName, parentNs string) error {
+	denied := env.Config.DenyCrossNamespaceSecretRefs
+	if kind == KindConfigMap {
+		denied = env.Config.DenyCrossNamespaceConfigMapRefs
+	}
+	if !denied || refNs == "" || refNs == parentNs {
+		return nil
+	}
+	return gerrors.NewResolveRefError(fmt.Errorf("%s [%s/%s] %w [%s]: cross-namespace %s refs are denied",
+		kind, refNs, refName, ErrRefInOtherNamespace, parentNs, kind))
+}
 
 func ExpectResolvedSecret(ctx context.Context, ref core.ObjectRef, parentNs string) error {
 	if _, err := ResolveSecret(ctx, ref, parentNs); err != nil {
@@ -32,6 +59,11 @@ func ExpectResolvedSecret(ctx context.Context, ref core.ObjectRef, parentNs stri
 }
 
 func ResolveSecret(ctx context.Context, ref core.ObjectRef, parentNs string) (*coreV1.Secret, error) {
+	if !isNilRef(ref) {
+		if err := CheckRefNamespace(KindSecret, ref.GetNamespace(), ref.GetName(), parentNs); err != nil {
+			return nil, err
+		}
+	}
 	secret, err := resolveRef(ctx, ref, parentNs, schema.GroupVersionResource{
 		Group:    "",
 		Version:  "v1",

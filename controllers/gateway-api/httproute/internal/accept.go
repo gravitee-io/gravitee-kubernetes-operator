@@ -16,6 +16,7 @@ package internal
 
 import (
 	"context"
+	"slices"
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/gateway"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
@@ -101,14 +102,23 @@ func acceptParent(
 		return accepted.Build(), nil
 	}
 
-	if hasNsSupport, err := k8s.SupportsRouteNamespace(ctx, gw, ref, route); err != nil {
+	if len(k8s.ReferencedListeners(gw, ref, k8s.IsHTTPListener)) == 0 {
+		accepted.RejectNoMatchingParent("no HTTP listener matches the section name and port of the parent ref")
+		return accepted.Build(), nil
+	}
+
+	listeners, err := k8s.AdmittingListeners(ctx, gw, ref, route, k8s.IsHTTPListener)
+	if err != nil {
 		return nil, err
-	} else if !hasNsSupport {
+	}
+	if len(listeners) == 0 {
 		accepted.RejectNotAllowedByListener("attaching this route is not allowed by the parent policy")
 		return accepted.Build(), nil
 	}
 
-	if !k8s.HasIntersectingHostName(route, gw, ref) {
+	if !slices.ContainsFunc(listeners, func(listener gwAPIv1.Listener) bool {
+		return k8s.HasIntersectingHostNameForListener(route, listener)
+	}) {
 		accepted.RejectNoMatchingListenerHostname("parent hostname and route hostnames do not intersect")
 		return accepted.Build(), nil
 	}
