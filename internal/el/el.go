@@ -14,7 +14,10 @@
 
 package el
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 type Expression string
 
@@ -68,4 +71,24 @@ func (c Expression) Matches(other Expression) Expression {
 
 func (c Expression) IsEmpty() bool {
 	return c == ""
+}
+
+// Literal escapes value for a single-quoted EL string literal: a quote is doubled. The template parser
+// skips quoted literals when it looks for the closing brace, so braces and # inside one stay text.
+func Literal(value string) string {
+	return strings.ReplaceAll(value, "'", "''")
+}
+
+// TemplateLiteral escapes value for a policy setting the gateway renders as an EL template, such as a
+// transform-headers value, so that it renders as value itself. The gateway reads an expression where a
+// brace is followed, after optional spaces, by #, T or (: each brace is therefore followed by the
+// expression {('')}, which renders empty, and no brace of value opens an expression.
+func TemplateLiteral(value string) string {
+	return strings.ReplaceAll(value, "{", "{{('')}")
+}
+
+// PathLiteral escapes value for a URL path the gateway renders as an EL template: its braces are percent
+// encoded. A URL has no raw brace, and the gateway answers 500 to a redirect to one.
+func PathLiteral(value string) string {
+	return strings.NewReplacer("{", "%7B", "}", "%7D").Replace(value)
 }

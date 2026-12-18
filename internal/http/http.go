@@ -202,13 +202,40 @@ func NewClient(ctx context.Context, auth *Auth) (*Client, error) {
 
 	if auth != nil {
 		httpClient.Transport = NewAuthenticatedRoundTripper(auth, httpClient.Transport)
+		httpClient.CheckRedirect = sameHostRedirect
 	}
 
 	return &Client{ctx, *httpClient}, nil
 }
 
+// maxRedirects is the number of requests net/http sends by default before it stops following redirects.
+const maxRedirects = 10
+
+// sameHostRedirect follows a redirect only to the host name of the first request: AuthenticatedRoundTripper
+// sets the credentials on every hop, where net/http would drop them for another host. The port may
+// change, and so may the scheme, except from https to http.
+func sameHostRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= maxRedirects {
+		return fmt.Errorf("stopped after %d redirects", maxRedirects)
+	}
+	configured, previous := via[0].URL, via[len(via)-1].URL
+	if !strings.EqualFold(req.URL.Hostname(), configured.Hostname()) {
+		return fmt.Errorf(
+			"redirect from host %s to host %s is not followed, set baseUrl to the final address",
+			configured.Hostname(), req.URL.Hostname(),
+		)
+	}
+	if previous.Scheme == "https" && req.URL.Scheme != "https" {
+		return fmt.Errorf(
+			"redirect from https to %s on host %s is not followed, set baseUrl to the final address",
+			req.URL.Scheme, configured.Hostname(),
+		)
+	}
+	return nil
+}
+
 // NewStdClient returns a net/http client configured from the operator settings: HTTP proxy,
-// TLS verification, trust store and timeout. Use it for any client the operator does not build
+// TLS verification, trust store, timeout and response size limit. Use it for any client the operator does not build
 // itself, such as the AM SDK. Every client shares one transport, so connections to APIM and AM
 // are reused across reconciles instead of being opened again for each client.
 func NewStdClient() (*http.Client, error) {
@@ -217,7 +244,8 @@ func NewStdClient() (*http.Client, error) {
 		return nil, err
 	}
 	timeout := time.Duration(env.Config.HTTPClientTimeoutSeconds) * time.Second
-	return &http.Client{Timeout: timeout, Transport: transport}, nil
+	limited := &LimitedTransport{Next: transport, Max: env.Config.HTTPClientMaxResponseBytes}
+	return &http.Client{Timeout: timeout, Transport: limited}, nil
 }
 
 // transportSettings are the operator settings a transport is built from, plus the trust store

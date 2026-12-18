@@ -17,6 +17,7 @@ package mapper
 import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/api/base"
 	v4 "github.com/gravitee-io/gravitee-kubernetes-operator/api/model/api/v4"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/gateway"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -95,10 +96,13 @@ func buildAPIName(meta metav1.ObjectMeta) string {
 	return meta.Name + "-" + meta.Namespace
 }
 
+// buildTags returns the sharding tags of the Gateways that accept route.
 func buildTags(route *v1alpha1.KafkaRoute) []string {
 	tags := []string{}
-	for _, ref := range route.Spec.ParentRefs {
-		tags = append(tags, buildTag(route, ref))
+	for i, ref := range route.Spec.ParentRefs {
+		if k8s.IsAccepted(gateway.WrapRouteParentStatus(&route.Status.Parents[i])) {
+			tags = append(tags, buildTag(route, ref))
+		}
 	}
 	return tags
 }
