@@ -19,6 +19,8 @@ import (
 	"fmt"
 	"reflect"
 
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift/remote"
@@ -52,12 +54,16 @@ func reachesRemote[C any](client C) bool {
 // storeAnswer keeps APIM's answer in the status, whether drift detection is on or off: turning it on later must
 // find the answer of the last write. An answer over the size limit is not kept: a condition and a log say drift
 // detection is off for the resource, until a write whose answer fits. The reconcile resets the conditions first.
+// The time of the write is kept whenever it reached a remote, its answer stored or not.
 func (l ResourceLifecycle[T, D, C, R]) storeAnswer(ctx context.Context, dc T, resp R, resolvedSecret bool) error {
 	aware, ok := any(dc).(core.RemotePayloadAware)
 	if l.StoredAnswer == nil || !ok {
 		return nil
 	}
 	answer, reachedRemote := l.StoredAnswer(resp)
+	if reachedRemote {
+		aware.SetLastAppliedAt(metav1.Now())
+	}
 	// The answer of a resource that resolved a secret holds the secret's value.
 	if !reachedRemote || resolvedSecret {
 		aware.SetRemotePayload("")

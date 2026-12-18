@@ -50,6 +50,9 @@ type GroupStatus struct {
 	// Left empty when the payload is too large.
 	// +kubebuilder:validation:Optional
 	LastRemotePayload string `json:"lastRemotePayload,omitempty"`
+	// When the operator last applied the resource successfully.
+	// +kubebuilder:validation:Optional
+	LastAppliedAt *metav1.Time `json:"lastAppliedAt,omitempty"`
 }
 
 func (s *GroupStatus) DeepCopyFrom(obj client.Object) error {
@@ -107,6 +110,14 @@ func (g *Group) GetRemotePayload() string {
 
 func (g *Group) SetRemotePayload(payload string) {
 	g.Status.LastRemotePayload = payload
+}
+
+func (g *Group) GetLastAppliedAt() *metav1.Time {
+	return g.Status.LastAppliedAt
+}
+
+func (g *Group) SetLastAppliedAt(at metav1.Time) {
+	g.Status.LastAppliedAt = &at
 }
 
 func (g *Group) GetRef() core.ObjectRef {

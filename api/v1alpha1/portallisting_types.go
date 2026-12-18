@@ -51,6 +51,9 @@ type PortalListingStatus struct {
 	// Left empty when the payload is too large.
 	// +kubebuilder:validation:Optional
 	LastRemotePayload string `json:"lastRemotePayload,omitempty"`
+	// When the operator last applied the resource successfully.
+	// +kubebuilder:validation:Optional
+	LastAppliedAt *metav1.Time `json:"lastAppliedAt,omitempty"`
 }
 
 func (s *PortalListingStatus) DeepCopyFrom(obj client.Object) error {
@@ -129,6 +132,14 @@ func (p *PortalListing) GetRemotePayload() string {
 
 func (p *PortalListing) SetRemotePayload(payload string) {
 	p.Status.LastRemotePayload = payload
+}
+
+func (p *PortalListing) GetLastAppliedAt() *metav1.Time {
+	return p.Status.LastAppliedAt
+}
+
+func (p *PortalListing) SetLastAppliedAt(at metav1.Time) {
+	p.Status.LastAppliedAt = &at
 }
 
 func (p *PortalListing) GetRef() core.ObjectRef {

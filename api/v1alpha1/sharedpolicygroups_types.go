@@ -55,6 +55,9 @@ type SharedPolicyGroupSpecStatus struct {
 	// Left empty when the payload is too large.
 	// +kubebuilder:validation:Optional
 	LastRemotePayload string `json:"lastRemotePayload,omitempty"`
+	// When the operator last applied the resource successfully.
+	// +kubebuilder:validation:Optional
+	LastAppliedAt *metav1.Time `json:"lastAppliedAt,omitempty"`
 }
 
 // SharedPolicyGroup
@@ -100,6 +103,14 @@ func (s *SharedPolicyGroup) GetRemotePayload() string {
 
 func (s *SharedPolicyGroup) SetRemotePayload(payload string) {
 	s.Status.LastRemotePayload = payload
+}
+
+func (s *SharedPolicyGroup) GetLastAppliedAt() *metav1.Time {
+	return s.Status.LastAppliedAt
+}
+
+func (s *SharedPolicyGroup) SetLastAppliedAt(at metav1.Time) {
+	s.Status.LastAppliedAt = &at
 }
 
 func (s *SharedPolicyGroup) GetRef() core.ObjectRef {

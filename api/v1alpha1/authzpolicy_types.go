@@ -61,6 +61,9 @@ type AuthzPolicyStatus struct {
 	// Left empty when the payload is too large.
 	// +kubebuilder:validation:Optional
 	LastRemotePayload string `json:"lastRemotePayload,omitempty"`
+	// When the operator last applied the resource successfully.
+	// +kubebuilder:validation:Optional
+	LastAppliedAt *metav1.Time `json:"lastAppliedAt,omitempty"`
 }
 
 func (s *AuthzPolicyStatus) DeepCopyFrom(obj client.Object) error {
@@ -138,6 +141,14 @@ func (t *AuthzPolicy) GetRemotePayload() string {
 
 func (t *AuthzPolicy) SetRemotePayload(payload string) {
 	t.Status.LastRemotePayload = payload
+}
+
+func (t *AuthzPolicy) GetLastAppliedAt() *metav1.Time {
+	return t.Status.LastAppliedAt
+}
+
+func (t *AuthzPolicy) SetLastAppliedAt(at metav1.Time) {
+	t.Status.LastAppliedAt = &at
 }
 
 func (t *AuthzPolicy) GetRef() core.ObjectRef {

@@ -50,6 +50,9 @@ type ApplicationStatus struct {
 	// Left empty when the payload is too large.
 	// +kubebuilder:validation:Optional
 	LastRemotePayload string `json:"lastRemotePayload,omitempty"`
+	// When the operator last applied the resource successfully.
+	// +kubebuilder:validation:Optional
+	LastAppliedAt *metav1.Time `json:"lastAppliedAt,omitempty"`
 }
 
 // GetSubscriptionCount implements core.SubscribableStatus.
@@ -147,6 +150,14 @@ func (app *Application) GetRemotePayload() string {
 
 func (app *Application) SetRemotePayload(payload string) {
 	app.Status.LastRemotePayload = payload
+}
+
+func (app *Application) GetLastAppliedAt() *metav1.Time {
+	return app.Status.LastAppliedAt
+}
+
+func (app *Application) SetLastAppliedAt(at metav1.Time) {
+	app.Status.LastAppliedAt = &at
 }
 
 func (app *Application) GetRef() core.ObjectRef {
