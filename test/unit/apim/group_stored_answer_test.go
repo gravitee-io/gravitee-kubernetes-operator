@@ -32,6 +32,7 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift/plain"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/drift/remote"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/env"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
 )
 
@@ -258,11 +259,16 @@ var _ = Describe("Group webhook drift with a stored answer", func() {
 		return a
 	}
 
-	// storedWith returns a synced group with drift detection on, whose status keeps an answer listing members.
+	BeforeEach(func() {
+		enabled := env.Config.DriftDetection.Enabled
+		env.Config.DriftDetection.Enabled = true
+		DeferCleanup(func() { env.Config.DriftDetection.Enabled = enabled })
+	})
+
+	// storedWith returns a synced group whose status keeps an answer listing members.
 	storedWith := func(members ...sdk.GroupMember) *v1alpha1.Group {
 		GinkgoHelper()
 		grp := developers()
-		grp.Annotations = map[string]string{core.DriftDetectionAnnotation: "true"}
 		grp.Status.ID = "4d1c5f0a-0000-0000-0000-000000000001"
 		answer, err := json.Marshal(sdk.GroupState{Hrid: "default-developers", Name: "Developers", Members: members})
 		Expect(err).ToNot(HaveOccurred())

@@ -890,6 +890,10 @@ spec:
 
                     behind it
                   type: string
+                lastAppliedAt:
+                  description: When the operator last applied the resource successfully.
+                  format: date-time
+                  type: string
                 lastRemotePayload:
                   description: The proxy APIM answered at the operator's last write, as its
                     version, then gzip then base64 of its...
