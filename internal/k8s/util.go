@@ -104,6 +104,15 @@ func IsListenerRef(
 	return true
 }
 
+// GatewayOwnerLabel holds, on the API or ConfigMap merged from HTTPRoutes, the hash of its Gateway.
+const GatewayOwnerLabel = "gateway-owner"
+
+// AreMergedForSameGateway reports whether a and b are both merged from the HTTPRoutes of one Gateway.
+func AreMergedForSameGateway(a, b metaV1.Object) bool {
+	owner := a.GetLabels()[GatewayOwnerLabel]
+	return owner != "" && owner == b.GetLabels()[GatewayOwnerLabel]
+}
+
 func HasHTTPRouteOwner(ownerRefs []metaV1.OwnerReference) bool {
 	for _, ref := range ownerRefs {
 		if ref.APIVersion == GwAPIv1APIVersion && ref.Kind == GwAPIv1HTTPRouteKind {

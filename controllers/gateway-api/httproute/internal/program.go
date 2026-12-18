@@ -36,6 +36,7 @@ import (
 	metaV1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/client-go/util/retry"
+	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	gwAPIv1 "sigs.k8s.io/gateway-api/apis/v1"
 )
@@ -55,7 +56,7 @@ const (
 	defaultEnvID        = "DEFAULT"
 	managedByKey        = "managed-by"
 	gioTypeKey          = "gio-type"
-	gatewayOwnerKey     = "gateway-owner"
+	gatewayOwnerKey     = k8s.GatewayOwnerLabel
 	routeLabelPrefix    = "httproute.gravitee.io/"
 )
 
@@ -166,8 +167,8 @@ func ProgramConfigMap(ctx context.Context, route *gwAPIv1.HTTPRoute) error {
 // ---------------------------------------------------------------------------
 
 func ProgramMergedConfigMaps(ctx context.Context, route *gwAPIv1.HTTPRoute) error {
-	for _, gw := range resolveAcceptedParentGateways(ctx, route) {
-		if err := programGatewayMergedConfigMaps(ctx, gw); err != nil {
+	for _, gw := range resolveParentGateways(ctx, route) {
+		if err := programGatewayMergedConfigMaps(ctx, gw, route); err != nil {
 			return err
 		}
 	}
@@ -175,8 +176,8 @@ func ProgramMergedConfigMaps(ctx context.Context, route *gwAPIv1.HTTPRoute) erro
 	return nil
 }
 
-func programGatewayMergedConfigMaps(ctx context.Context, gw *gwAPIv1.Gateway) error {
-	allRoutes, err := listRoutesForGateway(ctx, gw)
+func programGatewayMergedConfigMaps(ctx context.Context, gw *gwAPIv1.Gateway, current *gwAPIv1.HTTPRoute) error {
+	allRoutes, err := listRoutesForGateway(ctx, gw, current)
 	if err != nil {
 		return err
 	}
@@ -204,7 +205,7 @@ func programGatewayMergedConfigMaps(ctx context.Context, gw *gwAPIv1.Gateway) er
 }
 
 func programGroupConfigMap(ctx context.Context, gw *gwAPIv1.Gateway, group []mappedRoute) (string, error) {
-	merged, err := mergeGroupSpecs(ctx, group)
+	merged, err := mergeGroupSpecs(ctx, gw, group)
 	if err != nil {
 		return "", err
 	}
@@ -284,8 +285,8 @@ func programGroupConfigMap(ctx context.Context, gw *gwAPIv1.Gateway, group []map
 // ---------------------------------------------------------------------------
 
 func ProgramMergedAPIs(ctx context.Context, route *gwAPIv1.HTTPRoute) error {
-	for _, gw := range resolveAcceptedParentGateways(ctx, route) {
-		if err := programGatewayMergedAPIs(ctx, gw); err != nil {
+	for _, gw := range resolveParentGateways(ctx, route) {
+		if err := programGatewayMergedAPIs(ctx, gw, route); err != nil {
 			return err
 		}
 	}
@@ -293,8 +294,8 @@ func ProgramMergedAPIs(ctx context.Context, route *gwAPIv1.HTTPRoute) error {
 	return nil
 }
 
-func programGatewayMergedAPIs(ctx context.Context, gw *gwAPIv1.Gateway) error {
-	allRoutes, err := listRoutesForGateway(ctx, gw)
+func programGatewayMergedAPIs(ctx context.Context, gw *gwAPIv1.Gateway, current *gwAPIv1.HTTPRoute) error {
+	allRoutes, err := listRoutesForGateway(ctx, gw, current)
 	if err != nil {
 		return err
 	}
@@ -322,7 +323,7 @@ func programGatewayMergedAPIs(ctx context.Context, gw *gwAPIv1.Gateway) error {
 }
 
 func programGroupAPI(ctx context.Context, gw *gwAPIv1.Gateway, group []mappedRoute) (string, error) {
-	merged, err := mergeGroupSpecs(ctx, group)
+	merged, err := mergeGroupSpecs(ctx, gw, group)
 	if err != nil {
 		return "", err
 	}
@@ -370,7 +371,11 @@ func programGroupAPI(ctx context.Context, gw *gwAPIv1.Gateway, group []mappedRou
 	return apiName, nil
 }
 
-func mergeGroupSpecs(ctx context.Context, group []mappedRoute) (v1alpha1.ApiV4DefinitionSpec, error) {
+// mergeGroupSpecs merges the specs of group for gw. The merged spec has the tag of gw only: each other
+// Gateway of a route has a merged output of its own, with the routes it accepts.
+func mergeGroupSpecs(
+	ctx context.Context, gw *gwAPIv1.Gateway, group []mappedRoute,
+) (v1alpha1.ApiV4DefinitionSpec, error) {
 	specs := make([]v1alpha1.ApiV4DefinitionSpec, len(group))
 	for i, mr := range group {
 		if len(group) == 1 {
@@ -383,7 +388,9 @@ func mergeGroupSpecs(ctx context.Context, group []mappedRoute) (v1alpha1.ApiV4De
 			specs[i] = mr.spec
 		}
 	}
-	return mapper.MergeSpecs(specs), nil
+	merged := mapper.MergeSpecs(specs)
+	merged.Tags = []string{k8s.BuildTag(gw.Namespace, gw.Name)}
+	return merged, nil
 }
 
 func populatePlanIDs(spec *v1alpha1.ApiV4DefinitionSpec) {
@@ -456,18 +463,15 @@ type mappedRoute struct {
 	spec  v1alpha1.ApiV4DefinitionSpec
 }
 
-func resolveAcceptedParentGateways(ctx context.Context, route *gwAPIv1.HTTPRoute) []*gwAPIv1.Gateway {
+// resolveParentGateways returns the parent Gateways of route, those that refuse it included: their merged
+// output may still hold a route they accepted before.
+func resolveParentGateways(ctx context.Context, route *gwAPIv1.HTTPRoute) []*gwAPIv1.Gateway {
 	seen := make(map[string]bool)
 	var gateways []*gwAPIv1.Gateway
 
 	for _, ref := range route.Spec.ParentRefs {
 		if !k8s.IsGatewayKind(ref) {
 			continue
-		}
-		if ps := findParentStatus(route, ref); ps != nil {
-			if !k8s.IsAccepted(gateway.WrapRouteParentStatus(ps)) {
-				continue
-			}
 		}
 		gw, err := k8s.ResolveGateway(ctx, route.ObjectMeta, ref)
 		if err != nil {
@@ -494,21 +498,12 @@ func findParentStatus(route *gwAPIv1.HTTPRoute, ref gwAPIv1.ParentReference) *gw
 		if p.ParentRef.Namespace != nil {
 			pNS = string(*p.ParentRef.Namespace)
 		}
-		if p.ParentRef.Name == ref.Name && pNS == refNS && sectionNameEquals(p.ParentRef.SectionName, ref.SectionName) {
+		if p.ParentRef.Name == ref.Name && pNS == refNS &&
+			ptr.Equal(p.ParentRef.SectionName, ref.SectionName) && ptr.Equal(p.ParentRef.Port, ref.Port) {
 			return p
 		}
 	}
 	return nil
-}
-
-func sectionNameEquals(a, b *gwAPIv1.SectionName) bool {
-	if a == nil && b == nil {
-		return true
-	}
-	if a == nil || b == nil {
-		return false
-	}
-	return *a == *b
 }
 
 func mapAllRoutes(ctx context.Context, allRoutes []gwAPIv1.HTTPRoute) ([]mappedRoute, error) {
@@ -603,7 +598,12 @@ func buildGroupConfigMapName(gw *gwAPIv1.Gateway, groupKey string) string {
 	return fmt.Sprintf("%s%s-%s", gatewayConfigMapPfx, gwH, grpSuffix)
 }
 
-func listRoutesForGateway(ctx context.Context, gw *gwAPIv1.Gateway) ([]gwAPIv1.HTTPRoute, error) {
+// listRoutesForGateway lists the routes gw accepts. The status of the route being reconciled is written
+// after it is programmed, so current replaces the copy read from the cache. A route with no status yet is
+// left out, its own reconcile adds it.
+func listRoutesForGateway(
+	ctx context.Context, gw *gwAPIv1.Gateway, current *gwAPIv1.HTTPRoute,
+) ([]gwAPIv1.HTTPRoute, error) {
 	list := &gwAPIv1.HTTPRouteList{}
 	if err := k8s.GetClient().List(ctx, list); err != nil {
 		return nil, err
@@ -615,27 +615,23 @@ func listRoutesForGateway(ctx context.Context, gw *gwAPIv1.Gateway) ([]gwAPIv1.H
 		if !route.DeletionTimestamp.IsZero() {
 			continue
 		}
-		if referencesGatewayByNameNs(route, gw) {
-			attached = append(attached, list.Items[i])
+		if current != nil && client.ObjectKeyFromObject(route) == client.ObjectKeyFromObject(current) {
+			route = current
+		}
+		if isAcceptedByGateway(route, gw) {
+			attached = append(attached, *route)
 		}
 	}
 	return attached, nil
 }
 
-func referencesGatewayByNameNs(route *gwAPIv1.HTTPRoute, gw *gwAPIv1.Gateway) bool {
+// isAcceptedByGateway reports whether a parent ref of route that designates gw is accepted.
+func isAcceptedByGateway(route *gwAPIv1.HTTPRoute, gw *gwAPIv1.Gateway) bool {
 	for _, ref := range route.Spec.ParentRefs {
-		if !k8s.IsGatewayKind(ref) {
+		if !k8s.ReferencesGateway(route, []gwAPIv1.ParentReference{ref}, gw) {
 			continue
 		}
-		if string(ref.Name) != gw.Name {
-			continue
-		}
-		refNS := ref.Namespace
-		if refNS == nil {
-			if route.Namespace == gw.Namespace {
-				return true
-			}
-		} else if string(*refNS) == gw.Namespace {
+		if status := findParentStatus(route, ref); status != nil && k8s.IsAccepted(gateway.WrapRouteParentStatus(status)) {
 			return true
 		}
 	}
@@ -744,11 +740,11 @@ func CleanupMergedResources(ctx context.Context, route *gwAPIv1.HTTPRoute) error
 		}
 		switch {
 		case env.Config.GatewayAPISkipAPIDefinition:
-			if err := programGatewayMergedConfigMaps(ctx, gw); err != nil {
+			if err := programGatewayMergedConfigMaps(ctx, gw, nil); err != nil {
 				return err
 			}
 		default:
-			if err := programGatewayMergedAPIs(ctx, gw); err != nil {
+			if err := programGatewayMergedAPIs(ctx, gw, nil); err != nil {
 				return err
 			}
 		}
