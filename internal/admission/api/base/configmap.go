@@ -17,13 +17,9 @@ package base
 import (
 	"context"
 
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/apidefinition"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
-	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/log"
-	"sigs.k8s.io/controller-runtime/pkg/client"
-
-	coreV1 "k8s.io/api/core/v1"
-	metaV1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 /*
@@ -41,14 +37,7 @@ func DeleteDefinitionConfigMapIfNeeded(
 ) {
 	if !oldAPI.IsSyncFromManagement() && newAPi.IsSyncFromManagement() {
 		log.Debug(ctx, "deleting configmap following switch in sync mode")
-		configMap := &coreV1.ConfigMap{
-			ObjectMeta: metaV1.ObjectMeta{
-				Name:      oldAPI.GetName(),
-				Namespace: oldAPI.GetNamespace(),
-			},
-		}
-		err := client.IgnoreNotFound(k8s.GetClient().Delete(ctx, configMap))
-		if err != nil {
+		if err := apidefinition.DeleteConfigMap(ctx, oldAPI); err != nil {
 			log.Debug(ctx, err.Error())
 		}
 	}
