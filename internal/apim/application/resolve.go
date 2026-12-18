@@ -24,6 +24,7 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	gerrors "github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s/dynamic"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/types"
 )
@@ -76,6 +77,10 @@ func resolveRef(ctx context.Context, namespace string, cert *application.ClientC
 		ns = namespace
 	}
 
+	if err := dynamic.CheckRefNamespace(refKindName(ref.Kind), ref.Namespace, ref.Name, namespace); err != nil {
+		return err
+	}
+
 	key := types.NamespacedName{Namespace: ns, Name: ref.Name}
 
 	content, err := fetchRefContent(ctx, ref.Kind, key, ref.Key)
@@ -92,11 +97,25 @@ func resolveRef(ctx context.Context, namespace string, cert *application.ClientC
 	return nil
 }
 
+// Kinds a certificate ref may name; an empty kind means refKindSecrets.
+const (
+	refKindSecrets    = "secrets"
+	refKindConfigMaps = "configmaps"
+)
+
+// refKindName names the object a certificate ref points to, for messages.
+func refKindName(kind string) string {
+	if kind == refKindConfigMaps {
+		return dynamic.KindConfigMap
+	}
+	return dynamic.KindSecret
+}
+
 func fetchRefContent(ctx context.Context, kind string, key types.NamespacedName, dataKey string) (string, error) {
 	cli := k8s.GetClient()
 
 	switch kind {
-	case "secrets", "":
+	case refKindSecrets, "":
 		secret := &corev1.Secret{}
 		if err := cli.Get(ctx, key, secret); err != nil {
 			return "", err
@@ -106,7 +125,7 @@ func fetchRefContent(ctx context.Context, kind string, key types.NamespacedName,
 			return "", fmt.Errorf("key [%s] not found in secret [%s]", dataKey, key)
 		}
 		return string(v), nil
-	case "configmaps":
+	case refKindConfigMaps:
 		cm := &corev1.ConfigMap{}
 		if err := cli.Get(ctx, key, cm); err != nil {
 			return "", err

@@ -17,6 +17,7 @@ package internal
 import (
 	"context"
 
+	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/refs"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
 	gerrors "github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
@@ -50,12 +51,13 @@ func Delete(
 			return gerrors.NewResolveRefError(err)
 		}
 
-		isRef, err := hasMoreReferences(ctx, *instance.Spec.Auth.SecretRef)
+		references, err := countReferences(ctx, refs.NewNamespacedName(nsn.Namespace, nsn.Name))
 		if err != nil {
 			return err
 		}
 
-		if !isRef {
+		// the context being deleted is counted
+		if references <= 1 {
 			util.RemoveFinalizer(secret, core.AMContextSecretFinalizer)
 		}
 
