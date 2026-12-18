@@ -170,7 +170,9 @@ var _ = Describe("Validating an AuthzEntity", func() {
 		cluster()
 		oldObj := newEntity("agents-group", "agents", byRef("orders-eu"))
 		oldObj.Status.ID = "3b9d0c2b"
-		oldObj.Annotations = map[string]string{core.DriftDetectionAnnotation: "true"}
+		saved := env.Config.DriftDetection.Enabled
+		env.Config.DriftDetection.Enabled = true
+		DeferCleanup(func() { env.Config.DriftDetection.Enabled = saved })
 		newObj := oldObj.DeepCopy()
 		newObj.Spec.EntityType = "Team"
 

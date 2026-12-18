@@ -156,9 +156,12 @@ Mappers are plain functions in `internal/apim/model/` (`ToAPIV4DTO`, `ToAuthzSch
 ### Drift detection
 
 Drift detection rejects admission **updates** when APIM (or AM) was changed outside the operator and the resource
-would overwrite that change. It is disabled globally by default (`DRIFT_DETECTION_ENABLED`, Helm
-`manager.driftDetection.enabled`) and can be overridden per resource with the `gravitee.io/drift-detection` annotation
-(`true` / `false`). Policy env vars: `DRIFT_DETECTION_POLICY`, `DRIFT_DETECTION_ON_REMOTE_MISSING`,
+would overwrite that change. It is disabled globally by default, and only the global setting turns it on
+(`DRIFT_DETECTION_ENABLED`, Helm `manager.driftDetection.enabled`). The `gravitee.io/drift-detection` annotation can
+only relax it for one resource: `"false"` turns it off, `"bypassAfter 72h"` (1m to 99y) skips the comparison, with a
+warning, once `status.lastAppliedAt` is older than that, and still refuses secret templates. `"true"` has no effect,
+with a warning when drift detection is globally off; any other value is ignored, with a warning when it is globally on
+(`internal/drift/annotation.go`). Policy env vars: `DRIFT_DETECTION_POLICY`, `DRIFT_DETECTION_ON_REMOTE_MISSING`,
 `DRIFT_DETECTION_ON_FETCH_FAILURE` (`deny` | `warn` | `allow`).
 
 Every kind on `internal/lifecycle` with a drift check keeps the server's answer to its last write in its status and
@@ -179,6 +182,8 @@ Documentation, AuthzEntity, AuthzPdp, AuthzPolicy, AuthzSchema, McpProxy, Catalo
   `status.lastRemotePayload`, whether drift detection is on or off, empty over 256 KiB. It needs the APIM of the same
   version, whose write answers what it stored; an older APIM answers with the request. A write whose compile resolved
   a `[[ secret ]]` template stores nothing: the answer would hold its value.
+- The same step sets `status.lastAppliedAt`, also when the answer is not stored. A kind that stores its answer
+  implements every method of `core.RemotePayloadAware`: the lifecycle reaches them through an optional interface.
 - Admission (`AdmissionLifecycle.StoredRemote`, with `GetRemote`): a sync still pending skips drift with a warning; no
   stored answer (or one of another version, or one that cannot be read) admits with a warning, and the next write
   stores it. Otherwise `plain.Compare` looks only at the paths where the server differs from the stored answer, and

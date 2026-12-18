@@ -52,6 +52,9 @@ type DictionaryStatus struct {
 	// Left empty when the payload is too large.
 	// +kubebuilder:validation:Optional
 	LastRemotePayload string `json:"lastRemotePayload,omitempty"`
+	// When the operator last applied the resource successfully.
+	// +kubebuilder:validation:Optional
+	LastAppliedAt *metav1.Time `json:"lastAppliedAt,omitempty"`
 }
 
 func (s *DictionaryStatus) DeepCopyFrom(obj client.Object) error {
@@ -120,6 +123,14 @@ func (d *Dictionary) GetRemotePayload() string {
 
 func (d *Dictionary) SetRemotePayload(payload string) {
 	d.Status.LastRemotePayload = payload
+}
+
+func (d *Dictionary) GetLastAppliedAt() *metav1.Time {
+	return d.Status.LastAppliedAt
+}
+
+func (d *Dictionary) SetLastAppliedAt(at metav1.Time) {
+	d.Status.LastAppliedAt = &at
 }
 
 func (d *Dictionary) GetRef() core.ObjectRef {

@@ -52,6 +52,9 @@ type PortalThemeStatus struct {
 	// Left empty when the payload is too large.
 	// +kubebuilder:validation:Optional
 	LastRemotePayload string `json:"lastRemotePayload,omitempty"`
+	// When the operator last applied the resource successfully.
+	// +kubebuilder:validation:Optional
+	LastAppliedAt *metav1.Time `json:"lastAppliedAt,omitempty"`
 }
 
 func (s *PortalThemeStatus) DeepCopyFrom(obj client.Object) error {
@@ -119,6 +122,14 @@ func (t *PortalTheme) GetRemotePayload() string {
 
 func (t *PortalTheme) SetRemotePayload(payload string) {
 	t.Status.LastRemotePayload = payload
+}
+
+func (t *PortalTheme) GetLastAppliedAt() *metav1.Time {
+	return t.Status.LastAppliedAt
+}
+
+func (t *PortalTheme) SetLastAppliedAt(at metav1.Time) {
+	t.Status.LastAppliedAt = &at
 }
 
 func (t *PortalTheme) GetRef() core.ObjectRef {
