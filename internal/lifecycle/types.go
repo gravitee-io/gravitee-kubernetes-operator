@@ -207,8 +207,9 @@ type AdmissionLifecycle[T core.ContextAwareObject, D store.Identifiable, C core.
 	// StoredRemote is set for a resource whose status keeps APIM's answer (ResourceLifecycle.StoredAnswer). Drift
 	// compares that answer with the remote instead of the previous version of the resource, so values APIM rewrote
 	// at the last write are not taken for changes made in APIM. With no answer stored, drift is skipped with a
-	// warning: the next write stores one. With drift detection on, a secret template is refused: that answer would
-	// hold the secret's value. Nil skips both and compares with the previous version of the resource.
+	// warning: the next write stores one, unless it is too large to store (a DriftDetection condition then says
+	// drift detection is off for the resource). With drift detection on, a secret template is refused: that
+	// answer would hold the secret's value. Nil skips both and compares with the previous version of the resource.
 	StoredRemote StoredRemoteFunc[T, D]
 
 	// DriftSpecs runs in place of DriftDTO when drift compares a stored answer: it returns the values to compare

@@ -48,6 +48,9 @@ type ApiV4DefinitionStatus struct {
 	// Left empty when the payload is too large.
 	// +kubebuilder:validation:Optional
 	LastRemotePayload string `json:"lastRemotePayload,omitempty"`
+	// When the operator last applied the resource successfully.
+	// +kubebuilder:validation:Optional
+	LastAppliedAt *metav1.Time `json:"lastAppliedAt,omitempty"`
 }
 
 var _ core.ApiDefinitionObject = &ApiV4Definition{}
@@ -79,6 +82,14 @@ func (api *ApiV4Definition) GetRemotePayload() string {
 
 func (api *ApiV4Definition) SetRemotePayload(payload string) {
 	api.Status.LastRemotePayload = payload
+}
+
+func (api *ApiV4Definition) GetLastAppliedAt() *metav1.Time {
+	return api.Status.LastAppliedAt
+}
+
+func (api *ApiV4Definition) SetLastAppliedAt(at metav1.Time) {
+	api.Status.LastAppliedAt = &at
 }
 
 func (api *ApiV4Definition) GetType() string {
