@@ -49,7 +49,7 @@ the inline images are made smaller.
 
 ### Resources skipped by `bypassAfter` are not checked
 
-With the annotation `gravitee.io/drift-detection: "bypassAfter: 72h"`, an update of a resource last applied more than
+With the annotation `gravitee.io/drift-detection: "bypassAfter 72h"`, an update of a resource last applied more than
 72 hours ago is admitted without a drift check, with a warning. A change made in the console before that update is
 overwritten. See [Skip drift detection on resources not applied for a while](README.md#skip-drift-detection-on-resources-not-applied-for-a-while).
 
