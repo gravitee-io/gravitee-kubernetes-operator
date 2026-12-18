@@ -32,28 +32,54 @@ upgrade: see [Resources synced before the upgrade](README.md#resources-synced-be
 
 ### Very large resources are not checked
 
-GKO keeps the answer only when it fits in 256 KiB once compressed, which takes well over 1 MB of JSON (an API with
-several large inline pages, for instance). Above that, nothing is stored, and every update of that resource is
-admitted without a drift check, with the warning above.
+GKO keeps the answer only when it fits in 256 KiB once compressed. Text compresses well: an API needs well over 1 MB
+of JSON, such as several large inline pages, to reach it. Images do not: a portal theme with an inline logo of about
+200 KB can be enough.
+
+Above that, nothing is stored and drift detection is off for that resource. Its status shows a `DriftDetection`
+condition set to `False` with the reason `AnswerTooLarge`, and every update is admitted without a drift check, with
+this warning:
+
+```
+drift detection is off for this resource: the answer to its last write is larger than 256 KiB once compressed, too large to keep in the status
+```
+
+Drift detection comes back, and the condition goes away, at the first sync whose answer fits again, for example once
+the inline images are made smaller.
+
+### Resources skipped by `bypassAfter` are not checked
+
+With the annotation `gravitee.io/drift-detection: "bypassAfter: 72h"`, an update of a resource last applied more than
+72 hours ago is admitted without a drift check, with a warning. A change made in the console before that update is
+overwritten. See [Skip drift detection on resources not applied for a while](README.md#skip-drift-detection-on-resources-not-applied-for-a-while).
+
+Only a sync by GKO counts as applying the resource. Applying an unchanged resource again syncs nothing, so the resource
+can become older than the limit even when a pipeline applies it every day.
 
 ### Fields the resource leaves out belong to the server
 
 Drift detection compares only what the resource sets. A field the resource leaves out is managed by APIM or AM: a
 change to it in the console is not reported. Depending on the field, the next sync may reset it. For example:
 
-- an application whose resource sets no `groups`: a group added in the console is not reported;
+- an API whose resource sets no `tags`: a sharding tag added in the console is not reported;
 - a dictionary whose resource leaves out `encryptOnFetch`: turning it on in the console is not reported, and the next
   sync turns it off again.
 
 Lists and maps the resource sets are compared whole: an item or a key added in the console is reported. Free-form
-plugin configurations are the exception: a configuration key the resource leaves out belongs to the server. The
-sharding `tags` of an `AMSecurityDomain` are compared even when the resource leaves them out.
+plugin configurations are the exception: a configuration key the resource leaves out belongs to the server.
+
+Some lists are compared even when the resource leaves them out or sets them empty, because the next sync clears them:
+the `members`, `groups` and `categories` of an `ApiV4Definition`, the `members` and `groups` of an `Application`, and
+the `members` of a `Group`. A member, group or category added in the console is reported. The sharding `tags` of an
+`AMSecurityDomain` are compared the same way.
 
 ### Secret templates are refused
 
 With drift detection on, a resource that holds a `[[ secret ]]` template is refused: the stored answer could hold the
 secret's value. This applies whether the resource has its own management context or reaches the server through
-another resource (a subscription through its API). A management context's own secret template does not count.
+another resource (a subscription through its API). Only templates in the resource itself count: one in its
+management context or in a resource it refers to (the API of a subscription) does not. A resource that reaches no
+server (an API without a management context, synced to the gateway only) still accepts secret templates.
 
 It affects, among others, fields documented for secret templates:
 
@@ -65,7 +91,7 @@ It affects, among others, fields documented for secret templates:
 - AM security domains, certificates, identity providers and reporters: plugin secrets.
 
 Use an APIM secret reference, `{#secrets.get(...)}`, instead, or turn drift detection off on that resource with the
-annotation `gravitee.io/drift-detection: "false"`.
+annotation `gravitee.io/drift-detection: "false"`. The `bypassAfter` value does not allow secret templates.
 
 ### Shared policy group steps are compared by position
 

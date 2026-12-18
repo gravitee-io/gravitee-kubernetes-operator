@@ -108,6 +108,15 @@ func reconcileAPIV4(l apiV4Lifecycle, cli client.Client, name string) *v1alpha1.
 	return api
 }
 
+// oversizedAnswer is an answer whose stored payload would be over the size limit: random bytes do not compress.
+func oversizedAnswer() answerResponse {
+	GinkgoHelper()
+	noise := make([]byte, remotepayload.MaxEncodedSize)
+	_, err := rand.Read(noise)
+	Expect(err).ToNot(HaveOccurred())
+	return answerWith(base64.StdEncoding.EncodeToString(noise))
+}
+
 func decodedDescription(payload string) string {
 	GinkgoHelper()
 	var stored map[string]any
@@ -118,6 +127,7 @@ func decodedDescription(payload string) string {
 var _ = Describe("ResourceLifecycle.Reconcile stores APIM's answer", func() {
 	DescribeTable("after a write, whatever drift detection says",
 		func(annotations map[string]string) {
+			withGlobalDrift(true)
 			answer := answerWith("Orders v1")
 			cli := newAPIV4Cluster(newAPIV4("api", annotations))
 
@@ -125,7 +135,7 @@ var _ = Describe("ResourceLifecycle.Reconcile stores APIM's answer", func() {
 
 			Expect(decodedDescription(api.GetRemotePayload())).To(Equal("Orders v1"))
 		},
-		Entry("with drift detection on", map[string]string{core.DriftDetectionAnnotation: env.TrueString}),
+		Entry("with drift detection on", nil),
 		Entry("with drift detection off", map[string]string{core.DriftDetectionAnnotation: env.FalseString}),
 	)
 
@@ -139,22 +149,36 @@ var _ = Describe("ResourceLifecycle.Reconcile stores APIM's answer", func() {
 		Expect(decodedDescription(api.GetRemotePayload())).To(Equal("Orders v2"))
 	})
 
-	It("keeps nothing when the answer is over the size limit", func() {
-		noise := make([]byte, remotepayload.MaxEncodedSize)
-		_, err := rand.Read(noise)
-		Expect(err).ToNot(HaveOccurred())
-		answer := answerWith(base64.StdEncoding.EncodeToString(noise))
+	It("keeps nothing when the answer is over the size limit, and says drift detection is off for the resource", func() {
 		cli := newAPIV4Cluster(newAPIV4("api", nil))
 
-		api := reconcileAPIV4(newAPIV4Lifecycle(answer), cli, "api")
+		api := reconcileAPIV4(newAPIV4Lifecycle(oversizedAnswer()), cli, "api")
 
 		Expect(api.GetRemotePayload()).To(BeEmpty())
+		Expect(api.GetConditions()).To(HaveKeyWithValue(k8s.ConditionDriftDetection, And(
+			HaveField("Status", metav1.ConditionFalse),
+			HaveField("Reason", k8s.ReasonAnswerTooLarge),
+			HaveField("Message", "drift detection is off for this resource: the answer to its last write is "+
+				"larger than 256 KiB once compressed, too large to keep in the status"),
+		)))
+		Expect(api.GetConditions()[k8s.ConditionAccepted].Status).To(Equal(metav1.ConditionTrue))
+	})
+
+	It("stores the answer again and clears the condition once an answer fits under the limit", func() {
+		cli := newAPIV4Cluster(newAPIV4("api", nil))
+		reconcileAPIV4(newAPIV4Lifecycle(oversizedAnswer()), cli, "api")
+
+		api := reconcileAPIV4(newAPIV4Lifecycle(answerWith("Orders v2")), cli, "api")
+
+		Expect(decodedDescription(api.GetRemotePayload())).To(Equal("Orders v2"))
+		Expect(api.GetConditions()).ToNot(HaveKey(k8s.ConditionDriftDetection))
 	})
 
 	It("stores nothing when the resource resolved a secret with drift detection off: APIM's answer would hold its value", func() {
 		templating := env.Config.EnableTemplating
 		env.Config.EnableTemplating = true
 		DeferCleanup(func() { env.Config.EnableTemplating = templating })
+		withGlobalDrift(true)
 		api := newAPIV4("api", map[string]string{core.DriftDetectionAnnotation: env.FalseString})
 		api.Spec.Description = new("[[ secret `client/token` ]]")
 		api.SetRemotePayload("previous")
@@ -181,15 +205,11 @@ var _ = Describe("ResourceLifecycle.Reconcile stores APIM's answer", func() {
 
 var _ = Describe("ResourceLifecycle.Reconcile with a stored answer and drift detection on", func() {
 	DescribeTable("fails on a secret template, without writing to APIM",
-		func(annotations map[string]string, globalDrift bool) {
+		func(annotations map[string]string) {
 			templating := env.Config.EnableTemplating
 			env.Config.EnableTemplating = true
-			drift := env.Config.DriftDetection.Enabled
-			env.Config.DriftDetection.Enabled = globalDrift
-			DeferCleanup(func() {
-				env.Config.EnableTemplating = templating
-				env.Config.DriftDetection.Enabled = drift
-			})
+			DeferCleanup(func() { env.Config.EnableTemplating = templating })
+			withGlobalDrift(true)
 			api := newAPIV4("api", annotations)
 			api.Spec.Context = &refs.NamespacedName{Name: "dev-ctx", Namespace: testNs}
 			api.Spec.Description = new("[[ secret `client/token` ]]")
@@ -212,15 +232,17 @@ var _ = Describe("ResourceLifecycle.Reconcile with a stored answer and drift det
 			Expect(accepted.Message).To(ContainSubstring("secret templates are not allowed when drift detection is enabled"))
 			Expect(stored.GetRemotePayload()).To(BeEmpty())
 		},
-		Entry("by annotation", map[string]string{core.DriftDetectionAnnotation: env.TrueString}, false),
-		Entry("in the global configuration", nil, true),
+		Entry("in the global configuration", nil),
+		Entry("under bypassAfter, which does not turn it off",
+			map[string]string{core.DriftDetectionAnnotation: bypassAfter72h}),
 	)
 
 	It("fails on a secret template of a resource that reaches APIM through another resource's context", func() {
 		templating := env.Config.EnableTemplating
 		env.Config.EnableTemplating = true
 		DeferCleanup(func() { env.Config.EnableTemplating = templating })
-		api := newAPIV4("api", map[string]string{core.DriftDetectionAnnotation: env.TrueString})
+		withGlobalDrift(true)
+		api := newAPIV4("api", nil)
 		api.Spec.Description = new("[[ secret `client/token` ]]")
 		cli := newAPIV4Cluster(api, &corev1.Secret{
 			ObjectMeta: metav1.ObjectMeta{Name: "client", Namespace: testNs},
@@ -245,7 +267,8 @@ var _ = Describe("ResourceLifecycle.Reconcile with a stored answer and drift det
 		templating := env.Config.EnableTemplating
 		env.Config.EnableTemplating = true
 		DeferCleanup(func() { env.Config.EnableTemplating = templating })
-		api := newAPIV4("api", map[string]string{core.DriftDetectionAnnotation: env.TrueString})
+		withGlobalDrift(true)
+		api := newAPIV4("api", nil)
 		api.Spec.Description = new("[[ secret `client/token` ]]")
 		cli := newAPIV4Cluster(api, &corev1.Secret{
 			ObjectMeta: metav1.ObjectMeta{Name: "client", Namespace: testNs},
