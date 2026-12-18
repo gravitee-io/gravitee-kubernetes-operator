@@ -42,6 +42,10 @@ func application(key, value string) client.Object {
 	return withAnnotation(&v1alpha1.Application{ObjectMeta: metav1.ObjectMeta{Name: "app", Namespace: "default"}}, key, value)
 }
 
+func sub(key, value string) client.Object {
+	return withAnnotation(&v1alpha1.Subscription{ObjectMeta: metav1.ObjectMeta{Name: "sub", Namespace: "default"}}, key, value)
+}
+
 func grp(key, value string) client.Object {
 	return withAnnotation(&v1alpha1.Group{
 		ObjectMeta: metav1.ObjectMeta{Name: "grp", Namespace: "default"},
@@ -62,6 +66,8 @@ var _ = Describe("LastSpecHashPredicate ignore annotations", func() {
 		Entry("ApiV4Definition drift detection turned back on", apiV4, core.DriftDetectionAnnotation, "false", ""),
 		Entry("Application ignore-groups added", application, core.IgnoreGroupsAnnotation, "", "true"),
 		Entry("Group ignore-members flipped", grp, core.IgnoreMembersAnnotation, "true", "false"),
+		Entry("Subscription drift detection turned off", sub, core.DriftDetectionAnnotation, "", "false"),
+		Entry("Subscription drift detection turned back on", sub, core.DriftDetectionAnnotation, "false", ""),
 	)
 
 	DescribeTable("skips an update when neither spec nor annotation changes",

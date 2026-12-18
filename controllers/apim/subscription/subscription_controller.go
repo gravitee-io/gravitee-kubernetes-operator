@@ -56,6 +56,7 @@ func NewLifecycle() Lifecycle {
 		PostUpsert:    apimsubscription.UpdateStatusAndRecount,
 		PostDelete:    apimsubscription.RecountParents,
 		Status:        apimsubscription.SetProcessingStatus,
+		StoredAnswer:  apimsubscription.StoredAnswer,
 	})
 }
 

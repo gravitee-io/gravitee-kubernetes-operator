@@ -180,7 +180,8 @@ func (LastSpecHashPredicate) Update(e event.UpdateEvent) bool {
 			annotationChanged(oo, no, core.IgnoreGroupsAnnotation)
 	case *v1alpha1.Subscription:
 		oo, _ := e.ObjectOld.(*v1alpha1.Subscription)
-		return hash.Calculate(&no.Spec) != hash.Calculate(&oo.Spec)
+		return hash.Calculate(&no.Spec) != hash.Calculate(&oo.Spec) ||
+			annotationChanged(oo, no, core.DriftDetectionAnnotation)
 	case *v1alpha1.SharedPolicyGroup:
 		oo, _ := e.ObjectOld.(*v1alpha1.SharedPolicyGroup)
 		return hash.Calculate(&no.Spec) != hash.Calculate(&oo.Spec)

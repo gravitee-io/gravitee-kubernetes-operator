@@ -73,7 +73,9 @@ func RecordRefs(sub *v1alpha1.Subscription, api core.ApiDefinitionObject, app co
 
 // Response is what Upsert returns: the subscription state APIM answers, and the flags the upsert was sent with.
 type Response struct {
-	State  sdk.SubscriptionState
+	State sdk.SubscriptionState
+	// Answer is APIM's answer to the upsert as received, kept in the status for drift detection.
+	Answer []byte
 	Legacy Legacy
 }
 
