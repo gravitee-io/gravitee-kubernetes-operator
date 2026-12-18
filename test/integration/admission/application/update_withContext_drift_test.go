@@ -58,7 +58,7 @@ const (
 	updatedDescription     = "updated description"
 	remoteDescription      = "remote updated description"
 	localCRDDescription    = "local CRD description"
-	driftDescriptionAssert = `description: "local CRD description" != "remote updated description"`
+	driftDescriptionAssert = "--- GKO\n+++ Remote\n@@\n-description: local CRD description\n+description: remote updated description"
 )
 
 var _ = Describe("Validate drift", labels.WithContext, func() {

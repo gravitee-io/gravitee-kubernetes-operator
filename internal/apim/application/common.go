@@ -79,8 +79,10 @@ func CreateAPIMClient(ctx context.Context, obj *v1alpha1.Application) (*apim.SDK
 // context it was sent to.
 type Response struct {
 	State sdk.ApplicationState
-	OrgID string
-	EnvID string
+	// Answer is APIM's answer to the upsert as received, kept in the status for drift detection.
+	Answer []byte
+	OrgID  string
+	EnvID  string
 	// Legacy is what the upsert was sent with: a legacy application does not become Automation API managed.
 	Legacy Legacy
 }
