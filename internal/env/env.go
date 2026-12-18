@@ -51,6 +51,7 @@ const (
 	WebhookClientCommonNames             = "WEBHOOK_CLIENT_COMMON_NAMES"
 	HttpCLientInsecureSkipCertVerify     = "HTTP_CLIENT_INSECURE_SKIP_CERT_VERIFY"
 	HttpClientTimeoutSeconds             = "HTTP_CLIENT_TIMEOUT_SECONDS"
+	HttpClientMaxResponseBytes           = "HTTP_CLIENT_MAX_RESPONSE_BYTES"
 	HttpClientProxyEnabled               = "HTTP_CLIENT_PROXY_ENABLED"
 	HttpClientUseSystemProxy             = "HTTP_CLIENT_PROXY_USE_SYSTEM_PROXY"
 	HttpClientProxyURL                   = "HTTP_CLIENT_PROXY_URL"
@@ -72,12 +73,16 @@ const (
 	DriftDetectionOnRemoteMissing        = "DRIFT_DETECTION_ON_REMOTE_MISSING"
 	DriftDetectionOnFetchFailure         = "DRIFT_DETECTION_ON_FETCH_FAILURE"
 	MaxConcurrentReconcilesKey           = "MAX_CONCURRENT_RECONCILES"
+	CrossNamespaceSecretRefs             = "CROSS_NAMESPACE_SECRET_REFS"
+	CrossNamespaceConfigMapRefs          = "CROSS_NAMESPACE_CONFIGMAP_REFS"
+	CrossNamespaceRefsAllow              = "allow"
 
 	// This default are applied when running the app locally.
 	defaultWebhookPort             = 9443
 	defaultMetricsPort             = 8080
 	defaultProbesPort              = 8081
 	defaultHttpClientTimeout       = 5
+	defaultHttpClientMaxResponse   = 64 << 20
 	defaultMaxConcurrentReconciles = 4
 
 	ReconcileStrategy = "RECONCILE_STRATEGY"
@@ -119,6 +124,7 @@ var Config = struct {
 	CMTemplate404NS                      string
 	HTTPClientInsecureSkipVerify         bool
 	HTTPClientTimeoutSeconds             int
+	HTTPClientMaxResponseBytes           int64
 	HttpProxy                            HttpProxy
 	HttpClientTrustStorePath             string
 	IngressClasses                       []string
@@ -132,6 +138,10 @@ var Config = struct {
 	EnableTemplating                     bool
 	DriftDetection                       DriftDetection
 	MaxConcurrentReconciles              int
+	// DenyCrossNamespaceSecretRefs and DenyCrossNamespaceConfigMapRefs refuse the Secret refs and the ConfigMap refs
+	// naming another namespace than the resource that declares them.
+	DenyCrossNamespaceSecretRefs    bool
+	DenyCrossNamespaceConfigMapRefs bool
 }{}
 
 func init() {
@@ -155,6 +165,7 @@ func init() {
 	Config.HttpClientTrustStorePath = os.Getenv(HttpClientTruststorePath)
 
 	Config.HTTPClientTimeoutSeconds = parseInt(HttpClientTimeoutSeconds, defaultHttpClientTimeout)
+	Config.HTTPClientMaxResponseBytes = MaxResponseBytes(os.Getenv(HttpClientMaxResponseBytes))
 	Config.EnableMetrics = os.Getenv(EnableMetrics) == TrueString
 	Config.SecureMetrics = os.Getenv(SecureMetrics) == TrueString
 	Config.MetricsCertDir = os.Getenv(MetricsCertDir)
@@ -192,6 +203,15 @@ func init() {
 	Config.DriftDetection.OnRemoteMissing = parseDriftPolicy(DriftDetectionOnRemoteMissing, DriftPolicyDeny)
 	Config.DriftDetection.OnFetchFailure = parseDriftPolicy(DriftDetectionOnFetchFailure, DriftPolicyDeny)
 	Config.MaxConcurrentReconciles = parseInt(MaxConcurrentReconcilesKey, defaultMaxConcurrentReconciles)
+	Config.DenyCrossNamespaceSecretRefs = DenyCrossNamespaceRefs(os.Getenv(CrossNamespaceSecretRefs))
+	Config.DenyCrossNamespaceConfigMapRefs = DenyCrossNamespaceRefs(os.Getenv(CrossNamespaceConfigMapRefs))
+}
+
+// DenyCrossNamespaceRefs reads a cross-namespace refs setting: unset, empty or allow (any case) allows them, anything
+// else denies them, so that a mistyped value keeps refs in their namespace rather than letting them through.
+func DenyCrossNamespaceRefs(value string) bool {
+	v := strings.TrimSpace(value)
+	return v != "" && !strings.EqualFold(v, CrossNamespaceRefsAllow)
 }
 
 func GetMetricsAddr() string {
@@ -203,6 +223,16 @@ func GetMetricsAddr() string {
 
 func GetProbesAddr() string {
 	return fmt.Sprintf(":%d", Config.ProbesPort)
+}
+
+// MaxResponseBytes reads the HTTP_CLIENT_MAX_RESPONSE_BYTES setting: a positive number of bytes, or the
+// 64 MiB default for anything else, so that no setting turns the limit off.
+func MaxResponseBytes(value string) int64 {
+	limit, err := strconv.ParseInt(value, 10, 64)
+	if err != nil || limit <= 0 {
+		return defaultHttpClientMaxResponse
+	}
+	return limit
 }
 
 func parseInt(key string, defaultValue int) int {

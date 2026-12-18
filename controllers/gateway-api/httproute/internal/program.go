@@ -19,7 +19,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	goerrors "errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -35,6 +37,7 @@ import (
 	metaV1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/client-go/util/retry"
+	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	gwAPIv1 "sigs.k8s.io/gateway-api/apis/v1"
 )
@@ -42,7 +45,7 @@ import (
 const (
 	configMapPrefix     = "httproute-"
 	gatewayConfigMapPfx = "gw-route-"
-	gatewayAPIPfx       = "gw-route-"
+	gatewayAPIPfx       = k8s.MergedAPIPrefix
 	maxK8sNameLength    = 253
 	hashSuffixLength    = 8
 	definitionKey       = "definition"
@@ -54,7 +57,7 @@ const (
 	defaultEnvID        = "DEFAULT"
 	managedByKey        = "managed-by"
 	gioTypeKey          = "gio-type"
-	gatewayOwnerKey     = "gateway-owner"
+	gatewayOwnerKey     = k8s.GatewayOwnerLabel
 	routeLabelPrefix    = "httproute.gravitee.io/"
 )
 
@@ -149,6 +152,9 @@ func ProgramConfigMap(ctx context.Context, route *gwAPIv1.HTTPRoute) error {
 		if err != nil {
 			return err
 		}
+		if !k8s.OwnsConfigMap(existing, isRouteOwner(route)) {
+			return fmt.Errorf("%w: [%s/%s]", ErrConfigMapNotManaged, existing.Namespace, existing.Name)
+		}
 		existing.Labels = cm.Labels
 		existing.Data = cm.Data
 		existing.SetOwnerReferences(cm.GetOwnerReferences())
@@ -162,17 +168,26 @@ func ProgramConfigMap(ctx context.Context, route *gwAPIv1.HTTPRoute) error {
 // ---------------------------------------------------------------------------
 
 func ProgramMergedConfigMaps(ctx context.Context, route *gwAPIv1.HTTPRoute) error {
-	for _, gw := range resolveAcceptedParentGateways(ctx, route) {
-		if err := programGatewayMergedConfigMaps(ctx, gw); err != nil {
+	var notReady error
+	for _, gw := range resolveParentGateways(ctx, route) {
+		err := programGatewayMergedConfigMaps(ctx, gw, route)
+		if goerrors.Is(err, k8s.ErrGatewayNotReady) {
+			// The other Gateways of the route do not wait for this one.
+			notReady = err
+			continue
+		}
+		if err != nil {
 			return err
 		}
 	}
 
-	return nil
+	return notReady
 }
 
-func programGatewayMergedConfigMaps(ctx context.Context, gw *gwAPIv1.Gateway) error {
-	allRoutes, err := listRoutesForGateway(ctx, gw)
+func programGatewayMergedConfigMaps(ctx context.Context, gw *gwAPIv1.Gateway, current *gwAPIv1.HTTPRoute) error {
+	ctx = mapper.WithTargetGateway(ctx, gw)
+
+	allRoutes, err := listRoutesForGateway(ctx, gw, current)
 	if err != nil {
 		return err
 	}
@@ -185,10 +200,14 @@ func programGatewayMergedConfigMaps(ctx context.Context, gw *gwAPIv1.Gateway) er
 	if err != nil {
 		return err
 	}
-	groups := groupByOverlappingPaths(mapped)
+	ready, held, err := holdGroups(ctx, gw, groupByOverlappingPaths(mapped), current, buildGroupConfigMapName, &v1.ConfigMap{})
+	if err != nil {
+		return err
+	}
 
-	activeNames := make(map[string]bool)
-	for _, group := range groups {
+	ctx = mapper.IgnoringRollouts(ctx)
+	activeNames := held.names
+	for _, group := range ready {
 		cmName, err := programGroupConfigMap(ctx, gw, group)
 		if err != nil {
 			return err
@@ -196,11 +215,16 @@ func programGatewayMergedConfigMaps(ctx context.Context, gw *gwAPIv1.Gateway) er
 		activeNames[cmName] = true
 	}
 
-	return cleanupStaleMergedConfigMaps(ctx, gw, activeNames)
+	if !held.incomplete {
+		if err := cleanupStaleMergedConfigMaps(ctx, gw, activeNames); err != nil {
+			return err
+		}
+	}
+	return held.notReady
 }
 
 func programGroupConfigMap(ctx context.Context, gw *gwAPIv1.Gateway, group []mappedRoute) (string, error) {
-	merged, err := mergeGroupSpecs(ctx, group)
+	merged, err := mergeGroupSpecs(ctx, gw, group)
 	if err != nil {
 		return "", err
 	}
@@ -257,6 +281,9 @@ func programGroupConfigMap(ctx context.Context, gw *gwAPIv1.Gateway, group []map
 			if getErr != nil {
 				return getErr
 			}
+			if !ownsMergedConfigMap(existing, gw) {
+				return fmt.Errorf("%w: [%s/%s]", ErrConfigMapNotManaged, existing.Namespace, existing.Name)
+			}
 			existing.Labels = cm.Labels
 			existing.Data = cm.Data
 			existing.SetOwnerReferences(cm.GetOwnerReferences())
@@ -277,17 +304,26 @@ func programGroupConfigMap(ctx context.Context, gw *gwAPIv1.Gateway, group []map
 // ---------------------------------------------------------------------------
 
 func ProgramMergedAPIs(ctx context.Context, route *gwAPIv1.HTTPRoute) error {
-	for _, gw := range resolveAcceptedParentGateways(ctx, route) {
-		if err := programGatewayMergedAPIs(ctx, gw); err != nil {
+	var notReady error
+	for _, gw := range resolveParentGateways(ctx, route) {
+		err := programGatewayMergedAPIs(ctx, gw, route)
+		if goerrors.Is(err, k8s.ErrGatewayNotReady) {
+			// The other Gateways of the route do not wait for this one.
+			notReady = err
+			continue
+		}
+		if err != nil {
 			return err
 		}
 	}
 
-	return nil
+	return notReady
 }
 
-func programGatewayMergedAPIs(ctx context.Context, gw *gwAPIv1.Gateway) error {
-	allRoutes, err := listRoutesForGateway(ctx, gw)
+func programGatewayMergedAPIs(ctx context.Context, gw *gwAPIv1.Gateway, current *gwAPIv1.HTTPRoute) error {
+	ctx = mapper.WithTargetGateway(ctx, gw)
+
+	allRoutes, err := listRoutesForGateway(ctx, gw, current)
 	if err != nil {
 		return err
 	}
@@ -300,10 +336,14 @@ func programGatewayMergedAPIs(ctx context.Context, gw *gwAPIv1.Gateway) error {
 	if err != nil {
 		return err
 	}
-	groups := groupByOverlappingPaths(mapped)
+	ready, held, err := holdGroups(ctx, gw, groupByOverlappingPaths(mapped), current, buildGroupAPIName, &v1alpha1.ApiV4Definition{})
+	if err != nil {
+		return err
+	}
 
-	activeNames := make(map[string]bool)
-	for _, group := range groups {
+	ctx = mapper.IgnoringRollouts(ctx)
+	activeNames := held.names
+	for _, group := range ready {
 		apiName, err := programGroupAPI(ctx, gw, group)
 		if err != nil {
 			return err
@@ -311,11 +351,16 @@ func programGatewayMergedAPIs(ctx context.Context, gw *gwAPIv1.Gateway) error {
 		activeNames[apiName] = true
 	}
 
-	return cleanupStaleMergedAPIs(ctx, gw, activeNames)
+	if !held.incomplete {
+		if err := cleanupStaleMergedAPIs(ctx, gw, activeNames); err != nil {
+			return err
+		}
+	}
+	return held.notReady
 }
 
 func programGroupAPI(ctx context.Context, gw *gwAPIv1.Gateway, group []mappedRoute) (string, error) {
-	merged, err := mergeGroupSpecs(ctx, group)
+	merged, err := mergeGroupSpecs(ctx, gw, group)
 	if err != nil {
 		return "", err
 	}
@@ -363,7 +408,11 @@ func programGroupAPI(ctx context.Context, gw *gwAPIv1.Gateway, group []mappedRou
 	return apiName, nil
 }
 
-func mergeGroupSpecs(ctx context.Context, group []mappedRoute) (v1alpha1.ApiV4DefinitionSpec, error) {
+// mergeGroupSpecs merges the specs of group for gw. The merged spec has the tag of gw only: each other
+// Gateway of a route has a merged output of its own, with the routes it accepts.
+func mergeGroupSpecs(
+	ctx context.Context, gw *gwAPIv1.Gateway, group []mappedRoute,
+) (v1alpha1.ApiV4DefinitionSpec, error) {
 	specs := make([]v1alpha1.ApiV4DefinitionSpec, len(group))
 	for i, mr := range group {
 		if len(group) == 1 {
@@ -376,7 +425,9 @@ func mergeGroupSpecs(ctx context.Context, group []mappedRoute) (v1alpha1.ApiV4De
 			specs[i] = mr.spec
 		}
 	}
-	return mapper.MergeSpecs(specs), nil
+	merged := mapper.MergeSpecs(specs)
+	merged.Tags = []string{k8s.BuildTag(gw.Namespace, gw.Name)}
+	return merged, nil
 }
 
 func populatePlanIDs(spec *v1alpha1.ApiV4DefinitionSpec) {
@@ -447,20 +498,80 @@ func cleanupStaleMergedAPIs(ctx context.Context, gw *gwAPIv1.Gateway, activeName
 type mappedRoute struct {
 	route *gwAPIv1.HTTPRoute
 	spec  v1alpha1.ApiV4DefinitionSpec
+	// notReady is set while gateway pods run without the client certificate the route needs.
+	notReady error
 }
 
-func resolveAcceptedParentGateways(ctx context.Context, route *gwAPIv1.HTTPRoute) []*gwAPIv1.Gateway {
+// heldGroups are the groups left as they are until the gateway pods are ready for them.
+type heldGroups struct {
+	// names of the objects the held groups have or will have.
+	names map[string]bool
+	// incomplete tells that a held group has no object yet: the objects its routes come from must stay.
+	incomplete bool
+	// notReady is set when the route being reconciled is in a held group, and must be requeued.
+	notReady error
+}
+
+// holdGroups sets apart the groups whose gateway pods are not ready. A held group never prevents the
+// other groups of the Gateway from being programmed. When the Gateway does not list the current route,
+// deleted or refused, a group is held only if its object exists, so without that route: the others must
+// be written, or the Gateway would keep serving it.
+func holdGroups(
+	ctx context.Context,
+	gw *gwAPIv1.Gateway,
+	groups [][]mappedRoute,
+	current *gwAPIv1.HTTPRoute,
+	nameOf func(*gwAPIv1.Gateway, string) string,
+	obj client.Object,
+) ([][]mappedRoute, heldGroups, error) {
+	held := heldGroups{names: make(map[string]bool)}
+	ready := make([][]mappedRoute, 0, len(groups))
+	isCurrent := func(mr mappedRoute) bool {
+		return current != nil && client.ObjectKeyFromObject(mr.route) == client.ObjectKeyFromObject(current)
+	}
+	listsCurrent := slices.ContainsFunc(groups, func(group []mappedRoute) bool {
+		return slices.ContainsFunc(group, isCurrent)
+	})
+	for _, group := range groups {
+		var notReady error
+		for _, mr := range group {
+			if mr.notReady != nil {
+				notReady = mr.notReady
+			}
+		}
+		if notReady == nil {
+			ready = append(ready, group)
+			continue
+		}
+
+		name := nameOf(gw, buildGroupKey(group))
+		err := k8s.GetClient().Get(ctx, client.ObjectKey{Namespace: gw.Namespace, Name: name}, obj)
+		if client.IgnoreNotFound(err) != nil {
+			return nil, held, err
+		}
+		exists := err == nil
+		if !exists && !listsCurrent {
+			ready = append(ready, group)
+			continue
+		}
+		held.names[name] = true
+		held.incomplete = held.incomplete || !exists
+		if slices.ContainsFunc(group, isCurrent) {
+			held.notReady = notReady
+		}
+	}
+	return ready, held, nil
+}
+
+// resolveParentGateways returns the parent Gateways of route, those that refuse it included: their merged
+// output may still hold a route they accepted before.
+func resolveParentGateways(ctx context.Context, route *gwAPIv1.HTTPRoute) []*gwAPIv1.Gateway {
 	seen := make(map[string]bool)
 	var gateways []*gwAPIv1.Gateway
 
 	for _, ref := range route.Spec.ParentRefs {
 		if !k8s.IsGatewayKind(ref) {
 			continue
-		}
-		if ps := findParentStatus(route, ref); ps != nil {
-			if !k8s.IsAccepted(gateway.WrapRouteParentStatus(ps)) {
-				continue
-			}
 		}
 		gw, err := k8s.ResolveGateway(ctx, route.ObjectMeta, ref)
 		if err != nil {
@@ -487,21 +598,12 @@ func findParentStatus(route *gwAPIv1.HTTPRoute, ref gwAPIv1.ParentReference) *gw
 		if p.ParentRef.Namespace != nil {
 			pNS = string(*p.ParentRef.Namespace)
 		}
-		if p.ParentRef.Name == ref.Name && pNS == refNS && sectionNameEquals(p.ParentRef.SectionName, ref.SectionName) {
+		if p.ParentRef.Name == ref.Name && pNS == refNS &&
+			ptr.Equal(p.ParentRef.SectionName, ref.SectionName) && ptr.Equal(p.ParentRef.Port, ref.Port) {
 			return p
 		}
 	}
 	return nil
-}
-
-func sectionNameEquals(a, b *gwAPIv1.SectionName) bool {
-	if a == nil && b == nil {
-		return true
-	}
-	if a == nil || b == nil {
-		return false
-	}
-	return *a == *b
 }
 
 func mapAllRoutes(ctx context.Context, allRoutes []gwAPIv1.HTTPRoute) ([]mappedRoute, error) {
@@ -514,10 +616,15 @@ func mapAllRoutes(ctx context.Context, allRoutes []gwAPIv1.HTTPRoute) ([]mappedR
 		r := &allRoutes[i]
 		prefix := r.Name + "-"
 		spec, err := mapper.MapSpecWithPrefix(ctx, r, prefix)
+		var notReady error
+		if goerrors.Is(err, k8s.ErrGatewayNotReady) {
+			notReady = err
+			spec, err = mapper.MapSpecWithPrefix(mapper.IgnoringRollouts(ctx), r, prefix)
+		}
 		if err != nil {
 			return nil, err
 		}
-		mapped = append(mapped, mappedRoute{route: r, spec: spec})
+		mapped = append(mapped, mappedRoute{route: r, spec: spec, notReady: notReady})
 	}
 	return mapped, nil
 }
@@ -596,7 +703,12 @@ func buildGroupConfigMapName(gw *gwAPIv1.Gateway, groupKey string) string {
 	return fmt.Sprintf("%s%s-%s", gatewayConfigMapPfx, gwH, grpSuffix)
 }
 
-func listRoutesForGateway(ctx context.Context, gw *gwAPIv1.Gateway) ([]gwAPIv1.HTTPRoute, error) {
+// listRoutesForGateway lists the routes gw accepts. The status of the route being reconciled is written
+// after it is programmed, so current replaces the copy read from the cache. A route with no status yet is
+// left out, its own reconcile adds it.
+func listRoutesForGateway(
+	ctx context.Context, gw *gwAPIv1.Gateway, current *gwAPIv1.HTTPRoute,
+) ([]gwAPIv1.HTTPRoute, error) {
 	list := &gwAPIv1.HTTPRouteList{}
 	if err := k8s.GetClient().List(ctx, list); err != nil {
 		return nil, err
@@ -608,27 +720,23 @@ func listRoutesForGateway(ctx context.Context, gw *gwAPIv1.Gateway) ([]gwAPIv1.H
 		if !route.DeletionTimestamp.IsZero() {
 			continue
 		}
-		if referencesGatewayByNameNs(route, gw) {
-			attached = append(attached, list.Items[i])
+		if current != nil && client.ObjectKeyFromObject(route) == client.ObjectKeyFromObject(current) {
+			route = current
+		}
+		if isAcceptedByGateway(route, gw) {
+			attached = append(attached, *route)
 		}
 	}
 	return attached, nil
 }
 
-func referencesGatewayByNameNs(route *gwAPIv1.HTTPRoute, gw *gwAPIv1.Gateway) bool {
+// isAcceptedByGateway reports whether a parent ref of route that designates gw is accepted.
+func isAcceptedByGateway(route *gwAPIv1.HTTPRoute, gw *gwAPIv1.Gateway) bool {
 	for _, ref := range route.Spec.ParentRefs {
-		if !k8s.IsGatewayKind(ref) {
+		if !k8s.ReferencesGateway(route, []gwAPIv1.ParentReference{ref}, gw) {
 			continue
 		}
-		if string(ref.Name) != gw.Name {
-			continue
-		}
-		refNS := ref.Namespace
-		if refNS == nil {
-			if route.Namespace == gw.Namespace {
-				return true
-			}
-		} else if string(*refNS) == gw.Namespace {
+		if status := findParentStatus(route, ref); status != nil && k8s.IsAccepted(gateway.WrapRouteParentStatus(status)) {
 			return true
 		}
 	}
@@ -665,6 +773,33 @@ func cleanupStaleMergedConfigMaps(ctx context.Context, gw *gwAPIv1.Gateway, acti
 		}
 	}
 	return nil
+}
+
+// ErrConfigMapNotManaged is returned when a ConfigMap of the name the operator writes a route's gateway
+// definition to already exists and the operator did not write it. It is left unchanged.
+var ErrConfigMapNotManaged = goerrors.New("ConfigMap already exists and is not managed by the operator")
+
+// ownsMergedConfigMap reports whether the operator wrote cm for routes merged on gw. Such a ConfigMap has
+// no owner when its routes all live in another namespace than gw: the gateway-owner label, which only
+// the operator's merged ConfigMaps carry, then stands for it.
+func ownsMergedConfigMap(cm *v1.ConfigMap, gw *gwAPIv1.Gateway) bool {
+	if cm.Labels[gatewayOwnerKey] != gatewayHash(gw) {
+		return false
+	}
+	if len(cm.OwnerReferences) > 0 {
+		return k8s.OwnsConfigMap(cm, isHTTPRouteOwner)
+	}
+	return cm.Labels[managedByKey] == core.CRDGroup && cm.Labels[gioTypeKey] != ""
+}
+
+func isHTTPRouteOwner(ref metaV1.OwnerReference) bool {
+	return ref.Kind == k8s.GwAPIv1HTTPRouteKind && ref.APIVersion == gwAPIv1.GroupVersion.String()
+}
+
+func isRouteOwner(route *gwAPIv1.HTTPRoute) func(metaV1.OwnerReference) bool {
+	return func(ref metaV1.OwnerReference) bool {
+		return isHTTPRouteOwner(ref) && ref.Name == route.Name
+	}
 }
 
 func buildConfigMapName(route *gwAPIv1.HTTPRoute) string {
@@ -710,11 +845,11 @@ func CleanupMergedResources(ctx context.Context, route *gwAPIv1.HTTPRoute) error
 		}
 		switch {
 		case env.Config.GatewayAPISkipAPIDefinition:
-			if err := programGatewayMergedConfigMaps(ctx, gw); err != nil {
+			if err := programGatewayMergedConfigMaps(ctx, gw, nil); err != nil {
 				return err
 			}
 		default:
-			if err := programGatewayMergedAPIs(ctx, gw); err != nil {
+			if err := programGatewayMergedAPIs(ctx, gw, nil); err != nil {
 				return err
 			}
 		}
