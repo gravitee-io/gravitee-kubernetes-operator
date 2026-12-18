@@ -50,6 +50,10 @@ const (
 	UserGatewayConfigFile       = DefaultGatewayConfigPath + "user.yml"
 	DefaultGatewayCAPath        = "/opt/graviteeio-gateway/ca/"
 
+	DefaultGatewayBackendClientCertPath = "/opt/graviteeio-gateway/backend-client/"
+	backendClientCertVolumeName         = "backend-client-cert"
+	BackendClientCertAnnotation         = "gravitee.io/backend-client-cert"
+
 	DefaultLicenseMountPath = "/opt/graviteeio-gateway/license"
 
 	InstanceLabelKey  = "app.kubernetes.io/instance"
