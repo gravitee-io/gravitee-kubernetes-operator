@@ -127,6 +127,7 @@ func decodedDescription(payload string) string {
 var _ = Describe("ResourceLifecycle.Reconcile stores APIM's answer", func() {
 	DescribeTable("after a write, whatever drift detection says",
 		func(annotations map[string]string) {
+			withGlobalDrift(true)
 			answer := answerWith("Orders v1")
 			cli := newAPIV4Cluster(newAPIV4("api", annotations))
 
@@ -134,7 +135,7 @@ var _ = Describe("ResourceLifecycle.Reconcile stores APIM's answer", func() {
 
 			Expect(decodedDescription(api.GetRemotePayload())).To(Equal("Orders v1"))
 		},
-		Entry("with drift detection on", map[string]string{core.DriftDetectionAnnotation: env.TrueString}),
+		Entry("with drift detection on", nil),
 		Entry("with drift detection off", map[string]string{core.DriftDetectionAnnotation: env.FalseString}),
 	)
 
@@ -177,6 +178,7 @@ var _ = Describe("ResourceLifecycle.Reconcile stores APIM's answer", func() {
 		templating := env.Config.EnableTemplating
 		env.Config.EnableTemplating = true
 		DeferCleanup(func() { env.Config.EnableTemplating = templating })
+		withGlobalDrift(true)
 		api := newAPIV4("api", map[string]string{core.DriftDetectionAnnotation: env.FalseString})
 		api.Spec.Description = new("[[ secret `client/token` ]]")
 		api.SetRemotePayload("previous")
@@ -203,15 +205,11 @@ var _ = Describe("ResourceLifecycle.Reconcile stores APIM's answer", func() {
 
 var _ = Describe("ResourceLifecycle.Reconcile with a stored answer and drift detection on", func() {
 	DescribeTable("fails on a secret template, without writing to APIM",
-		func(annotations map[string]string, globalDrift bool) {
+		func(annotations map[string]string) {
 			templating := env.Config.EnableTemplating
 			env.Config.EnableTemplating = true
-			drift := env.Config.DriftDetection.Enabled
-			env.Config.DriftDetection.Enabled = globalDrift
-			DeferCleanup(func() {
-				env.Config.EnableTemplating = templating
-				env.Config.DriftDetection.Enabled = drift
-			})
+			DeferCleanup(func() { env.Config.EnableTemplating = templating })
+			withGlobalDrift(true)
 			api := newAPIV4("api", annotations)
 			api.Spec.Context = &refs.NamespacedName{Name: "dev-ctx", Namespace: testNs}
 			api.Spec.Description = new("[[ secret `client/token` ]]")
@@ -234,15 +232,17 @@ var _ = Describe("ResourceLifecycle.Reconcile with a stored answer and drift det
 			Expect(accepted.Message).To(ContainSubstring("secret templates are not allowed when drift detection is enabled"))
 			Expect(stored.GetRemotePayload()).To(BeEmpty())
 		},
-		Entry("by annotation", map[string]string{core.DriftDetectionAnnotation: env.TrueString}, false),
-		Entry("in the global configuration", nil, true),
+		Entry("in the global configuration", nil),
+		Entry("under bypassAfter, which does not turn it off",
+			map[string]string{core.DriftDetectionAnnotation: bypassAfter72h}),
 	)
 
 	It("fails on a secret template of a resource that reaches APIM through another resource's context", func() {
 		templating := env.Config.EnableTemplating
 		env.Config.EnableTemplating = true
 		DeferCleanup(func() { env.Config.EnableTemplating = templating })
-		api := newAPIV4("api", map[string]string{core.DriftDetectionAnnotation: env.TrueString})
+		withGlobalDrift(true)
+		api := newAPIV4("api", nil)
 		api.Spec.Description = new("[[ secret `client/token` ]]")
 		cli := newAPIV4Cluster(api, &corev1.Secret{
 			ObjectMeta: metav1.ObjectMeta{Name: "client", Namespace: testNs},
@@ -267,7 +267,8 @@ var _ = Describe("ResourceLifecycle.Reconcile with a stored answer and drift det
 		templating := env.Config.EnableTemplating
 		env.Config.EnableTemplating = true
 		DeferCleanup(func() { env.Config.EnableTemplating = templating })
-		api := newAPIV4("api", map[string]string{core.DriftDetectionAnnotation: env.TrueString})
+		withGlobalDrift(true)
+		api := newAPIV4("api", nil)
 		api.Spec.Description = new("[[ secret `client/token` ]]")
 		cli := newAPIV4Cluster(api, &corev1.Secret{
 			ObjectMeta: metav1.ObjectMeta{Name: "client", Namespace: testNs},
