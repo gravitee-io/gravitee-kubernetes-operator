@@ -17,6 +17,7 @@ package drift
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/dictionary"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
@@ -25,6 +26,7 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/env"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/errors"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s/dynamic"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/template"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -50,6 +52,7 @@ const (
 	removedKeySecret   = "[[ secret `client/removed` ]]"
 	emptiedKeySecret   = "[[ secret `client/emptied` ]]"
 	unreadableSecret   = "[[ secret `unreadable/value` ]]"
+	unsupportedForm    = "[[ printf `%s` (secret `client/current`) ]]"
 )
 
 var _ = Describe("Drift detection on templated values", func() {
@@ -125,6 +128,26 @@ var _ = Describe("Drift detection on templated values", func() {
 		Entry("the key was emptied in the Secret", emptiedKeySecret),
 	)
 
+	It("skips drift detection with a warning when the old version holds an unsupported template form", func() {
+		errs := validateTemplated(unsupportedForm, currentSecret, "changed-in-apim")
+
+		Expect(errs.Severe).To(BeEmpty())
+		Expect(errs.Warning).To(ConsistOf(HaveField("Message", And(
+			ContainSubstring("drift detection skipped, the previous version no longer resolves"),
+			ContainSubstring("is not supported, only [[ secret")))))
+	})
+
+	It("refuses an update whose new version holds an unsupported template form", func() {
+		updated := templatedDictionary(unsupportedForm)
+
+		errs := validate(admissionRequest(updated), templatedDictionary(unsupportedForm), updated,
+			"current-value", noRefs)
+
+		Expect(errs.Severe).To(ConsistOf(HaveField("Message", And(
+			ContainSubstring("could not compile templates for 'new' CRD"),
+			ContainSubstring("is not supported")))))
+	})
+
 	It("refuses the update when a Secret of the old version cannot be read", func() {
 		errs := validateTemplated(unreadableSecret, currentSecret, "changed-in-apim")
 
@@ -158,6 +181,8 @@ var _ = Describe("Drift detection on templated values", func() {
 		},
 		Entry("a referenced object deleted since skips drift with a warning",
 			errors.NewResolveRefError(apierrors.NewNotFound(schema.GroupResource{Resource: "apiresources"}, "gone")), true),
+		Entry("a reference to another namespace, denied since, skips drift with a warning",
+			errors.NewResolveRefError(fmt.Errorf("Secret [platform/cert] %w [default]", dynamic.ErrRefInOtherNamespace)), true),
 		Entry("a referenced object that cannot be read refuses the update",
 			errors.NewResolveRefError(apierrors.NewTimeoutError("the API server did not answer in time", 1)), false),
 	)
