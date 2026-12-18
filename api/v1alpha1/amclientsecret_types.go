@@ -58,6 +58,9 @@ type AMClientSecretStatus struct {
 	// Left empty when the payload is too large.
 	// +kubebuilder:validation:Optional
 	LastRemotePayload string `json:"lastRemotePayload,omitempty"`
+	// When the operator last applied the resource successfully.
+	// +kubebuilder:validation:Optional
+	LastAppliedAt *metav1.Time `json:"lastAppliedAt,omitempty"`
 }
 
 func (s *AMClientSecretStatus) DeepCopyFrom(obj client.Object) error {
@@ -186,4 +189,12 @@ func (c *AMClientSecret) GetRemotePayload() string {
 
 func (c *AMClientSecret) SetRemotePayload(payload string) {
 	c.Status.LastRemotePayload = payload
+}
+
+func (c *AMClientSecret) GetLastAppliedAt() *metav1.Time {
+	return c.Status.LastAppliedAt
+}
+
+func (c *AMClientSecret) SetLastAppliedAt(at metav1.Time) {
+	c.Status.LastAppliedAt = &at
 }
