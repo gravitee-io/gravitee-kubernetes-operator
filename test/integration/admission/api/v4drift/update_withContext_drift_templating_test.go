@@ -18,8 +18,6 @@ import (
 	"context"
 
 	admissionv4 "github.com/gravitee-io/gravitee-kubernetes-operator/internal/admission/api/v4"
-	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
-	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/env"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/test/internal/integration/constants"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/test/internal/integration/fixture"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/test/internal/integration/labels"
@@ -55,7 +53,6 @@ var _ = Describe("Validate drift for templated APIs", labels.WithContext, func()
 			WithContext(constants.ContextWithCredentialsFile).
 			Build()
 		api := fixtures.APIv4
-		api.Annotations = map[string]string{core.DriftDetectionAnnotation: env.TrueString}
 		fixtures.APIv4 = nil
 		fixtures.Apply()
 

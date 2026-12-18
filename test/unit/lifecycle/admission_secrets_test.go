@@ -38,10 +38,14 @@ func withSecretTemplates(ns string) {
 	templating := env.Config.EnableTemplating
 	env.Config.EnableTemplating = true
 	DeferCleanup(func() { env.Config.EnableTemplating = templating })
-	newCluster(&corev1.Secret{
+	newCluster(clientSecret(ns))
+}
+
+func clientSecret(ns string) *corev1.Secret {
+	return &corev1.Secret{
 		ObjectMeta: metav1.ObjectMeta{Name: "client", Namespace: ns},
 		Data:       map[string][]byte{"token": []byte("s3cr3t")},
-	})
+	}
 }
 
 func withGlobalDrift(enabled bool) {
@@ -71,18 +75,16 @@ var _ = Describe("AdmissionLifecycle with a stored answer refuses secret templat
 
 	BeforeEach(func() {
 		withSecretTemplates("ns")
-		withGlobalDrift(false)
+		withGlobalDrift(true)
 	})
 
-	It("refuses a create with drift detection on by annotation", func() {
-		errs := storingAdmission().ValidateCreate(ctx, groupWithSecret(env.TrueString))
+	It("refuses a create under bypassAfter: the write would store the secret's value", func() {
+		errs := storingAdmission().ValidateCreate(ctx, groupWithSecret(bypassAfter72h))
 
 		Expect(errs.Severe).To(ConsistOf(HaveField("Message", ContainSubstring(secretWithDriftMessage))))
 	})
 
 	It("refuses a create with drift detection on in the global configuration", func() {
-		withGlobalDrift(true)
-
 		errs := storingAdmission().ValidateCreate(ctx, groupWithSecret(""))
 
 		Expect(errs.Severe).To(ConsistOf(HaveField("Message", ContainSubstring(secretWithDriftMessage))))
@@ -90,8 +92,7 @@ var _ = Describe("AdmissionLifecycle with a stored answer refuses secret templat
 
 	It("refuses an update with drift detection on", func() {
 		old := synced(newGroup("g1", "ns"))
-		old.Annotations = map[string]string{core.DriftDetectionAnnotation: env.TrueString}
-		edited := synced(groupWithSecret(env.TrueString))
+		edited := synced(groupWithSecret(""))
 
 		errs := storingAdmission().ValidateUpdate(ctx, old, edited)
 
@@ -104,7 +105,6 @@ var _ = Describe("AdmissionLifecycle with a stored answer refuses secret templat
 			return template.Compile(ctx, groupWithSecret(""), false)
 		}
 		g := newGroup("g1", "ns")
-		g.Annotations = map[string]string{core.DriftDetectionAnnotation: env.TrueString}
 
 		errs := a.ValidateCreate(ctx, g)
 
@@ -112,7 +112,7 @@ var _ = Describe("AdmissionLifecycle with a stored answer refuses secret templat
 	})
 
 	It("refuses a secret template on a resource that reaches APIM through another resource's context", func() {
-		g := groupWithSecret(env.TrueString)
+		g := groupWithSecret("")
 		g.Spec.Context = nil
 
 		errs := storingAdmission().ValidateCreate(ctx, g)
@@ -123,7 +123,7 @@ var _ = Describe("AdmissionLifecycle with a stored answer refuses secret templat
 	It("admits a secret template on a resource that reaches no APIM: nothing is stored", func() {
 		a := storingAdmission()
 		a.ClientFactory = func(context.Context, *v1alpha1.Group) (*testClient, error) { return nil, nil }
-		g := groupWithSecret(env.TrueString)
+		g := groupWithSecret("")
 		g.Spec.Context = nil
 
 		errs := a.ValidateCreate(ctx, g)
@@ -137,6 +137,14 @@ var _ = Describe("AdmissionLifecycle with a stored answer refuses secret templat
 		Expect(errs.IsSevere()).To(BeFalse())
 	})
 
+	It("admits a secret template with drift detection globally off", func() {
+		withGlobalDrift(false)
+
+		errs := storingAdmission().ValidateCreate(ctx, groupWithSecret(""))
+
+		Expect(errs.IsSevere()).To(BeFalse())
+	})
+
 	It("admits a configmap template with drift detection on", func() {
 		newCluster(&corev1.ConfigMap{
 			ObjectMeta: metav1.ObjectMeta{Name: "settings", Namespace: "ns"},
@@ -144,7 +152,6 @@ var _ = Describe("AdmissionLifecycle with a stored answer refuses secret templat
 		})
 		g := newGroup("g1", "ns")
 		g.Spec.Type = &group.Type{Name: "[[ configmap `settings/name` ]]"}
-		g.Annotations = map[string]string{core.DriftDetectionAnnotation: env.TrueString}
 
 		errs := storingAdmission().ValidateCreate(ctx, g)
 
@@ -152,7 +159,7 @@ var _ = Describe("AdmissionLifecycle with a stored answer refuses secret templat
 	})
 
 	It("leaves a resource without a stored answer alone", func() {
-		errs := minimalAdmission(&testClient{}).ValidateCreate(ctx, groupWithSecret(env.TrueString))
+		errs := minimalAdmission(&testClient{}).ValidateCreate(ctx, groupWithSecret(""))
 
 		Expect(errs.IsSevere()).To(BeFalse())
 	})
