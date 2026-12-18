@@ -21,9 +21,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"text/template"
+	"text/template/parse"
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/env"
@@ -48,6 +50,7 @@ type ctxKey string
 const objectIDCtxKey = ctxKey("gravitee.io/templating/objectId")
 const objectAnnotationKey = ctxKey("gravitee.io/templating/annotationKey")
 const resolvedSecretsKey = ctxKey("gravitee.io/templating/resolvedSecrets")
+const templatedFieldsKey = ctxKey("gravitee.io/templating/templatedFields")
 const totalReferenceKey = "gravitee.io/references"
 
 func Compile(ctx context.Context, obj client.Object, updateObjectMetadata bool) error {
@@ -74,6 +77,36 @@ func Compile(ctx context.Context, obj client.Object, updateObjectMetadata bool) 
 func WithSecretRecorder(ctx context.Context) (context.Context, func() []string) {
 	secrets := new([]string)
 	return context.WithValue(ctx, resolvedSecretsKey, secrets), func() []string { return *secrets }
+}
+
+// WithFieldRecorder returns a context in which the path of every field holding a template is recorded,
+// and a function returning the paths recorded so far, sorted and without duplicates.
+func WithFieldRecorder(ctx context.Context) (context.Context, func() []string) {
+	fields := new([]string)
+	return context.WithValue(ctx, templatedFieldsKey, fields), func() []string {
+		recorded := slices.Clone(*fields)
+		slices.Sort(recorded)
+		return slices.Compact(recorded)
+	}
+}
+
+func recordField(ctx context.Context, path string) {
+	if fields, ok := ctx.Value(templatedFieldsKey).(*[]string); ok {
+		*fields = append(*fields, path)
+	}
+}
+
+// holdsAction tells a string holding a template from plain text.
+func holdsAction(tree *parse.Tree) bool {
+	if tree == nil || tree.Root == nil {
+		return false
+	}
+	for _, node := range tree.Root.Nodes {
+		if node.Type() != parse.NodeText {
+			return true
+		}
+	}
+	return false
 }
 
 // notFoundError keeps the short message of a missing Secret or ConfigMap and the Kubernetes error
@@ -171,7 +204,7 @@ func ReleaseReferences(ctx context.Context, obj client.Object) error {
 	return nil
 }
 
-func exec(ctx context.Context, text, ns string, updateObjectMetadata bool) (string, error) {
+func exec(ctx context.Context, path, text, ns string, updateObjectMetadata bool) (string, error) {
 	funcMap := map[string]interface{}{
 		"configmap": func(name string) (string, error) {
 			return resolveConfigmap(ctx, ns, name, updateObjectMetadata)
@@ -184,6 +217,9 @@ func exec(ctx context.Context, text, ns string, updateObjectMetadata bool) (stri
 	t, err := template.New("gko").Funcs(template.FuncMap(funcMap)).Delims("[[", "]]").Parse(text)
 	if err != nil {
 		return "", err
+	}
+	if holdsAction(t.Tree) {
+		recordField(ctx, path)
 	}
 
 	buf := new(bytes.Buffer)

@@ -25,7 +25,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-type valMapper func(interface{}) (interface{}, error)
+// valMapper maps a scalar value. path is the field holding it, as spec.a.b[2].c.
+type valMapper func(path string, val interface{}) (interface{}, error)
 
 func traverse(ctx context.Context, obj client.Object, updateObjectMetadata bool) (interface{}, error) {
 	inner, err := runtime.DefaultUnstructuredConverter.ToUnstructured(obj)
@@ -45,9 +46,9 @@ func traverse(ctx context.Context, obj client.Object, updateObjectMetadata bool)
 	cp["status"] = nil
 	cp["metadata"] = nil
 
-	result, err := doTraverse(cp, func(val interface{}) (interface{}, error) {
+	result, err := doTraverse(cp, "", func(path string, val interface{}) (interface{}, error) {
 		if v, ok := val.(string); ok {
-			return exec(ctx, v, ns, updateObjectMetadata)
+			return exec(ctx, path, v, ns, updateObjectMetadata)
 		}
 
 		return val, nil
@@ -67,11 +68,11 @@ func traverse(ctx context.Context, obj client.Object, updateObjectMetadata bool)
 	return inner, nil
 }
 
-func doTraverse(obj interface{}, mapper valMapper) (interface{}, error) {
+func doTraverse(obj interface{}, path string, mapper valMapper) (interface{}, error) {
 	switch val := obj.(type) {
 	case map[string]interface{}:
 		for k, v := range val {
-			mapped, err := doTraverse(v, mapper)
+			mapped, err := doTraverse(v, childPath(path, k), mapper)
 			if err != nil {
 				return nil, err
 			}
@@ -79,18 +80,25 @@ func doTraverse(obj interface{}, mapper valMapper) (interface{}, error) {
 		}
 	case []interface{}:
 		for i, v := range val {
-			mapped, err := doTraverse(v, mapper)
+			mapped, err := doTraverse(v, fmt.Sprintf("%s[%d]", path, i), mapper)
 			if err != nil {
 				return nil, err
 			}
 			val[i] = mapped
 		}
 	default:
-		mapped, err := mapper(val)
+		mapped, err := mapper(path, val)
 		if err != nil {
 			return nil, err
 		}
 		return mapped, nil
 	}
 	return obj, nil
+}
+
+func childPath(path, key string) string {
+	if path == "" {
+		return key
+	}
+	return path + "." + key
 }

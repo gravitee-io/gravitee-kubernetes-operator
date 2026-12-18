@@ -22,12 +22,19 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-func CompileAndValidateTemplate(ctx context.Context, obj client.Object) *errors.AdmissionError {
-	err := template.Compile(ctx, obj, false)
+const templatingDeprecated = "%s: templating is deprecated. Use a secret provider."
 
-	if err != nil {
-		return errors.NewSeveref("%s", err.Error())
+// CompileAndValidateTemplate compiles the templates of obj in place. A template that does not resolve is
+// a severe error; every field holding one is reported in a deprecation warning that names it.
+func CompileAndValidateTemplate(ctx context.Context, obj client.Object) *errors.AdmissionErrors {
+	errs := errors.NewAdmissionErrors()
+	ctx, fields := template.WithFieldRecorder(ctx)
+	if err := template.Compile(ctx, obj, false); err != nil {
+		errs.AddSevere(err.Error())
+		return errs
 	}
-
-	return nil
+	for _, field := range fields() {
+		errs.AddWarningf(templatingDeprecated, field)
+	}
+	return errs
 }

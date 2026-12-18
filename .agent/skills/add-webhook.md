@@ -160,7 +160,7 @@ func validateCreate(ctx context.Context, obj *v1alpha1.MyResource) *errors.Admis
 
 	// 1. Templates. Must be first: it also compiles [[ ]] values into the object,
 	//    so every later check sees resolved values.
-	errs.Add(admission.CompileAndValidateTemplate(ctx, obj))
+	errs.MergeWith(admission.CompileAndValidateTemplate(ctx, obj))
 	if errs.IsSevere() {
 		return errs
 	}
@@ -192,7 +192,8 @@ func validateCreate(ctx context.Context, obj *v1alpha1.MyResource) *errors.Admis
 ```
 
 **1 — Templates.** `admission.CompileAndValidateTemplate` calls `template.Compile(ctx, obj, false)`
-and turns a failure into a severe error. It mutates the object, which is precisely why it runs
+and turns a failure into a severe error. Otherwise it returns one deprecation warning per field holding
+a template (`spec.<path>: templating is deprecated. Use a secret provider.`). It mutates the object, which is precisely why it runs
 first: every subsequent check must see the resolved value, not the literal
 ``[[ secret `my-secret/token` ]]``.
 

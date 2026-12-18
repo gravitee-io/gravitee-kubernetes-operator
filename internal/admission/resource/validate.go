@@ -27,13 +27,13 @@ func validateCreate(ctx context.Context, res *v1alpha1.ApiResource) *errors.Admi
 	errs := errors.NewAdmissionErrors()
 
 	// Should be the first validation, it will also compile the templates internally
-	tmpErr := admission.CompileAndValidateTemplate(ctx, res)
-	if tmpErr != nil {
-		errs.Add(tmpErr)
+	errs.MergeWith(admission.CompileAndValidateTemplate(ctx, res))
+	if errs.IsSevere() {
 		return errs
 	}
 
-	return ValidateModel(ctx, res)
+	errs.MergeWith(ValidateModel(ctx, res))
+	return errs
 }
 
 func ValidateModel(ctx context.Context, res core.ResourceModel) *errors.AdmissionErrors {

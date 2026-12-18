@@ -43,10 +43,7 @@ func validateCreate(ctx context.Context, mCtx *v1alpha1.ManagementContext) *erro
 	errs := errors.NewAdmissionErrors()
 
 	// Should be the first validation, it will also compile the templates internally
-	tmpErr := admission.CompileAndValidateTemplate(ctx, mCtx)
-	if tmpErr != nil {
-		errs.Add(tmpErr)
-	}
+	errs.MergeWith(admission.CompileAndValidateTemplate(ctx, mCtx))
 
 	if !mCtx.HasCloud() || !mCtx.GetCloud().IsEnabled() {
 		errs.Add(validateRequiredField(mCtx))
