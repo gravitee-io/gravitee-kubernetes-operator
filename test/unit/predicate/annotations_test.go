@@ -42,6 +42,10 @@ func application(key, value string) client.Object {
 	return withAnnotation(&v1alpha1.Application{ObjectMeta: metav1.ObjectMeta{Name: "app", Namespace: "default"}}, key, value)
 }
 
+func dict(key, value string) client.Object {
+	return withAnnotation(&v1alpha1.Dictionary{ObjectMeta: metav1.ObjectMeta{Name: "dict", Namespace: "default"}}, key, value)
+}
+
 func grp(key, value string) client.Object {
 	return withAnnotation(&v1alpha1.Group{
 		ObjectMeta: metav1.ObjectMeta{Name: "grp", Namespace: "default"},
@@ -62,6 +66,8 @@ var _ = Describe("LastSpecHashPredicate ignore annotations", func() {
 		Entry("ApiV4Definition drift detection turned back on", apiV4, core.DriftDetectionAnnotation, "false", ""),
 		Entry("Application ignore-groups added", application, core.IgnoreGroupsAnnotation, "", "true"),
 		Entry("Group ignore-members flipped", grp, core.IgnoreMembersAnnotation, "true", "false"),
+		Entry("Dictionary drift detection turned off", dict, core.DriftDetectionAnnotation, "", "false"),
+		Entry("Dictionary drift detection turned back on", dict, core.DriftDetectionAnnotation, "false", ""),
 	)
 
 	DescribeTable("skips an update when neither spec nor annotation changes",
@@ -71,6 +77,7 @@ var _ = Describe("LastSpecHashPredicate ignore annotations", func() {
 		Entry("ApiV4Definition", apiV4, core.IgnoreGroupsAnnotation),
 		Entry("Application", application, core.IgnoreGroupsAnnotation),
 		Entry("Group", grp, core.IgnoreMembersAnnotation),
+		Entry("Dictionary", dict, core.DriftDetectionAnnotation),
 	)
 
 	It("ignores an unrelated annotation", func() {
