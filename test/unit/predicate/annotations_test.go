@@ -62,6 +62,8 @@ var _ = Describe("LastSpecHashPredicate ignore annotations", func() {
 		Entry("ApiV4Definition drift detection turned back on", apiV4, core.DriftDetectionAnnotation, "false", ""),
 		Entry("Application ignore-groups added", application, core.IgnoreGroupsAnnotation, "", "true"),
 		Entry("Group ignore-members flipped", grp, core.IgnoreMembersAnnotation, "true", "false"),
+		Entry("Group drift detection turned off", grp, core.DriftDetectionAnnotation, "", "false"),
+		Entry("Group drift detection turned back on", grp, core.DriftDetectionAnnotation, "false", ""),
 	)
 
 	DescribeTable("skips an update when neither spec nor annotation changes",

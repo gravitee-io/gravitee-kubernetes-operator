@@ -31,6 +31,7 @@ var _ core.ContextAwareObject = &Group{}
 var _ core.Spec = &GroupSpec{}
 var _ core.Status = &GroupStatus{}
 var _ core.ConditionAware = &Group{}
+var _ core.RemotePayloadAware = &Group{}
 
 // +kubebuilder:object:generate=true
 type GroupSpec struct {
@@ -44,6 +45,14 @@ func (spec *GroupSpec) Hash() string {
 
 type GroupStatus struct {
 	group.Status `json:",inline"`
+	// The group APIM answered at the operator's last write, as its version, then gzip then base64 of its JSON.
+	// Drift detection compares the resource only on the paths APIM changed since.
+	// Left empty when the payload is too large.
+	// +kubebuilder:validation:Optional
+	LastRemotePayload string `json:"lastRemotePayload,omitempty"`
+	// When the operator last applied the resource successfully.
+	// +kubebuilder:validation:Optional
+	LastAppliedAt *metav1.Time `json:"lastAppliedAt,omitempty"`
 }
 
 func (s *GroupStatus) DeepCopyFrom(obj client.Object) error {
@@ -93,6 +102,22 @@ type GroupList struct {
 	metav1.TypeMeta `json:",inline"`
 	metav1.ListMeta `json:"metadata,omitempty"`
 	Items           []Group `json:"items"`
+}
+
+func (g *Group) GetRemotePayload() string {
+	return g.Status.LastRemotePayload
+}
+
+func (g *Group) SetRemotePayload(payload string) {
+	g.Status.LastRemotePayload = payload
+}
+
+func (g *Group) GetLastAppliedAt() *metav1.Time {
+	return g.Status.LastAppliedAt
+}
+
+func (g *Group) SetLastAppliedAt(at metav1.Time) {
+	g.Status.LastAppliedAt = &at
 }
 
 func (g *Group) GetRef() core.ObjectRef {
