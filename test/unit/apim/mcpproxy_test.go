@@ -159,6 +159,16 @@ var _ = Describe("MCP proxy", func() {
 			Expect(*toMcpProxyDTO(proxy).State).To(Equal(sdk.AimMcpProxyLifecycleStateSTARTED))
 		})
 
+		It("sends the sharding tags as declared", func() {
+			proxy := newMcpProxy(nil)
+			proxy.Spec.Tags = []string{"europe", "asia"}
+			Expect(marshal(toMcpProxyDTO(proxy).Tags)).To(MatchJSON(`["europe", "asia"]`))
+		})
+
+		It("leaves the sharding tags out when the manifest has none", func() {
+			Expect(marshal(toMcpProxyDTO(newMcpProxy(nil)))).ToNot(ContainSubstring(`"tags"`))
+		})
+
 		DescribeTable("sends no upstream auth for a passthrough proxy",
 			func(auth *mcpproxy.UpstreamAuth) {
 				Expect(toMcpProxyDTO(newMcpProxy(auth)).Proxy.UpstreamAuth).To(BeNil())
@@ -218,6 +228,10 @@ var _ = Describe("MCP proxy", func() {
 				Type:   mcpproxy.PlanSecurityOAuth2,
 				OAuth2: &mcpproxy.PlanOAuth2{Provider: "am", Scopes: []string{"repo:read"}},
 			}, `{"type": "OAUTH2", "provider": "am", "scopes": ["repo:read"]}`),
+			Entry("OAUTH2 requiring a subscription", mcpproxy.PlanSecurity{
+				Type:   mcpproxy.PlanSecurityOAuth2,
+				OAuth2: &mcpproxy.PlanOAuth2{Provider: "am", RequireSubscription: true},
+			}, `{"type": "OAUTH2", "provider": "am", "requireSubscription": true}`),
 		)
 
 		It("drops the platform default flow execution", func() {
@@ -390,6 +404,25 @@ var _ = Describe("MCP proxy", func() {
 				},
 				"plans": [{"name": "gold", "security": {"type": "API_KEY", "source": "HEADER"}}]
 			}`))
+		})
+	})
+
+	Describe("STUDIO wire mapping of the platform flows and the caller's credential", func() {
+		It("sends filterToolsList only when it is on", func() {
+			studio := newMcpStudio()
+			Expect(toMcpProxyDTO(studio).Studio.FilterToolsList).To(BeNil())
+
+			studio.Spec.Studio.FilterToolsList = true
+			Expect(toMcpProxyDTO(studio).Studio.FilterToolsList).To(Equal(new(true)))
+		})
+
+		It("flattens a PASSTHROUGH entry", func() {
+			studio := newMcpStudio()
+			studio.Spec.Studio.UpstreamAuth[0].Auth = mcpproxy.UpstreamAuth{Type: mcpproxy.UpstreamAuthTypePassthrough}
+			Expect(marshal(toMcpProxyDTO(studio).Studio.UpstreamAuth)).To(MatchJSON(`[
+				{"server": "gravitee-github-mcp", "auth": {"type": "BEARER", "token": "secret://kubernetes/github-mcp:token"}},
+				{"server": "tools-jira-mcp", "auth": {"type": "PASSTHROUGH"}}
+			]`))
 		})
 	})
 

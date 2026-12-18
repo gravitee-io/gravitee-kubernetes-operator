@@ -65,7 +65,7 @@ func validateStudio(proxy *v1alpha1.McpProxy) *errors.AdmissionErrors {
 	for _, server := range proxy.Spec.ServersWithoutUpstreamAuth(proxy.GetNamespace()) {
 		errs.AddSeveref(
 			"studio.upstreamAuth: server [%s] has no entry; declare the credential the gateway "+
-				"presents to it, or type NONE when it needs none",
+				"presents to it, type PASSTHROUGH to forward the caller's own, or type NONE when it needs none",
 			server.String(),
 		)
 	}

@@ -1510,6 +1510,7 @@ _Appears in:_
 | `name` _string_ | Display name. |  | Required: \{\} <br /> |
 | `description` _string_ |  |  | Optional: \{\} <br /> |
 | `contextPath` _string_ |  |  | Pattern: `^/` <br />Required: \{\} <br /> |
+| `tags` _string array_ | Sharding tags: only gateways carrying one of them deploy the proxy. Omitted, every gateway of<br />the environment does. The manifest owns them: omitting tags removes them. |  | Optional: \{\} <br /> |
 | `mode` _[Mode](#mode)_ | PROXY requires the proxy block, STUDIO the studio block. Immutable. |  | Enum: [PROXY STUDIO] <br />Required: \{\} <br /> |
 | `proxy` _[Proxy](#proxy)_ | Required when mode is PROXY. |  | Optional: \{\} <br /> |
 | `studio` _[Studio](#studio)_ | Required when mode is STUDIO. |  | Optional: \{\} <br /> |
@@ -6531,7 +6532,8 @@ _Appears in:_
 
 Plan is a consumer plan of the proxy. Plans converge by name: a declared plan the proxy does
 not have is created and published, an open plan absent from the declaration is closed, which
-ends its subscriptions, and changing the security of an existing plan is refused.
+ends its subscriptions, and changing the security of an existing plan is refused, except
+security.oauth2.requireSubscription.
 
 
 
@@ -6579,6 +6581,7 @@ _Appears in:_
 | --- | --- | --- | --- |
 | `provider` _string_ | Name of the identityProviders entry that validates tokens. |  | Required: \{\} <br /> |
 | `scopes` _string array_ | Scopes required on the token. Only a GRAVITEE_AM provider accepts them. |  | Optional: \{\} <br /> |
+| `requireSubscription` _boolean_ | Accept only tokens of clients holding an accepted subscription to this plan. Off, any valid<br />token of the provider reaches the proxy, and pausing a subscription cannot cut an agent at<br />this plan. Unlike the rest of security, it changes in place on the published plan. |  | Optional: \{\} <br /> |
 
 
 #### PlanSecurity
@@ -6677,6 +6680,7 @@ _Appears in:_
 | `tools` _[StudioTool](#studiotool) array_ |  |  | MinItems: 1 <br />Required: \{\} <br /> |
 | `upstreamAuth` _[StudioUpstreamAuth](#studioupstreamauth) array_ | One entry per server a selected tool comes from. |  | Optional: \{\} <br /> |
 | `enableFGA` _boolean_ | Insert the tool-level authorization policy on tools/call. The platform owns that flow:<br />declared flows must not carry the authz-pep policy. |  | Optional: \{\} <br /> |
+| `filterToolsList` _boolean_ | Insert the tools list filter on tools/list, so each caller sees only the tools the<br />authorization policy lets them call. Needs enableFGA. The platform owns that flow: declared<br />flows must not carry the authz-list-filter policy. |  | Optional: \{\} <br /> |
 
 
 #### StudioTool
@@ -6753,6 +6757,7 @@ _Appears in:_
 | `name` _string_ | Display name. |  | Required: \{\} <br /> |
 | `description` _string_ |  |  | Optional: \{\} <br /> |
 | `contextPath` _string_ |  |  | Pattern: `^/` <br />Required: \{\} <br /> |
+| `tags` _string array_ | Sharding tags: only gateways carrying one of them deploy the proxy. Omitted, every gateway of<br />the environment does. The manifest owns them: omitting tags removes them. |  | Optional: \{\} <br /> |
 | `mode` _[Mode](#mode)_ | PROXY requires the proxy block, STUDIO the studio block. Immutable. |  | Enum: [PROXY STUDIO] <br />Required: \{\} <br /> |
 | `proxy` _[Proxy](#proxy)_ | Required when mode is PROXY. |  | Optional: \{\} <br /> |
 | `studio` _[Studio](#studio)_ | Required when mode is STUDIO. |  | Optional: \{\} <br /> |
@@ -6768,9 +6773,11 @@ _Appears in:_
 
 
 UpstreamAuth is the credential the gateway presents to an upstream MCP server, discriminated
-by type with exactly one nested block named after it. NONE passes the caller's credentials
-through. A reference to a vaulted credential is added later as one more type and one more
-block, so existing manifests are never reshaped.
+by type with exactly one nested block named after it. NONE presents no credential of the
+gateway's own: a PROXY then passes the caller's request through as it came, and a studio server
+gets no credential. PASSTHROUGH forwards the caller's own credential; studio servers only. A
+reference to a vaulted credential is added later as one more type and one more block, so existing
+manifests are never reshaped.
 
 
 
@@ -6780,7 +6787,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `type` _[UpstreamAuthType](#upstreamauthtype)_ |  |  | Enum: [NONE API_KEY BEARER BASIC OAUTH2] <br />Required: \{\} <br /> |
+| `type` _[UpstreamAuthType](#upstreamauthtype)_ |  |  | Enum: [NONE PASSTHROUGH API_KEY BEARER BASIC OAUTH2] <br />Required: \{\} <br /> |
 | `apiKey` _[APIKeyAuth](#apikeyauth)_ | Required when type is API_KEY. |  | Optional: \{\} <br /> |
 | `bearer` _[BearerAuth](#bearerauth)_ | Required when type is BEARER. |  | Optional: \{\} <br /> |
 | `basic` _[BasicAuth](#basicauth)_ | Required when type is BASIC. |  | Optional: \{\} <br /> |
@@ -6794,7 +6801,7 @@ _Underlying type:_ _string_
 UpstreamAuthType discriminates how the gateway authenticates against an upstream MCP server.
 
 _Validation:_
-- Enum: [NONE API_KEY BEARER BASIC OAUTH2]
+- Enum: [NONE PASSTHROUGH API_KEY BEARER BASIC OAUTH2]
 
 _Appears in:_
 - [UpstreamAuth](#upstreamauth)
@@ -6802,6 +6809,7 @@ _Appears in:_
 | Field | Description |
 | --- | --- |
 | `NONE` |  |
+| `PASSTHROUGH` |  |
 | `API_KEY` |  |
 | `BEARER` |  |
 | `BASIC` |  |
