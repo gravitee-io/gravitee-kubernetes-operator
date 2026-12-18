@@ -45,7 +45,7 @@ import (
 const (
 	configMapPrefix     = "httproute-"
 	gatewayConfigMapPfx = "gw-route-"
-	gatewayAPIPfx       = "gw-route-"
+	gatewayAPIPfx       = k8s.MergedAPIPrefix
 	maxK8sNameLength    = 253
 	hashSuffixLength    = 8
 	definitionKey       = "definition"

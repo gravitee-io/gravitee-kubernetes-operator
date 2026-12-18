@@ -20,6 +20,7 @@ import (
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/gateway"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
 	coreV1 "k8s.io/api/core/v1"
 	kErrors "k8s.io/apimachinery/pkg/api/errors"
 	metaV1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -104,13 +105,27 @@ func IsListenerRef(
 	return true
 }
 
-// GatewayOwnerLabel holds, on the API or ConfigMap merged from HTTPRoutes, the hash of its Gateway.
-const GatewayOwnerLabel = "gateway-owner"
+const (
+	// GatewayOwnerLabel holds, on the API or ConfigMap merged from HTTPRoutes, the hash of its Gateway.
+	GatewayOwnerLabel = "gateway-owner"
+	// MergedAPIPrefix starts the name of the API merged from HTTPRoutes, before the hash of its Gateway.
+	MergedAPIPrefix = "gw-route-"
+
+	managedByLabel = "managed-by"
+)
 
 // AreMergedForSameGateway reports whether a and b are both merged from the HTTPRoutes of one Gateway.
 func AreMergedForSameGateway(a, b metaV1.Object) bool {
-	owner := a.GetLabels()[GatewayOwnerLabel]
-	return owner != "" && owner == b.GetLabels()[GatewayOwnerLabel]
+	return isMergedAPI(a) && isMergedAPI(b) && a.GetLabels()[GatewayOwnerLabel] == b.GetLabels()[GatewayOwnerLabel]
+}
+
+// isMergedAPI reports whether obj has the labels and the name the operator gives to a merged API. The
+// label alone does not tell: an API copied from a merged one under another name still carries it.
+func isMergedAPI(obj metaV1.Object) bool {
+	owner := obj.GetLabels()[GatewayOwnerLabel]
+	return owner != "" &&
+		obj.GetLabels()[managedByLabel] == core.CRDGroup &&
+		strings.HasPrefix(obj.GetName(), MergedAPIPrefix+owner+"-")
 }
 
 func HasHTTPRouteOwner(ownerRefs []metaV1.OwnerReference) bool {
