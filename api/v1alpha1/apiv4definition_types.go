@@ -138,6 +138,27 @@ func (api *ApiV4Definition) PopulateIDs(mgmtContext core.ContextModel, automatio
 	api.Spec.Plans = api.pickPlanIDs()
 }
 
+// KeepGatewayID replaces the API id PopulateIDs derived from the HRID, and the plan ids derived from it, with the
+// id the gateway already knows the API by. GKO 4.10 and 4.11 used the resource UID for an API without a management
+// context. Under a second id, the gateway would serve the API twice and never remove the first one.
+// An id that comes from the spec or the status is left unchanged.
+func (api *ApiV4Definition) KeepGatewayID(id string) {
+	derived := uuid.FromStrings(api.GetNamespacedName().HRID())
+	if id == "" || id == derived || api.Spec.ID != derived {
+		return
+	}
+
+	api.Spec.ID = id
+	if !api.HasPlans() {
+		return
+	}
+	for key, plan := range *api.Spec.Plans {
+		if plan.ID == uuid.FromStrings(derived, key) {
+			plan.ID = uuid.FromStrings(id, key)
+		}
+	}
+}
+
 func (api *ApiV4Definition) GetNotificationRefs() []core.ObjectRef {
 	result := make([]core.ObjectRef, 0)
 	for _, ref := range api.Spec.NotificationsRefs {
