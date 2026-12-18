@@ -33,10 +33,11 @@ func getSecretRef(instance *v1alpha1.AMContext) types.NamespacedName {
 	return nsn
 }
 
-func hasMoreReferences(
+// countReferences returns how many AMContexts read their credentials from the Secret, those being deleted included.
+func countReferences(
 	ctx context.Context,
 	ref refs.NamespacedName,
-) (bool, error) {
+) (int, error) {
 	list := new(v1alpha1.AMContextList)
 	if err := search.FindByFieldReferencing(
 		ctx,
@@ -44,7 +45,7 @@ func hasMoreReferences(
 		ref,
 		list,
 	); err != nil {
-		return false, err
+		return 0, err
 	}
 
 	refs := make(map[string]struct{})
@@ -61,12 +62,12 @@ func hasMoreReferences(
 		ref,
 		list,
 	); err != nil {
-		return false, err
+		return 0, err
 	}
 
 	for _, item := range list.Items {
 		refs[item.GetNamespacedName().String()] = struct{}{}
 	}
 
-	return len(refs) > 1, nil
+	return len(refs), nil
 }
