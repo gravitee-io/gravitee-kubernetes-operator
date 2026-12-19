@@ -55,7 +55,7 @@ var legacyGatewayRule = rbacV1.PolicyRule{
 func GatewaySecretsRole(gw *gateway.Gateway) *rbacV1.Role {
 	role := &rbacV1.Role{
 		ObjectMeta: metaV1.ObjectMeta{
-			Name:      gw.Object.Name,
+			Name:      GatewayResourceName(gw.Object.Name),
 			Namespace: gw.Object.Namespace,
 		},
 	}
@@ -76,14 +76,14 @@ func GatewaySecretsRole(gw *gateway.Gateway) *rbacV1.Role {
 func GatewaySecretsRoleBinding(gw *gateway.Gateway) *rbacV1.RoleBinding {
 	binding := &rbacV1.RoleBinding{
 		ObjectMeta: metaV1.ObjectMeta{
-			Name:      gw.Object.Name,
+			Name:      GatewayResourceName(gw.Object.Name),
 			Namespace: gw.Object.Namespace,
 		},
 		Subjects: gatewaySubjects(gw),
 		RoleRef: rbacV1.RoleRef{
 			APIGroup: rbacV1.GroupName,
 			Kind:     "Role",
-			Name:     gw.Object.Name,
+			Name:     GatewayResourceName(gw.Object.Name),
 		},
 	}
 	setOwnerReference(gw.Object, binding)
@@ -402,7 +402,7 @@ func isGatewayRBAC(gw *gateway.Gateway, obj client.Object) bool {
 		labels := obj.GetLabels()
 		return obj.GetName() == GatewayClusterRBACName(gw) &&
 			labels[GatewayNamespaceLabelKey] == gw.Object.Namespace &&
-			labels[GatewayNameLabelKey] == gw.Object.Name
+			labels[GatewayNameLabelKey] == GatewayResourceName(gw.Object.Name)
 	default:
 		return IsGatewayDependent(gw, obj)
 	}
@@ -448,7 +448,7 @@ func gatewayClusterRBACMeta(gw *gateway.Gateway) metaV1.ObjectMeta {
 		Name: GatewayClusterRBACName(gw),
 		Labels: map[string]string{
 			GatewayNamespaceLabelKey: gw.Object.Namespace,
-			GatewayNameLabelKey:      gw.Object.Name,
+			GatewayNameLabelKey:      GatewayResourceName(gw.Object.Name),
 		},
 	}
 }
@@ -457,7 +457,7 @@ func gatewaySubjects(gw *gateway.Gateway) []rbacV1.Subject {
 	return []rbacV1.Subject{
 		{
 			Kind:      rbacV1.ServiceAccountKind,
-			Name:      gw.Object.Name,
+			Name:      GatewayResourceName(gw.Object.Name),
 			Namespace: gw.Object.Namespace,
 		},
 	}

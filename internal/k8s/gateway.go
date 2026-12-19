@@ -276,7 +276,7 @@ func getDeployment(
 	labels := GwAPIv1GatewayMetadataLabels(gw.Object.Name)
 	deployment := DefaultGatewayDeployment.DeepCopy()
 
-	deployment.Name = gw.Object.Name
+	deployment.Name = GatewayResourceName(gw.Object.Name)
 	deployment.Namespace = gw.Object.Namespace
 	deployment.Labels = labels
 
@@ -391,7 +391,7 @@ func hpaTargetsGatewayDeployment(ctx context.Context, gw *gateway.Gateway) (bool
 	hpa := &autoscalingV2.HorizontalPodAutoscaler{}
 	key := client.ObjectKey{
 		Namespace: gw.Object.Namespace,
-		Name:      gw.Object.Name,
+		Name:      GatewayResourceName(gw.Object.Name),
 	}
 
 	if err := GetClient().Get(ctx, key, hpa); err != nil {
@@ -405,7 +405,7 @@ func hpaTargetsGatewayDeployment(ctx context.Context, gw *gateway.Gateway) (bool
 	if ref.Kind != "Deployment" {
 		return false, nil
 	}
-	if ref.Name != gw.Object.Name {
+	if ref.Name != GatewayResourceName(gw.Object.Name) {
 		return false, nil
 	}
 
@@ -419,7 +419,7 @@ func syncGatewayHPA(
 ) error {
 	key := client.ObjectKey{
 		Namespace: gw.Object.Namespace,
-		Name:      gw.Object.Name,
+		Name:      GatewayResourceName(gw.Object.Name),
 	}
 
 	existing := &autoscalingV2.HorizontalPodAutoscaler{}
@@ -487,7 +487,7 @@ func createHPAIfNotFound(
 	}
 	hpa := &autoscalingV2.HorizontalPodAutoscaler{
 		ObjectMeta: metaV1.ObjectMeta{
-			Name:      gw.Object.Name,
+			Name:      GatewayResourceName(gw.Object.Name),
 			Namespace: gw.Object.Namespace,
 		},
 	}
@@ -550,7 +550,7 @@ func buildGatewayHPA(
 		ScaleTargetRef: autoscalingV2.CrossVersionObjectReference{
 			APIVersion: "apps/v1",
 			Kind:       "Deployment",
-			Name:       gw.Object.Name,
+			Name:       GatewayResourceName(gw.Object.Name),
 		},
 		MinReplicas: &minReplicas,
 		MaxReplicas: maxReplicas,
@@ -585,7 +585,7 @@ func syncGatewayPDB(
 ) error {
 	key := client.ObjectKey{
 		Namespace: gw.Object.Namespace,
-		Name:      gw.Object.Name,
+		Name:      GatewayResourceName(gw.Object.Name),
 	}
 
 	existing := &policyV1.PodDisruptionBudget{}
@@ -653,7 +653,7 @@ func createPDBIfNotFound(
 	}
 	pdb := &policyV1.PodDisruptionBudget{
 		ObjectMeta: metaV1.ObjectMeta{
-			Name:      gw.Object.Name,
+			Name:      GatewayResourceName(gw.Object.Name),
 			Namespace: gw.Object.Namespace,
 		},
 	}
@@ -734,7 +734,7 @@ func getService(
 	metadataLabels := GwAPIv1GatewayMetadataLabels(gw.Object.Name)
 	svc := DefaultService.DeepCopy()
 
-	svc.Name = gw.Object.Name
+	svc.Name = GatewayResourceName(gw.Object.Name)
 	svc.Namespace = gw.Object.Namespace
 	svc.Labels = metadataLabels
 	svc.Spec.Selector = maps.Clone(selectorLabels)
@@ -784,7 +784,7 @@ func buildServiceSpec(
 func getServiceAccount(gw *gateway.Gateway) *coreV1.ServiceAccount {
 	sa := &coreV1.ServiceAccount{
 		ObjectMeta: metaV1.ObjectMeta{
-			Name:      gw.Object.Name,
+			Name:      GatewayResourceName(gw.Object.Name),
 			Namespace: gw.Object.Namespace,
 		},
 	}
@@ -797,7 +797,7 @@ func getPodTemplateSpec(
 	parameters *v1alpha1.GatewayClassParameters,
 ) (*coreV1.PodTemplateSpec, error) {
 	base := DefaultGatewayPodTemplate.DeepCopy()
-	base.Spec.ServiceAccountName = gw.Object.Name
+	base.Spec.ServiceAccountName = GatewayResourceName(gw.Object.Name)
 
 	if HasGraviteeYAML(parameters) {
 		setGraviteeConf(base)
@@ -1493,15 +1493,15 @@ func givePrecedenceToUserProbe(probe *coreV1.Probe, userProbe *coreV1.Probe) {
 }
 
 func getGatewayConfigMapName(gwName string) string {
-	return GatewayConfigMapPrefix + gwName
+	return GatewayConfigMapPrefix + GatewayResourceName(gwName)
 }
 
 func getUserGatewayConfigMapName(gwName string) string {
-	return "user-" + GatewayConfigMapPrefix + gwName
+	return "user-" + GatewayConfigMapPrefix + GatewayResourceName(gwName)
 }
 
 func getPEMRegistryConfigMapName(gwName string) string {
-	return PEMRegistryConfigMapPrefix + gwName
+	return PEMRegistryConfigMapPrefix + GatewayResourceName(gwName)
 }
 
 func mapPorts(gw *gwAPIv1.Gateway) map[gwAPIv1.PortNumber]int32 {
