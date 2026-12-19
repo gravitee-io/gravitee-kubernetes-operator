@@ -189,7 +189,7 @@ tests than CI does. It is set on the operator pod via `operator.values.yaml`, wh
 different process; the two are unrelated despite the shared name. Set it deliberately, and say
 you did, or leave it alone.
 
-To iterate on one test, set `opts.RunTest` in `conformance_test.go` temporarily. Two tests
+To iterate on one test, pass `--run-test=<ShortName>` to the test binary, after `-args`. Two tests
 share the HTTPRoute name `request-header-modifier` and are the known reproducer for
 delete/recreate races — run them together, in order:
 

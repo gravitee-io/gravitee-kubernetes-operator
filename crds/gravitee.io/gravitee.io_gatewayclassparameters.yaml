@@ -1574,7 +1574,7 @@ spec:
                                                   description: Selects a key of a ConfigMap.
                                                   properties:
                                                     key:
-                                                      description: The key to select.
+                                                      description: The key to select from the ConfigMap's Data field.
                                                       type: string
                                                     name:
                                                       default: ""
@@ -1789,6 +1789,14 @@ spec:
                                                       Number must be in the
                                                       range 1 to 65535.
                                                     x-kubernetes-int-or-string: true
+                                                  protocol:
+                                                    description: >-
+                                                      Protocol selects the wire
+                                                      protocol for the probe
+                                                      connection.
+
+                                                      Nil defaults to HTTP/1.1.
+                                                    type: string
                                                   scheme:
                                                     description: >-
                                                       Scheme to use for
@@ -1898,6 +1906,14 @@ spec:
                                                       Number must be in the
                                                       range 1 to 65535.
                                                     x-kubernetes-int-or-string: true
+                                                  protocol:
+                                                    description: >-
+                                                      Protocol selects the wire
+                                                      protocol for the probe
+                                                      connection.
+
+                                                      Nil defaults to HTTP/1.1.
+                                                    type: string
                                                   scheme:
                                                     description: >-
                                                       Scheme to use for
@@ -1980,6 +1996,9 @@ spec:
                                           grpc:
                                             description: GRPC specifies a GRPC HealthCheckRequest.
                                             properties:
+                                              mode:
+                                                description: mode specifies the connection mode for the gRPC health probe.
+                                                type: string
                                               port:
                                                 description: Port number of the gRPC service. Number must be in the range 1 to
                                                   65535.
@@ -2034,6 +2053,14 @@ spec:
                                                   Number must be in the range 1
                                                   to 65535.
                                                 x-kubernetes-int-or-string: true
+                                              protocol:
+                                                description: >-
+                                                  Protocol selects the wire
+                                                  protocol for the probe
+                                                  connection.
+
+                                                  Nil defaults to HTTP/1.1.
+                                                type: string
                                               scheme:
                                                 description: >-
                                                   Scheme to use for connecting
@@ -2174,6 +2201,9 @@ spec:
                                           grpc:
                                             description: GRPC specifies a GRPC HealthCheckRequest.
                                             properties:
+                                              mode:
+                                                description: mode specifies the connection mode for the gRPC health probe.
+                                                type: string
                                               port:
                                                 description: Port number of the gRPC service. Number must be in the range 1 to
                                                   65535.
@@ -2228,6 +2258,14 @@ spec:
                                                   Number must be in the range 1
                                                   to 65535.
                                                 x-kubernetes-int-or-string: true
+                                              protocol:
+                                                description: >-
+                                                  Protocol selects the wire
+                                                  protocol for the probe
+                                                  connection.
+
+                                                  Nil defaults to HTTP/1.1.
+                                                type: string
                                               scheme:
                                                 description: >-
                                                   Scheme to use for connecting
@@ -2574,6 +2612,9 @@ spec:
                                           grpc:
                                             description: GRPC specifies a GRPC HealthCheckRequest.
                                             properties:
+                                              mode:
+                                                description: mode specifies the connection mode for the gRPC health probe.
+                                                type: string
                                               port:
                                                 description: Port number of the gRPC service. Number must be in the range 1 to
                                                   65535.
@@ -2628,6 +2669,14 @@ spec:
                                                   Number must be in the range 1
                                                   to 65535.
                                                 x-kubernetes-int-or-string: true
+                                              protocol:
+                                                description: >-
+                                                  Protocol selects the wire
+                                                  protocol for the probe
+                                                  connection.
+
+                                                  Nil defaults to HTTP/1.1.
+                                                type: string
                                               scheme:
                                                 description: >-
                                                   Scheme to use for connecting
@@ -2750,13 +2799,19 @@ spec:
                                         items:
                                           description: VolumeMount describes a mounting of a Volume within a container.
                                           properties:
-                                            mountPath:
+                                            bindMountOptions:
                                               description: >-
-                                                Path within the container at
-                                                which the volume should be
-                                                mounted.  Must
+                                                bindMountOptions is the list of
+                                                additional bind mount options to
+                                                apply when
 
-                                                not contain ':'.
+                                                mounting this volume...
+                                              items:
+                                                type: string
+                                              type: array
+                                              x-kubernetes-list-type: set
+                                            mountPath:
+                                              description: Path within the container at which the volume should be mounted.
                                               type: string
                                             mountPropagation:
                                               description: >-
@@ -2914,7 +2969,7 @@ spec:
                                                   description: Selects a key of a ConfigMap.
                                                   properties:
                                                     key:
-                                                      description: The key to select.
+                                                      description: The key to select from the ConfigMap's Data field.
                                                       type: string
                                                     name:
                                                       default: ""
@@ -3128,6 +3183,14 @@ spec:
                                                       Number must be in the
                                                       range 1 to 65535.
                                                     x-kubernetes-int-or-string: true
+                                                  protocol:
+                                                    description: >-
+                                                      Protocol selects the wire
+                                                      protocol for the probe
+                                                      connection.
+
+                                                      Nil defaults to HTTP/1.1.
+                                                    type: string
                                                   scheme:
                                                     description: >-
                                                       Scheme to use for
@@ -3237,6 +3300,14 @@ spec:
                                                       Number must be in the
                                                       range 1 to 65535.
                                                     x-kubernetes-int-or-string: true
+                                                  protocol:
+                                                    description: >-
+                                                      Protocol selects the wire
+                                                      protocol for the probe
+                                                      connection.
+
+                                                      Nil defaults to HTTP/1.1.
+                                                    type: string
                                                   scheme:
                                                     description: >-
                                                       Scheme to use for
@@ -3315,6 +3386,9 @@ spec:
                                           grpc:
                                             description: GRPC specifies a GRPC HealthCheckRequest.
                                             properties:
+                                              mode:
+                                                description: mode specifies the connection mode for the gRPC health probe.
+                                                type: string
                                               port:
                                                 description: Port number of the gRPC service. Number must be in the range 1 to
                                                   65535.
@@ -3369,6 +3443,14 @@ spec:
                                                   Number must be in the range 1
                                                   to 65535.
                                                 x-kubernetes-int-or-string: true
+                                              protocol:
+                                                description: >-
+                                                  Protocol selects the wire
+                                                  protocol for the probe
+                                                  connection.
+
+                                                  Nil defaults to HTTP/1.1.
+                                                type: string
                                               scheme:
                                                 description: >-
                                                   Scheme to use for connecting
@@ -3509,6 +3591,9 @@ spec:
                                           grpc:
                                             description: GRPC specifies a GRPC HealthCheckRequest.
                                             properties:
+                                              mode:
+                                                description: mode specifies the connection mode for the gRPC health probe.
+                                                type: string
                                               port:
                                                 description: Port number of the gRPC service. Number must be in the range 1 to
                                                   65535.
@@ -3563,6 +3648,14 @@ spec:
                                                   Number must be in the range 1
                                                   to 65535.
                                                 x-kubernetes-int-or-string: true
+                                              protocol:
+                                                description: >-
+                                                  Protocol selects the wire
+                                                  protocol for the probe
+                                                  connection.
+
+                                                  Nil defaults to HTTP/1.1.
+                                                type: string
                                               scheme:
                                                 description: >-
                                                   Scheme to use for connecting
@@ -3902,6 +3995,9 @@ spec:
                                           grpc:
                                             description: GRPC specifies a GRPC HealthCheckRequest.
                                             properties:
+                                              mode:
+                                                description: mode specifies the connection mode for the gRPC health probe.
+                                                type: string
                                               port:
                                                 description: Port number of the gRPC service. Number must be in the range 1 to
                                                   65535.
@@ -3956,6 +4052,14 @@ spec:
                                                   Number must be in the range 1
                                                   to 65535.
                                                 x-kubernetes-int-or-string: true
+                                              protocol:
+                                                description: >-
+                                                  Protocol selects the wire
+                                                  protocol for the probe
+                                                  connection.
+
+                                                  Nil defaults to HTTP/1.1.
+                                                type: string
                                               scheme:
                                                 description: >-
                                                   Scheme to use for connecting
@@ -4078,13 +4182,19 @@ spec:
                                         items:
                                           description: VolumeMount describes a mounting of a Volume within a container.
                                           properties:
-                                            mountPath:
+                                            bindMountOptions:
                                               description: >-
-                                                Path within the container at
-                                                which the volume should be
-                                                mounted.  Must
+                                                bindMountOptions is the list of
+                                                additional bind mount options to
+                                                apply when
 
-                                                not contain ':'.
+                                                mounting this volume...
+                                              items:
+                                                type: string
+                                              type: array
+                                              x-kubernetes-list-type: set
+                                            mountPath:
+                                              description: Path within the container at which the volume should be mounted.
                                               type: string
                                             mountPropagation:
                                               description: >-
@@ -4136,6 +4246,31 @@ spec:
                                     required:
                                       - name
                                     type: object
+                                  type: array
+                                  x-kubernetes-list-map-keys:
+                                    - name
+                                  x-kubernetes-list-type: map
+                                evictionResponders:
+                                  description: evictionResponders reference responders that react to Evictions
+                                    based on EvictionRequests.
+                                  items:
+                                    description: EvictionResponder allows you to specify the responder reacting to
+                                      an Eviction.
+                                    properties:
+                                      name:
+                                        description: name allows you to identify the responder responding to the
+                                          Eviction.
+                                        type: string
+                                      priority:
+                                        description: priority for this responder. Higher priorities are selected first
+                                          by the evictionrequest-controller.
+                                        format: int32
+                                        type: integer
+                                    required:
+                                      - name
+                                      - priority
+                                    type: object
+                                    x-kubernetes-map-type: atomic
                                   type: array
                                   x-kubernetes-list-map-keys:
                                     - name
@@ -4275,7 +4410,7 @@ spec:
                                                   description: Selects a key of a ConfigMap.
                                                   properties:
                                                     key:
-                                                      description: The key to select.
+                                                      description: The key to select from the ConfigMap's Data field.
                                                       type: string
                                                     name:
                                                       default: ""
@@ -4490,6 +4625,14 @@ spec:
                                                       Number must be in the
                                                       range 1 to 65535.
                                                     x-kubernetes-int-or-string: true
+                                                  protocol:
+                                                    description: >-
+                                                      Protocol selects the wire
+                                                      protocol for the probe
+                                                      connection.
+
+                                                      Nil defaults to HTTP/1.1.
+                                                    type: string
                                                   scheme:
                                                     description: >-
                                                       Scheme to use for
@@ -4599,6 +4742,14 @@ spec:
                                                       Number must be in the
                                                       range 1 to 65535.
                                                     x-kubernetes-int-or-string: true
+                                                  protocol:
+                                                    description: >-
+                                                      Protocol selects the wire
+                                                      protocol for the probe
+                                                      connection.
+
+                                                      Nil defaults to HTTP/1.1.
+                                                    type: string
                                                   scheme:
                                                     description: >-
                                                       Scheme to use for
@@ -4681,6 +4832,9 @@ spec:
                                           grpc:
                                             description: GRPC specifies a GRPC HealthCheckRequest.
                                             properties:
+                                              mode:
+                                                description: mode specifies the connection mode for the gRPC health probe.
+                                                type: string
                                               port:
                                                 description: Port number of the gRPC service. Number must be in the range 1 to
                                                   65535.
@@ -4735,6 +4889,14 @@ spec:
                                                   Number must be in the range 1
                                                   to 65535.
                                                 x-kubernetes-int-or-string: true
+                                              protocol:
+                                                description: >-
+                                                  Protocol selects the wire
+                                                  protocol for the probe
+                                                  connection.
+
+                                                  Nil defaults to HTTP/1.1.
+                                                type: string
                                               scheme:
                                                 description: >-
                                                   Scheme to use for connecting
@@ -4875,6 +5037,9 @@ spec:
                                           grpc:
                                             description: GRPC specifies a GRPC HealthCheckRequest.
                                             properties:
+                                              mode:
+                                                description: mode specifies the connection mode for the gRPC health probe.
+                                                type: string
                                               port:
                                                 description: Port number of the gRPC service. Number must be in the range 1 to
                                                   65535.
@@ -4929,6 +5094,14 @@ spec:
                                                   Number must be in the range 1
                                                   to 65535.
                                                 x-kubernetes-int-or-string: true
+                                              protocol:
+                                                description: >-
+                                                  Protocol selects the wire
+                                                  protocol for the probe
+                                                  connection.
+
+                                                  Nil defaults to HTTP/1.1.
+                                                type: string
                                               scheme:
                                                 description: >-
                                                   Scheme to use for connecting
@@ -5275,6 +5448,9 @@ spec:
                                           grpc:
                                             description: GRPC specifies a GRPC HealthCheckRequest.
                                             properties:
+                                              mode:
+                                                description: mode specifies the connection mode for the gRPC health probe.
+                                                type: string
                                               port:
                                                 description: Port number of the gRPC service. Number must be in the range 1 to
                                                   65535.
@@ -5329,6 +5505,14 @@ spec:
                                                   Number must be in the range 1
                                                   to 65535.
                                                 x-kubernetes-int-or-string: true
+                                              protocol:
+                                                description: >-
+                                                  Protocol selects the wire
+                                                  protocol for the probe
+                                                  connection.
+
+                                                  Nil defaults to HTTP/1.1.
+                                                type: string
                                               scheme:
                                                 description: >-
                                                   Scheme to use for connecting
@@ -5451,13 +5635,19 @@ spec:
                                         items:
                                           description: VolumeMount describes a mounting of a Volume within a container.
                                           properties:
-                                            mountPath:
+                                            bindMountOptions:
                                               description: >-
-                                                Path within the container at
-                                                which the volume should be
-                                                mounted.  Must
+                                                bindMountOptions is the list of
+                                                additional bind mount options to
+                                                apply when
 
-                                                not contain ':'.
+                                                mounting this volume...
+                                              items:
+                                                type: string
+                                              type: array
+                                              x-kubernetes-list-type: set
+                                            mountPath:
+                                              description: Path within the container at which the volume should be mounted.
                                               type: string
                                             mountPropagation:
                                               description: >-
@@ -6177,6 +6367,11 @@ spec:
                                               created files by default."
                                             format: int32
                                             type: integer
+                                          defaultUser:
+                                            description: "defaultUser is Optional: The owner UID of the created files by
+                                              default."
+                                            format: int64
+                                            type: integer
                                           items:
                                             description: >-
                                               items if unspecified, each
@@ -6201,6 +6396,10 @@ spec:
 
                                                     May not be an absolute path.
                                                   type: string
+                                                user:
+                                                  description: "user is Optional: The owner UID of the created file."
+                                                  format: int64
+                                                  type: integer
                                               required:
                                                 - key
                                                 - path
@@ -6268,6 +6467,11 @@ spec:
                                             description: "Optional: mode bits to use on created files by default."
                                             format: int32
                                             type: integer
+                                          defaultUser:
+                                            description: "defaultUser is Optional: The owner UID of the created files by
+                                              default."
+                                            format: int64
+                                            type: integer
                                           items:
                                             description: Items is a list of downward API volume file
                                             items:
@@ -6329,6 +6533,10 @@ spec:
                                                     - resource
                                                   type: object
                                                   x-kubernetes-map-type: atomic
+                                                user:
+                                                  description: "user is Optional: The owner UID of the created file."
+                                                  format: int64
+                                                  type: integer
                                               required:
                                                 - path
                                               type: object
@@ -6343,6 +6551,15 @@ spec:
                                             description: medium represents what type of storage medium should back this
                                               directory.
                                             type: string
+                                          mode:
+                                            description: >-
+                                              mode specifies the permission bits
+                                              for the emptyDir directory, in
+                                              numeric
+
+                                              notation (e.g.
+                                            format: int32
+                                            type: integer
                                           sizeLimit:
                                             anyOf:
                                               - type: integer
@@ -6891,6 +7108,11 @@ spec:
                                               files by default.
                                             format: int32
                                             type: integer
+                                          defaultUser:
+                                            description: "defaultUser is Optional: The owner UID of the created files by
+                                              default."
+                                            format: int64
+                                            type: integer
                                           sources:
                                             description: >-
                                               sources is the list of volume
@@ -6966,6 +7188,10 @@ spec:
                                                         Mutually-exclusive with
                                                         name.
                                                       type: string
+                                                    user:
+                                                      description: "user is Optional: The owner UID of the created file."
+                                                      format: int64
+                                                      type: integer
                                                   required:
                                                     - path
                                                   type: object
@@ -7001,6 +7227,10 @@ spec:
                                                               May not be an
                                                               absolute path.
                                                             type: string
+                                                          user:
+                                                            description: "user is Optional: The owner UID of the created file."
+                                                            format: int64
+                                                            type: integer
                                                         required:
                                                           - key
                                                           - path
@@ -7086,6 +7316,10 @@ spec:
                                                               - resource
                                                             type: object
                                                             x-kubernetes-map-type: atomic
+                                                          user:
+                                                            description: "user is Optional: The owner UID of the created file."
+                                                            format: int64
+                                                            type: integer
                                                         required:
                                                           - path
                                                         type: object
@@ -7124,6 +7358,10 @@ spec:
                                                     signerName:
                                                       description: Kubelet's generated CSRs will be addressed to this signer.
                                                       type: string
+                                                    user:
+                                                      description: "user is Optional: The owner UID of the created file."
+                                                      format: int64
+                                                      type: integer
                                                     userAnnotations:
                                                       additionalProperties:
                                                         type: string
@@ -7172,6 +7410,10 @@ spec:
                                                               May not be an
                                                               absolute path.
                                                             type: string
+                                                          user:
+                                                            description: "user is Optional: The owner UID of the created file."
+                                                            format: int64
+                                                            type: integer
                                                         required:
                                                           - key
                                                           - path
@@ -7213,6 +7455,10 @@ spec:
 
                                                         token into.
                                                       type: string
+                                                    user:
+                                                      description: "user is Optional: The owner UID of the created file."
+                                                      format: int64
+                                                      type: integer
                                                   required:
                                                     - path
                                                   type: object
@@ -7400,6 +7646,11 @@ spec:
                                               created files by default."
                                             format: int32
                                             type: integer
+                                          defaultUser:
+                                            description: "defaultUser is Optional: The owner UID of the created files by
+                                              default."
+                                            format: int64
+                                            type: integer
                                           items:
                                             description: >-
                                               items If unspecified, each
@@ -7424,6 +7675,10 @@ spec:
 
                                                     May not be an absolute path.
                                                   type: string
+                                                user:
+                                                  description: "user is Optional: The owner UID of the created file."
+                                                  format: int64
+                                                  type: integer
                                               required:
                                                 - key
                                                 - path
