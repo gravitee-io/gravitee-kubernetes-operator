@@ -730,10 +730,14 @@ func listRoutesForGateway(
 	return attached, nil
 }
 
-// isAcceptedByGateway reports whether a parent ref of route that designates gw is accepted.
+// isAcceptedByGateway reports whether a parent ref of route that designates gw is accepted. The stored status
+// of a route not reconciled yet can still accept a listener that gw no longer has.
 func isAcceptedByGateway(route *gwAPIv1.HTTPRoute, gw *gwAPIv1.Gateway) bool {
 	for _, ref := range route.Spec.ParentRefs {
 		if !k8s.ReferencesGateway(route, []gwAPIv1.ParentReference{ref}, gw) {
+			continue
+		}
+		if len(k8s.ReferencedListeners(gw, ref, k8s.IsHTTPListener)) == 0 {
 			continue
 		}
 		if status := findParentStatus(route, ref); status != nil && k8s.IsAccepted(gateway.WrapRouteParentStatus(status)) {
