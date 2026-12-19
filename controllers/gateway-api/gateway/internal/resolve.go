@@ -196,6 +196,7 @@ func resolveTLSRef(
 		builder.RejectListenerRefNotPermitted(
 			"Illegal TLS certificate reference",
 		)
+		return nil
 	}
 
 	key := client.ObjectKey{Namespace: string(*ns), Name: string(ref.Name)}
