@@ -200,8 +200,8 @@ func getListenerPort(ctx context.Context, route *gwAPIv1.HTTPRoute) *gwAPIv1.Por
 
 func getPortFromGateway(gw *gwAPIv1.Gateway, parentRef gwAPIv1.ParentReference) *gwAPIv1.PortNumber {
 	if parentRef.SectionName != nil {
-		listenerIndex := findListenerIndexBySectionName(gw, parentRef.SectionName)
-		if listenerIndex >= 0 && listenerIndex < len(gw.Spec.Listeners) {
+		listenerIndex := k8s.FindListenerIndexBySectionNameInSpec(gw, *parentRef.SectionName)
+		if listenerIndex >= 0 {
 			port := gw.Spec.Listeners[listenerIndex].Port
 			return &port
 		}
@@ -229,14 +229,6 @@ func findFirstHTTPListenerPort(gw *gwAPIv1.Gateway, parentRef gwAPIv1.ParentRefe
 	return nil
 }
 
-func findListenerIndexBySectionName(gw *gwAPIv1.Gateway, sectionName *gwAPIv1.SectionName) int {
-	listenerIndex := k8s.FindListenerIndexBySectionName(gw, *sectionName)
-	if listenerIndex < 0 {
-		listenerIndex = k8s.FindListenerIndexBySectionNameInSpec(gw, *sectionName)
-	}
-	return listenerIndex
-}
-
 func isHTTPListener(ctx context.Context, route *gwAPIv1.HTTPRoute) bool {
 	return hasProtocolListener(ctx, route, gwAPIv1.HTTPProtocolType)
 }
@@ -261,11 +253,8 @@ func hasProtocolListener(ctx context.Context, route *gwAPIv1.HTTPRoute, protocol
 
 func hasParentWithProtocol(gw *gwAPIv1.Gateway, sectionName *gwAPIv1.SectionName, protocol gwAPIv1.ProtocolType) bool {
 	if sectionName != nil {
-		listenerIndex := k8s.FindListenerIndexBySectionName(gw, *sectionName)
-		if listenerIndex < 0 {
-			listenerIndex = k8s.FindListenerIndexBySectionNameInSpec(gw, *sectionName)
-		}
-		if listenerIndex >= 0 && listenerIndex < len(gw.Spec.Listeners) {
+		listenerIndex := k8s.FindListenerIndexBySectionNameInSpec(gw, *sectionName)
+		if listenerIndex >= 0 {
 			return gw.Spec.Listeners[listenerIndex].Protocol == protocol
 		}
 	} else {
