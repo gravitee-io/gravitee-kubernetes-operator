@@ -15,8 +15,13 @@
 package gateway_test
 
 import (
+	"context"
+
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/env"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"k8s.io/utils/ptr"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	gwAPIv1 "sigs.k8s.io/gateway-api/apis/v1"
 )
 
@@ -25,6 +30,8 @@ var _ = Describe("HTTPRoute parent reference", func() {
 
 	all := namespacesFrom(gwAPIv1.NamespacesFromAll)
 	same := namespacesFrom(gwAPIv1.NamespacesFromSame)
+	missingSection := gatewayParent("missing")
+	missingSection.SectionName = ptr.To(gwAPIv1.SectionName("http"))
 
 	DescribeTable("naming a port is held to the policy of the listeners of that port",
 		func(port gwAPIv1.PortNumber, expected string) {
@@ -47,4 +54,39 @@ var _ = Describe("HTTPRoute parent reference", func() {
 
 		Expect(cli.reconciled(orders)).To(Equal("False NoMatchingListenerHostname"))
 	})
+
+	DescribeTable("reports the state of each parent when the Gateway of one does not exist",
+		func(skipAPIDefinition, matchAcrossRoutes bool, refs ...gwAPIv1.ParentReference) {
+			saved := env.Config
+			DeferCleanup(func() { env.Config = saved })
+			env.Config.GatewayAPISkipAPIDefinition = skipAPIDefinition
+			env.Config.GatewayAPIMatchAcrossRoutes = matchAcrossRoutes
+			orders := newHTTPRoute(teamNs, "orders", refs...)
+			orders.Spec.Hostnames = nil
+			cli = newHTTPRouteClient(newGateway("gw", newHTTPListener("http", 80, "", all)), orders)
+
+			Expect(cli.reconcile(orders)).To(Succeed())
+
+			Expect(cli.Get(context.Background(), client.ObjectKeyFromObject(orders), orders)).To(Succeed())
+			for i, ref := range refs {
+				expected := "True Accepted"
+				if ref.Name == "missing" {
+					expected = "False NoMatchingParent"
+				}
+				Expect(conditionOf(orders.Status.RouteStatus, i, gwAPIv1.RouteConditionAccepted)).To(Equal(expected))
+			}
+		},
+		Entry("default, listed last", false, false, gatewayParent("gw"), gatewayParent("missing")),
+		Entry("default, listed first with a section", false, false, missingSection, gatewayParent("gw")),
+		Entry("default, the only one", false, false, gatewayParent("missing")),
+		Entry("skipAPIDefinition, listed last", true, false, gatewayParent("gw"), gatewayParent("missing")),
+		Entry("skipAPIDefinition, listed first with a section", true, false, missingSection, gatewayParent("gw")),
+		Entry("skipAPIDefinition, the only one", true, false, gatewayParent("missing")),
+		Entry("matchAcrossRoutes, listed last", false, true, gatewayParent("gw"), gatewayParent("missing")),
+		Entry("matchAcrossRoutes, listed first with a section", false, true, missingSection, gatewayParent("gw")),
+		Entry("matchAcrossRoutes, the only one", false, true, gatewayParent("missing")),
+		Entry("both, listed last", true, true, gatewayParent("gw"), gatewayParent("missing")),
+		Entry("both, listed first with a section", true, true, missingSection, gatewayParent("gw")),
+		Entry("both, the only one", true, true, gatewayParent("missing")),
+	)
 })

@@ -21,6 +21,7 @@ import (
 
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/el"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
+	kErrors "k8s.io/apimachinery/pkg/api/errors"
 	gwAPIv1 "sigs.k8s.io/gateway-api/apis/v1"
 )
 
@@ -42,6 +43,9 @@ func computeIsolationExclusions(ctx context.Context, route *gwAPIv1.HTTPRoute) (
 	}
 
 	gw, err := k8s.ResolveGateway(ctx, route.ObjectMeta, ref)
+	if kErrors.IsNotFound(err) {
+		return nil, nil
+	}
 	if err != nil {
 		return nil, err
 	}

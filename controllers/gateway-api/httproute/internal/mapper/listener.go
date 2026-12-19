@@ -19,6 +19,7 @@ import (
 
 	v4 "github.com/gravitee-io/gravitee-kubernetes-operator/api/model/api/v4"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
+	kErrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/util/sets"
 	gwAPIv1 "sigs.k8s.io/gateway-api/apis/v1"
 )
@@ -83,6 +84,9 @@ func resolveParentRefHostname(ctx context.Context, route *gwAPIv1.HTTPRoute,
 	}
 
 	gateway, err := k8s.ResolveGateway(ctx, route.ObjectMeta, parentRef)
+	if kErrors.IsNotFound(err) {
+		return nil, nil
+	}
 	if err != nil {
 		return nil, err
 	}
