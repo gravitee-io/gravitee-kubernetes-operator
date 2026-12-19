@@ -37,7 +37,6 @@ import (
 	metaV1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/client-go/util/retry"
-	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	gwAPIv1 "sigs.k8s.io/gateway-api/apis/v1"
 )
@@ -587,25 +586,6 @@ func resolveParentGateways(ctx context.Context, route *gwAPIv1.HTTPRoute) []*gwA
 	return gateways
 }
 
-func findParentStatus(route *gwAPIv1.HTTPRoute, ref gwAPIv1.ParentReference) *gwAPIv1.RouteParentStatus {
-	refNS := route.Namespace
-	if ref.Namespace != nil {
-		refNS = string(*ref.Namespace)
-	}
-	for i := range route.Status.Parents {
-		p := &route.Status.Parents[i]
-		pNS := route.Namespace
-		if p.ParentRef.Namespace != nil {
-			pNS = string(*p.ParentRef.Namespace)
-		}
-		if p.ParentRef.Name == ref.Name && pNS == refNS &&
-			ptr.Equal(p.ParentRef.SectionName, ref.SectionName) && ptr.Equal(p.ParentRef.Port, ref.Port) {
-			return p
-		}
-	}
-	return nil
-}
-
 func mapAllRoutes(ctx context.Context, allRoutes []gwAPIv1.HTTPRoute) ([]mappedRoute, error) {
 	sort.Slice(allRoutes, func(i, j int) bool {
 		return allRoutes[i].Name < allRoutes[j].Name
@@ -736,7 +716,8 @@ func isAcceptedByGateway(route *gwAPIv1.HTTPRoute, gw *gwAPIv1.Gateway) bool {
 		if !k8s.ReferencesGateway(route, []gwAPIv1.ParentReference{ref}, gw) {
 			continue
 		}
-		if status := findParentStatus(route, ref); status != nil && k8s.IsAccepted(gateway.WrapRouteParentStatus(status)) {
+		if status := k8s.FindRouteParentStatus(route, ref); status != nil &&
+			k8s.IsAccepted(gateway.WrapRouteParentStatus(status)) {
 			return true
 		}
 	}

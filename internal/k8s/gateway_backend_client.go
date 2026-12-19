@@ -104,11 +104,12 @@ func BackendClientKeyStore(
 ) (map[string]any, error) {
 	var notReady error
 	found := false
-	for i, ref := range route.Spec.ParentRefs {
-		if !IsGatewayKind(ref) || i >= len(route.Status.Parents) {
+	for _, ref := range route.Spec.ParentRefs {
+		if !IsGatewayKind(ref) {
 			continue
 		}
-		if !IsAccepted(gateway.WrapRouteParentStatus(&route.Status.Parents[i])) {
+		if status := FindRouteParentStatus(route, ref); status == nil ||
+			!IsAccepted(gateway.WrapRouteParentStatus(status)) {
 			continue
 		}
 		gw, err := ResolveGateway(ctx, route.ObjectMeta, ref)
