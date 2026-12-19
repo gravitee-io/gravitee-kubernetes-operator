@@ -183,7 +183,7 @@ func updateStatus(ctx context.Context, gw, dc *gateway.Gateway) (ctrl.Result, er
 	}
 
 	dc.Object.Status.DeepCopyInto(&gw.Object.Status)
-	if err := k8s.UpdateStatus(ctx, gw.Object); client.IgnoreNotFound(err) != nil {
+	if err := k8s.UpdateStatus(ctx, gw.Object, k8s.KeepForeignGatewayConditions); client.IgnoreNotFound(err) != nil {
 		log.ErrorRequeuingReconcile(ctx, err, gw.Object)
 		return ctrl.Result{}, err
 	}
@@ -293,7 +293,7 @@ func updateGatewayAddressesIfNeeded(ctx context.Context, gw *gateway.Gateway) er
 	}
 
 	if !addressesEqual(oldAddresses, gw.Object.Status.Addresses) {
-		return k8s.UpdateStatus(ctx, gw.Object)
+		return k8s.UpdateStatus(ctx, gw.Object, k8s.KeepForeignGatewayConditions)
 	}
 
 	return nil

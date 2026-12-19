@@ -130,7 +130,7 @@ func (r *Reconciler) updateRouteStatus(
 	}
 
 	dc.Status.DeepCopyInto(&route.Status)
-	if err := k8s.UpdateStatus(ctx, route); client.IgnoreNotFound(err) != nil {
+	if err := k8s.UpdateStatus(ctx, route, k8s.KeepForeignRouteParents); client.IgnoreNotFound(err) != nil {
 		log.ErrorRequeuingReconcile(ctx, err, route)
 		return ctrl.Result{}, err
 	}

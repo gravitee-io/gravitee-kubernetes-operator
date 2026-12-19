@@ -23,11 +23,9 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/env"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/test/conformance/kubernetes.io/gateway-api/impl"
 	"sigs.k8s.io/gateway-api/conformance"
-	"sigs.k8s.io/gateway-api/conformance/tests"
 	"sigs.k8s.io/gateway-api/conformance/utils/config"
 	"sigs.k8s.io/gateway-api/conformance/utils/suite"
 	"sigs.k8s.io/gateway-api/pkg/features"
-	"sigs.k8s.io/yaml"
 )
 
 var lazyTimeoutConfig = config.TimeoutConfig{
@@ -74,7 +72,7 @@ func TestGatewayAPIConformance(t *testing.T) {
 		features.SupportHTTPRouteBackendRequestHeaderModification,
 		features.SupportHTTPRouteNamedRouteRule,
 		features.SupportGatewayHTTPListenerIsolation,
-		features.SupportGatewayInfrastructurePropagation,
+		features.SupportGatewayInfrastructure,
 		features.SupportHTTPRouteBackendProtocolH2C,
 		features.SupportGatewayFrontendClientCertificateValidation,
 	}
@@ -84,8 +82,6 @@ func TestGatewayAPIConformance(t *testing.T) {
 	opts.TimeoutConfig = lazyTimeoutConfig
 	opts.RestConfig.QPS = -1
 
-	// Here you can specify test name for debug purpose
-	opts.RunTest = ""
 	opts.CleanupBaseResources = false
 
 	opts.SkipTests = []string{}
@@ -94,44 +90,5 @@ func TestGatewayAPIConformance(t *testing.T) {
 		opts.SkipTests = append(opts.SkipTests, "HTTPRouteMatchingAcrossRoutes")
 	}
 
-	// We skip this test in circle ci because for some reason
-	// threads get blocked on the gatway side when
-	// running it. Needs to investigate (possibly how java Atomic are handled by the underlying system)
-	if os.Getenv("CIRCLECI") == env.TrueString {
-		opts.SkipTests = append(opts.SkipTests, "HTTPRouteWeight")
-	}
-
-	// This test is failing on circle ci for some reason
-	// Needs to investigate
-	if os.Getenv("CIRCLECI") == env.TrueString {
-		opts.SkipTests = append(opts.SkipTests, "HTTPRouteRedirectPortAndScheme")
-	}
-
-	cSuite, err := suite.NewConformanceTestSuite(opts)
-	if err != nil {
-		t.Fatalf("Error creating conformance test suite: %v", err)
-	}
-
-	cSuite.Setup(t, tests.ConformanceTests)
-	if err := cSuite.Run(t, tests.ConformanceTests); err != nil {
-		t.Fatalf("Error running conformance tests: %v", err)
-	}
-
-	generateReport(t, cSuite, opts)
-}
-
-func generateReport(t *testing.T, cSuite *suite.ConformanceTestSuite, opts suite.ConformanceOptions) {
-	report, err := cSuite.Report()
-	if err != nil {
-		t.Fatalf("error generating conformance profile report: %v", err)
-	}
-
-	rawReport, err := yaml.Marshal(report)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if err = os.WriteFile(opts.ReportOutputPath, rawReport, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	conformance.RunConformanceWithOptions(t, opts)
 }

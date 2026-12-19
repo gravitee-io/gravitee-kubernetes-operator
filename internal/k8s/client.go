@@ -67,7 +67,9 @@ func Delete[T client.Object](ctx context.Context, obj T) error {
 	return GetClient().Delete(ctx, obj)
 }
 
-func UpdateStatus[T client.Object](ctx context.Context, objNew T) error {
+// UpdateStatus saves the status of objNew. Each merge changes it first to keep what others wrote in the status of
+// last, the version that the update replaces. It is called again on a conflict.
+func UpdateStatus[T client.Object](ctx context.Context, objNew T, merge ...func(last, next T)) error {
 	key := types.NamespacedName{
 		Namespace: objNew.GetNamespace(),
 		Name:      objNew.GetName(),
@@ -84,6 +86,10 @@ func UpdateStatus[T client.Object](ctx context.Context, objNew T) error {
 
 		if err := GetClient().Get(ctx, key, objLast); err != nil {
 			return err
+		}
+
+		for _, keep := range merge {
+			keep(objLast, objNew)
 		}
 
 		objNew.SetResourceVersion(objLast.GetResourceVersion())

@@ -63,7 +63,7 @@ gatewayAPI:
     enabled: true
 ```
 
-With `gatewayAPI.applyCRDs: true` (the default), GKO applies the standard Gateway API CRDs it bundles (v1.6.1) at
+With `gatewayAPI.applyCRDs: true` (the default), GKO applies the standard Gateway API CRDs it bundles (v1.7.1) at
 every startup, with a forced server-side apply. If another Gateway API implementation already manages those CRDs in
 your cluster (Istio, Cilium, Envoy Gateway…), set `gatewayAPI.applyCRDs: false` and keep the CRDs it installed, at a
 compatible version.

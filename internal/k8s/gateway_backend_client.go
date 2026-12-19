@@ -104,11 +104,12 @@ func BackendClientKeyStore(
 ) (map[string]any, error) {
 	var notReady error
 	found := false
-	for i, ref := range route.Spec.ParentRefs {
-		if !IsGatewayKind(ref) || i >= len(route.Status.Parents) {
+	for _, ref := range route.Spec.ParentRefs {
+		if !IsGatewayKind(ref) {
 			continue
 		}
-		if !IsAccepted(gateway.WrapRouteParentStatus(&route.Status.Parents[i])) {
+		if status := FindRouteParentStatus(route, ref); status == nil ||
+			!IsAccepted(gateway.WrapRouteParentStatus(status)) {
 			continue
 		}
 		gw, err := ResolveGateway(ctx, route.ObjectMeta, ref)
@@ -155,7 +156,8 @@ func isBackendClientCertificateMounted(
 	ctx context.Context, gw *gwAPIv1.Gateway, secret *coreV1.Secret,
 ) (bool, error) {
 	deployment := &appV1.Deployment{}
-	if err := GetClient().Get(ctx, client.ObjectKeyFromObject(gw), deployment); kErrors.IsNotFound(err) {
+	key := client.ObjectKey{Namespace: gw.Namespace, Name: GatewayResourceName(gw.Name)}
+	if err := GetClient().Get(ctx, key, deployment); kErrors.IsNotFound(err) {
 		return true, nil
 	} else if err != nil {
 		return false, err

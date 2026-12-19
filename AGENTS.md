@@ -8,7 +8,7 @@
 
 Gravitee Kubernetes Operator (GKO) is a Kubernetes operator built with **Kubebuilder/controller-runtime** that manages Gravitee API Management (APIM) and Access Management (AM) resources through Custom Resource Definitions (CRDs). APIM resources deploy and publish APIs to the Gravitee API Portal and Gateway. AM resources start at `AMContext` (bearer-only connection to an AM instance).
 
-**Language:** Go 1.26 | **API Group:** `gravitee.io/v1alpha1` | **Module:** `github.com/gravitee-io/gravitee-kubernetes-operator`
+**Language:** Go 1.27 | **API Group:** `gravitee.io/v1alpha1` | **Module:** `github.com/gravitee-io/gravitee-kubernetes-operator`
 
 ## Build & Development Commands
 

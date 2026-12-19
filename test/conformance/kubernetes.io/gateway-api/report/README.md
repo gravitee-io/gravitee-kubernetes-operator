@@ -4,7 +4,7 @@
 
 | API channel  | Implementation version                    | Mode    | Report                                                 |
 |--------------|-------------------------------------------|---------|--------------------------------------------------------|
-| standard     | [version-4.10.3](https://github.com/gravitee-io/gravitee-kubernetes-operator/releases/tag/4.12.10) | default | [version-4.10.3 report](./standard-4.12.10-default-report.yaml) |
+| standard     | [version-4.15.0](https://github.com/gravitee-io/gravitee-kubernetes-operator/releases/tag/4.15.0) | default | [version-4.15.0 report](./standard-4.15.0-default-report.yaml) |
 
 
 ## Prerequisites
@@ -23,7 +23,7 @@ The reproducer has been tested on macOS and Linux only.
 1. Clone the Gravitee Kubernetes Operator repository
 
 ```bash
-git clone --depth 1 --branch 4.12.10 https://github.com/gravitee-io/gravitee-kubernetes-operator.git
+git clone --depth 1 --branch 4.15.0 https://github.com/gravitee-io/gravitee-kubernetes-operator.git
 ```
 
 2. Start the Kubernetes cluster
@@ -61,6 +61,6 @@ GATEWAY_API_MATCH_ACROSS_ROUTES=true make conformance
 7. Print report
 
 ```bash
-cat test/conformance/kubernetes.io/gateway-api/report/standard-4.12.10-default-report.yaml
+cat test/conformance/kubernetes.io/gateway-api/report/standard-4.15.0-default-report.yaml
 ```
 

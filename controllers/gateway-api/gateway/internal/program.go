@@ -42,7 +42,7 @@ func Program(
 		return err
 	}
 
-	ready, err := k8s.DeploymentIsReady(ctx, gw.Object.Namespace, gw.Object.Name)
+	ready, err := k8s.DeploymentIsReady(ctx, gw.Object.Namespace, k8s.GatewayResourceName(gw.Object.Name))
 	if err != nil {
 		return err
 	}

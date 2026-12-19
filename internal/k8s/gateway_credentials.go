@@ -46,7 +46,7 @@ const (
 
 // TechnicalAPISecretName is the name of the Secret holding the technical API password of a Gateway.
 func TechnicalAPISecretName(gatewayName string) string {
-	return gatewayName + technicalAPISecretSuffix
+	return GatewayResourceName(gatewayName) + technicalAPISecretSuffix
 }
 
 // IsTechnicalAPISecret reports whether secret is the technical API Secret of gw.

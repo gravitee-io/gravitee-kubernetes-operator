@@ -255,20 +255,22 @@ var CommonLabels = map[string]string{
 }
 
 func GIOPemRegistryLabels(gwName string) map[string]string {
+	name := GatewayResourceName(gwName)
 	labels := map[string]string{
 		ComponentLabelKey: PEMRegistryComponentLabelValue,
-		InstanceLabelKey:  gwName,
-		NameLabelKey:      gwName,
+		InstanceLabelKey:  name,
+		NameLabelKey:      name,
 	}
 	maps.Copy(labels, CommonLabels)
 	return labels
 }
 
 func GwAPIv1GatewayLabels(gwName string) map[string]string {
+	name := GatewayResourceName(gwName)
 	labels := map[string]string{
 		ComponentLabelKey: GatewayComponentLabelValue,
-		InstanceLabelKey:  gwName,
-		NameLabelKey:      gwName,
+		InstanceLabelKey:  name,
+		NameLabelKey:      name,
 	}
 	maps.Copy(labels, CommonLabels)
 	return labels
@@ -276,7 +278,7 @@ func GwAPIv1GatewayLabels(gwName string) map[string]string {
 
 func GwAPIv1GatewayMetadataLabels(gwName string) map[string]string {
 	labels := GwAPIv1GatewayLabels(gwName)
-	labels[gwAPIv1.GatewayNameLabelKey] = gwName
+	labels[gwAPIv1.GatewayNameLabelKey] = GatewayResourceName(gwName)
 	return labels
 }
 

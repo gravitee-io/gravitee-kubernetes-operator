@@ -143,11 +143,10 @@ func IsAttachedHTTPRoute(
 	listener gwAPIv1.Listener,
 	route gwAPIv1.HTTPRoute,
 ) (bool, error) {
-	for i := range route.Status.Parents {
-		ref := route.Spec.ParentRefs[i]
+	for _, ref := range route.Spec.ParentRefs {
 		if IsListenerRef(gw, listener, ref) {
-			parentStatus := gateway.WrapRouteParentStatus(&route.Status.Parents[i])
-			if !IsAccepted(parentStatus) {
+			status := FindRouteParentStatus(&route, ref)
+			if status == nil || !IsAccepted(gateway.WrapRouteParentStatus(status)) {
 				continue
 			}
 			if !HasIntersectingHostNameForListener(&route, listener) {

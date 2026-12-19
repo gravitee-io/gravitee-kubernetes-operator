@@ -99,9 +99,13 @@ func httpListener() gwAPIv1.Listener {
 }
 
 func certificate(name string) *coreV1.Secret {
+	return certificateIn(rbacGatewayNS, name)
+}
+
+func certificateIn(namespace, name string) *coreV1.Secret {
 	pem := []byte("-----BEGIN TEST-----\nAAAA\n-----END TEST-----\n")
 	return &coreV1.Secret{
-		ObjectMeta: metaV1.ObjectMeta{Name: name, Namespace: rbacGatewayNS},
+		ObjectMeta: metaV1.ObjectMeta{Name: name, Namespace: namespace},
 		Data:       map[string][]byte{"tls.crt": pem, "tls.key": pem},
 	}
 }
@@ -172,6 +176,27 @@ var _ = Describe("Gateway reconciler", func() {
 		Expect(exists(key, &gwAPIv1.Gateway{})).To(BeFalse())
 		expectClusterRBAC(clusterKey, false)
 	})
+
+	DescribeTable("reports RefNotPermitted for a certificate of another namespace without a grant when the Secret",
+		func(secrets ...client.Object) {
+			register(append(secrets, testClass(metaV1.ConditionTrue), testParams(),
+				deployedGateway(tlsListener("https", certRef("cert", "elsewhere"))))...)
+
+			Expect(reconcile()).To(Succeed())
+
+			gw := &gwAPIv1.Gateway{}
+			Expect(cli.Get(ctx, key, gw)).To(Succeed())
+			Expect(gw.Status.Listeners).To(HaveLen(1))
+			resolved := meta.FindStatusCondition(
+				gw.Status.Listeners[0].Conditions, string(gwAPIv1.ListenerConditionResolvedRefs))
+			Expect(resolved.Status).To(Equal(metaV1.ConditionFalse))
+			Expect(resolved.Reason).To(Equal(string(gwAPIv1.ListenerReasonRefNotPermitted)))
+			Expect(resolved.Message).NotTo(ContainSubstring("elsewhere/cert"))
+		},
+		Entry("is missing"),
+		Entry("exists", certificateIn("elsewhere", "cert")),
+		Entry("is malformed", &coreV1.Secret{ObjectMeta: metaV1.ObjectMeta{Name: "cert", Namespace: "elsewhere"}}),
+	)
 
 	It("leaves nothing cluster-wide behind when the first deployment never succeeds", func() {
 		failed := errors.New("provided port is already allocated")

@@ -200,13 +200,9 @@ func newKeyLessPlan() *v4.Plan {
 
 func buildTags(route *gwAPIv1.HTTPRoute) []string {
 	tags := []string{}
-	for i, ref := range route.Spec.ParentRefs {
-		if i >= len(route.Status.Parents) {
-			tags = append(tags, buildTag(route, ref))
-			continue
-		}
-		routeParentStatus := gateway.WrapRouteParentStatus(&route.Status.Parents[i])
-		if k8s.IsAccepted(routeParentStatus) {
+	for _, ref := range route.Spec.ParentRefs {
+		status := k8s.FindRouteParentStatus(route, ref)
+		if status == nil || k8s.IsAccepted(gateway.WrapRouteParentStatus(status)) {
 			tags = append(tags, buildTag(route, ref))
 		}
 	}
