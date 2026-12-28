@@ -74,6 +74,11 @@ type Type struct {
 	// a PRIVATE parent is rejected.
 	// +kubebuilder:validation:Optional
 	Visibility *nav.Visibility `json:"visibility,omitempty"`
+	// The viewer configuration, one block per page type: openapi, only on OPENAPI pages. At least one.
+	// How the next-gen portal renders the page. A block left out keeps the configuration the page has
+	// in APIM; a declared one replaces it, a setting left out taking its default.
+	// +kubebuilder:validation:Optional
+	Configuration *Configuration `json:"configuration,omitempty"`
 	// Reference to the Portal this documentation page is attached to.
 	// Mutually exclusive with apiRef; exactly one of the two must be set.
 	// +kubebuilder:validation:Optional

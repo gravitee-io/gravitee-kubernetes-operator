@@ -1,0 +1,28 @@
+{
+  "hrid": "default-pets-api-reference",
+  "name": "Pets API reference",
+  "type": "OPENAPI",
+  "content": "openapi: 3.0.3\ninfo:\n  title: Pets API\n  version: 1.0.0\npaths:\n  /pets:\n    get:\n      operationId: listPets\n      summary: List the pets\n      responses:\n        \"200\":\n          description: The pets\n",
+  "location": "/docs",
+  "configuration": {
+    "openapi": {
+      "viewer": "SWAGGER",
+      "tryItURL": "https://api.example.com",
+      "swagger": {
+        "tryIt": true,
+        "tryItAnonymous": false,
+        "usePkce": false,
+        "entrypointsAsServers": false,
+        "contextPathAsServerPath": false,
+        "showURL": false,
+        "displayOperationId": false,
+        "docExpansion": "none",
+        "enableFiltering": false,
+        "maxDisplayedTags": -1,
+        "showExtensions": false,
+        "showCommonExtensions": false,
+        "disableSyntaxHighlight": false
+      }
+    }
+  }
+}

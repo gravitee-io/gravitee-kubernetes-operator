@@ -189,6 +189,8 @@ const (
 	DocumentationPortalHomepageFile  = "apim/portal/documentation-portal-homepage.yml"
 	DocumentationPortalTopNavbarFile = "apim/portal/documentation-portal-top-navbar.yml"
 	DocumentationApiFile             = "apim/portal/documentation-api.yml"
+	DocumentationApiSwaggerFile      = "apim/portal/documentation-api-swagger.yml"
+	DocumentationPortalRedocFile     = "apim/portal/documentation-portal-redoc.yml"
 	DocumentationDriftMinimalFile    = "apim/portal/documentation-drift-minimal.yml"
 	DocumentationDriftFullFile       = "apim/portal/documentation-drift-full.yml"
 

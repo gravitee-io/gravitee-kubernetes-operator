@@ -1,0 +1,13 @@
+{
+  "hrid": "default-portal-api-catalog-reference",
+  "name": "API catalog reference",
+  "type": "OPENAPI",
+  "content": "openapi: 3.0.3\ninfo:\n  title: API catalog\n  version: 1.0.0\npaths: {}\n",
+  "location": "/projects/alpha",
+  "configuration": {
+    "openapi": {
+      "viewer": "REDOC",
+      "tryItURL": ""
+    }
+  }
+}

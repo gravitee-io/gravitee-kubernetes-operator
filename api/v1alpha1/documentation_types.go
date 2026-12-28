@@ -35,6 +35,7 @@ var _ core.ConditionAware = &Documentation{}
 // DocumentationSpec defines the desired state of a Documentation.
 // +kubebuilder:object:generate=true
 // +kubebuilder:validation:XValidation:rule="has(self.portalRef) != has(self.apiRef)",message="exactly one of portalRef or apiRef must be set"
+// +kubebuilder:validation:XValidation:rule="!has(self.configuration) || !has(self.configuration.openapi) || self.type == 'OPENAPI'",message="configuration.openapi is only supported on an OPENAPI page"
 type DocumentationSpec struct {
 	documentation.Type `json:",inline"`
 }

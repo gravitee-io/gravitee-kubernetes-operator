@@ -35,8 +35,9 @@ type DTO struct {
 	Parent navigation.Parent `json:"-" drift:"ignore"`
 }
 
-// ToDTO maps a Documentation CRD to the Automation API payload. SDK defaults are not applied. A page that
-// references both a portal and an API, or neither, is an error: no partial payload is built.
+// ToDTO maps a Documentation CRD to the Automation API payload. SDK defaults are not applied, except to a
+// declared configuration (see completeConfiguration). A page that references both a portal and an API, or
+// neither, is an error: no partial payload is built.
 func ToDTO(obj *v1alpha1.Documentation) (DTO, error) {
 	parent, err := navigation.ParentFromRefs(obj.Spec.Portal, obj.Spec.API, obj.GetNamespace())
 	if err != nil {
@@ -47,7 +48,31 @@ func ToDTO(obj *v1alpha1.Documentation) (DTO, error) {
 		return DTO{}, err
 	}
 	payload.Hrid = refs.NewNamespacedNameFromObject(obj).HRID()
+	payload.Configuration = completeConfiguration(payload.Configuration)
 	return DTO{Documentation: payload, Parent: parent.WithLegacyAPI(obj.Resolved)}, nil
+}
+
+// completeConfiguration sends a declared openapi block whole: APIM replaces the configuration of the page
+// with it, a setting left out taking its default, so the payload states those defaults and drift compares
+// every setting exactly. A SWAGGER viewer gets a swagger block when none is declared, as the generated
+// WithDefaults only completes a block that is set; no openapi block is added to a configuration without
+// one. The defaults stop at the configuration: sdk.Documentation.WithDefaults would also set the area to
+// TOP_NAVBAR, and move a homepage set in the Console back to the navbar. An omitted configuration stays
+// nil, so APIM keeps the one the page has.
+func completeConfiguration(declared *sdk.DocumentationConfiguration) *sdk.DocumentationConfiguration {
+	if declared == nil {
+		return nil
+	}
+	configuration := *declared
+	if configuration.Openapi != nil {
+		openapi := *configuration.Openapi
+		if openapi.Viewer == sdk.DocumentationOpenApiConfigurationViewerSWAGGER && openapi.Swagger == nil {
+			openapi.Swagger = &sdk.DocumentationSwaggerConfiguration{}
+		}
+		configuration.Openapi = &openapi
+	}
+	completed := configuration.WithDefaults()
+	return &completed
 }
 
 // CreateAPIMClient builds the SDK client of the management context of the portal or API the page belongs
