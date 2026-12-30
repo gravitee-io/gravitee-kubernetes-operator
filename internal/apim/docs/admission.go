@@ -17,6 +17,7 @@ package docs
 import (
 	"context"
 	"net/http"
+	"strings"
 
 	sdk "github.com/gravitee-io/gravitee-automation-sdk/apim-sdk/pkg/sdk"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim"
@@ -25,7 +26,7 @@ import (
 )
 
 // DryRun validates the page against APIM without persisting it. It returns APIM's validation errors as
-// findings, and APIM's error when the call fails.
+// findings, with the tryItURL hidden, and APIM's error when the call fails.
 func DryRun(ctx context.Context, client *apim.SDKClient, dto DTO) (*errors.AdmissionErrors, error) {
 	if client == nil {
 		return nil, nil
@@ -34,7 +35,31 @@ func DryRun(ctx context.Context, client *apim.SDKClient, dto DTO) (*errors.Admis
 	if err != nil {
 		return nil, err
 	}
+	hideTryItURL(state.Errors, dto)
 	return navigation.Findings(state.Errors), nil
+}
+
+// tryItURLNotShown replaces the tryItURL in APIM's findings, worded like the values drift redacts.
+const tryItURLNotShown = "(was: not shown)"
+
+// hideTryItURL removes the tryItURL the page declares from APIM's findings. APIM names the refused value
+// ("(was: <tryItURL>)"), and a templated tryItURL can come from a Secret: the value would reach the
+// admission error, kubectl and the operator log. DryRun cannot tell where the value came from, so it is
+// hidden whatever its source. Only that exact text is replaced, so a short value never alters another
+// part of a message.
+func hideTryItURL(findings *sdk.Errors, dto DTO) {
+	configuration := dto.Configuration
+	if findings == nil || configuration == nil || configuration.Openapi == nil ||
+		configuration.Openapi.TryItURL == nil || *configuration.Openapi.TryItURL == "" {
+		return
+	}
+	shown := "(was: " + *configuration.Openapi.TryItURL + ")"
+	for i, message := range findings.Severe {
+		findings.Severe[i] = strings.ReplaceAll(message, shown, tryItURLNotShown)
+	}
+	for i, message := range findings.Warning {
+		findings.Warning[i] = strings.ReplaceAll(message, shown, tryItURLNotShown)
+	}
 }
 
 // GetRemote fetches the page from APIM as the payload a PUT would send, for drift detection.

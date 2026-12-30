@@ -81,6 +81,91 @@ spec:
                     - TOP_NAVBAR
                     - HOMEPAGE
                   type: string
+                configuration:
+                  description: "The viewer configuration, one block per page type: openapi, only
+                    on OPENAPI pages. At least one."
+                  minProperties: 1
+                  properties:
+                    openapi:
+                      description: Left out, the page keeps its configuration in APIM. Declared, it
+                        replaces it, defaults included.
+                      properties:
+                        swagger:
+                          description: Settings of the Swagger UI viewer, each at its default when left
+                            out. Only with viewer SWAGGER.
+                          properties:
+                            contextPathAsServerPath:
+                              description: "Default: false. Uses the context path of the API as the path of
+                                the servers."
+                              type: boolean
+                            disableSyntaxHighlight:
+                              description: "Default: false. Turns syntax highlighting off."
+                              type: boolean
+                            displayOperationId:
+                              description: "Default: false. Shows the operation ID of each operation."
+                              type: boolean
+                            docExpansion:
+                              description: "Default: none. Expanded on opening: none, list (the tags) or full
+                                (tags and operations)."
+                              enum:
+                                - none
+                                - list
+                                - full
+                              type: string
+                            enableFiltering:
+                              description: "Default: false. Shows a box that filters the operations by tag."
+                              type: boolean
+                            entrypointsAsServers:
+                              description: "Default: false. Uses the entrypoints of the API as the servers.
+                                tryItURL must then be empty."
+                              type: boolean
+                            maxDisplayedTags:
+                              description: "Default: -1, no limit. The maximum number of tags shown."
+                              format: int32
+                              type: integer
+                            showCommonExtensions:
+                              description: "Default: false. Shows the pattern, length and range extensions of
+                                the parameters."
+                              type: boolean
+                            showExtensions:
+                              description: "Default: false. Shows the vendor extension (x-) fields of the
+                                specification."
+                              type: boolean
+                            showURL:
+                              description: "Default: false. Shows the URL to download the specification."
+                              type: boolean
+                            tryIt:
+                              description: "Default: false. Lets signed-in users call the API from the page."
+                              type: boolean
+                            tryItAnonymous:
+                              description: "Default: false. Lets anonymous visitors call the API from the page
+                                too, when tryIt is true."
+                              type: boolean
+                            usePkce:
+                              description: "Default: false. Uses PKCE for the OAuth2 authorization code flow
+                                of Try It."
+                              type: boolean
+                          type: object
+                        tryItURL:
+                          description: "Default: empty. http(s) URL with a host called by Try It. Empty if
+                            entrypointsAsServers is true."
+                          type: string
+                        viewer:
+                          description: The viewer that renders the page, SWAGGER or REDOC. It can change
+                            on an existing page.
+                          enum:
+                            - SWAGGER
+                            - REDOC
+                          type: string
+                      required:
+                        - viewer
+                      type: object
+                      x-kubernetes-validations:
+                        - message: "configuration.openapi.swagger is not accepted with
+                            configuration.openapi.viewer REDOC: remove it to use
+                            the REDOC viewer"
+                          rule: self.viewer == 'SWAGGER' || !has(self.swagger)
+                  type: object
                 content:
                   description: The content of the documentation page.
                   type: string
@@ -136,6 +221,9 @@ spec:
               x-kubernetes-validations:
                 - message: exactly one of portalRef or apiRef must be set
                   rule: has(self.portalRef) != has(self.apiRef)
+                - message: configuration.openapi is only supported on an OPENAPI page
+                  rule: "!has(self.configuration) || !has(self.configuration.openapi) || self.type
+                    == 'OPENAPI'"
             status:
               description: DocumentationStatus defines the observed state of a Documentation.
               properties:

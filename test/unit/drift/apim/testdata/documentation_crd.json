@@ -7,14 +7,35 @@
   },
   "spec": {
     "name": "Getting Started",
-    "type": "GRAVITEE_MARKDOWN",
-    "content": "# Getting Started\n\nWelcome to the developer portal.",
+    "type": "OPENAPI",
+    "content": "openapi: 3.0.3\ninfo:\n  title: Getting Started\n  version: 1.0.0\npaths: {}\n",
     "location": "/projects/alpha",
     "order": 1,
     "area": "HOMEPAGE",
     "portalRef": {
       "name": "default-portal"
     },
-    "visibility": "PRIVATE"
+    "visibility": "PRIVATE",
+    "configuration": {
+      "openapi": {
+        "viewer": "SWAGGER",
+        "tryItURL": "https://api.example.com",
+        "swagger": {
+          "tryIt": true,
+          "tryItAnonymous": true,
+          "usePkce": true,
+          "entrypointsAsServers": true,
+          "contextPathAsServerPath": true,
+          "showURL": true,
+          "displayOperationId": true,
+          "docExpansion": "full",
+          "enableFiltering": true,
+          "maxDisplayedTags": 10,
+          "showExtensions": true,
+          "showCommonExtensions": true,
+          "disableSyntaxHighlight": true
+        }
+      }
+    }
   }
 }

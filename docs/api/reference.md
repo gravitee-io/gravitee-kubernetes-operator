@@ -1238,6 +1238,7 @@ _Appears in:_
 | `order` _integer_ | Optional display order of this page relative to its siblings at the same<br />location. |  | Optional: \{\} <br /> |
 | `area` _[PageArea](#pagearea)_ | The area of the portal where this page is displayed. Defaults to<br />TOP_NAVBAR when left empty. Setting HOMEPAGE makes this page the portal<br />homepage, replacing any homepage previously defined for that portal. |  | Enum: [TOP_NAVBAR HOMEPAGE] <br />Optional: \{\} <br /> |
 | `visibility` _[Visibility](#visibility)_ | Whether this entry is shown to anonymous visitors of the portal.<br />Left unset, APIM resolves it: the entry inherits the visibility of its<br />parent folder, and a root entry defaults to PUBLIC. A PUBLIC entry under<br />a PRIVATE parent is rejected. |  | Enum: [PUBLIC PRIVATE] <br />Optional: \{\} <br /> |
+| `configuration` _[Configuration](#configuration)_ | The viewer configuration, one block per page type: openapi, only on OPENAPI pages. At least one.<br />How the next-gen portal renders the page. A block left out keeps the configuration the page has<br />in APIM; a declared one replaces it, a setting left out taking its default. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `portalRef` _[NamespacedName](#namespacedname)_ | Reference to the Portal this documentation page is attached to.<br />Mutually exclusive with apiRef; exactly one of the two must be set. |  | Optional: \{\} <br /> |
 | `apiRef` _[NamespacedName](#namespacedname)_ | Reference to the API this documentation page is attached to. Only v4 APIs<br />(ApiV4Definition) are supported by the next-gen portal; the referenced<br />kind defaults to ApiV4Definition when left empty.<br />Mutually exclusive with portalRef; exactly one of the two must be set. |  | Optional: \{\} <br /> |
 
@@ -4780,6 +4781,62 @@ Package docs holds the domain model for the Documentation CRD.
 
 
 
+#### Configuration
+
+
+
+Configuration is the viewer configuration of a page, one block per page type: openapi on an OPENAPI
+page. It holds at least one block: APIM accepts an empty configuration and changes nothing.
+
+_Validation:_
+- MinProperties: 1
+
+_Appears in:_
+- [DocumentationSpec](#documentationspec)
+- [Type](#type)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `openapi` _[OpenAPIConfiguration](#openapiconfiguration)_ | Left out, the page keeps its configuration in APIM. Declared, it replaces it, defaults included.<br />How the next-gen portal renders an OPENAPI page: a setting left out takes its default, and a new<br />page without the block uses REDOC. |  | Optional: \{\} <br /> |
+
+
+#### DocExpansion
+
+_Underlying type:_ _string_
+
+
+
+_Validation:_
+- Enum: [none list full]
+
+_Appears in:_
+- [SwaggerConfiguration](#swaggerconfiguration)
+
+| Field | Description |
+| --- | --- |
+| `none` |  |
+| `list` |  |
+| `full` |  |
+
+
+#### OpenAPIConfiguration
+
+
+
+OpenAPIConfiguration holds the settings of the openapi block.
+
+
+
+_Appears in:_
+- [Configuration](#configuration)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `viewer` _[Viewer](#viewer)_ | The viewer that renders the page, SWAGGER or REDOC. It can change on an existing page. |  | Enum: [SWAGGER REDOC] <br />Required: \{\} <br /> |
+| `tryItURL` _string_ | Default: empty. http(s) URL with a host called by Try It. Empty if entrypointsAsServers is true.<br />Templates are compiled before APIM checks it. |  | Optional: \{\} <br /> |
+| `swagger` _[SwaggerConfiguration](#swaggerconfiguration)_ | Settings of the Swagger UI viewer, each at its default when left out. Only with viewer SWAGGER. |  | Optional: \{\} <br /> |
+
+
 #### PageArea
 
 _Underlying type:_ _string_
@@ -4839,6 +4896,34 @@ _Appears in:_
 | `errors` _[Errors](#errors)_ | When the documentation page has been created regardless of errors, this<br />field is used to persist the error message encountered during admission |  |  |
 
 
+#### SwaggerConfiguration
+
+
+
+SwaggerConfiguration holds the settings of the Swagger UI viewer.
+
+
+
+_Appears in:_
+- [OpenAPIConfiguration](#openapiconfiguration)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `tryIt` _boolean_ | Default: false. Lets signed-in users call the API from the page. |  | Optional: \{\} <br /> |
+| `tryItAnonymous` _boolean_ | Default: false. Lets anonymous visitors call the API from the page too, when tryIt is true. |  | Optional: \{\} <br /> |
+| `usePkce` _boolean_ | Default: false. Uses PKCE for the OAuth2 authorization code flow of Try It. |  | Optional: \{\} <br /> |
+| `entrypointsAsServers` _boolean_ | Default: false. Uses the entrypoints of the API as the servers. tryItURL must then be empty. |  | Optional: \{\} <br /> |
+| `contextPathAsServerPath` _boolean_ | Default: false. Uses the context path of the API as the path of the servers. |  | Optional: \{\} <br /> |
+| `showURL` _boolean_ | Default: false. Shows the URL to download the specification. |  | Optional: \{\} <br /> |
+| `displayOperationId` _boolean_ | Default: false. Shows the operation ID of each operation. |  | Optional: \{\} <br /> |
+| `docExpansion` _[DocExpansion](#docexpansion)_ | Default: none. Expanded on opening: none, list (the tags) or full (tags and operations). |  | Enum: [none list full] <br />Optional: \{\} <br /> |
+| `enableFiltering` _boolean_ | Default: false. Shows a box that filters the operations by tag. |  | Optional: \{\} <br /> |
+| `maxDisplayedTags` _integer_ | Default: -1, no limit. The maximum number of tags shown. |  | Optional: \{\} <br /> |
+| `showExtensions` _boolean_ | Default: false. Shows the vendor extension (x-) fields of the specification. |  | Optional: \{\} <br /> |
+| `showCommonExtensions` _boolean_ | Default: false. Shows the pattern, length and range extensions of the parameters. |  | Optional: \{\} <br /> |
+| `disableSyntaxHighlight` _boolean_ | Default: false. Turns syntax highlighting off. |  | Optional: \{\} <br /> |
+
+
 #### Type
 
 
@@ -4862,8 +4947,27 @@ _Appears in:_
 | `order` _integer_ | Optional display order of this page relative to its siblings at the same<br />location. |  | Optional: \{\} <br /> |
 | `area` _[PageArea](#pagearea)_ | The area of the portal where this page is displayed. Defaults to<br />TOP_NAVBAR when left empty. Setting HOMEPAGE makes this page the portal<br />homepage, replacing any homepage previously defined for that portal. |  | Enum: [TOP_NAVBAR HOMEPAGE] <br />Optional: \{\} <br /> |
 | `visibility` _[Visibility](#visibility)_ | Whether this entry is shown to anonymous visitors of the portal.<br />Left unset, APIM resolves it: the entry inherits the visibility of its<br />parent folder, and a root entry defaults to PUBLIC. A PUBLIC entry under<br />a PRIVATE parent is rejected. |  | Enum: [PUBLIC PRIVATE] <br />Optional: \{\} <br /> |
+| `configuration` _[Configuration](#configuration)_ | The viewer configuration, one block per page type: openapi, only on OPENAPI pages. At least one.<br />How the next-gen portal renders the page. A block left out keeps the configuration the page has<br />in APIM; a declared one replaces it, a setting left out taking its default. |  | MinProperties: 1 <br />Optional: \{\} <br /> |
 | `portalRef` _[NamespacedName](#namespacedname)_ | Reference to the Portal this documentation page is attached to.<br />Mutually exclusive with apiRef; exactly one of the two must be set. |  | Optional: \{\} <br /> |
 | `apiRef` _[NamespacedName](#namespacedname)_ | Reference to the API this documentation page is attached to. Only v4 APIs<br />(ApiV4Definition) are supported by the next-gen portal; the referenced<br />kind defaults to ApiV4Definition when left empty.<br />Mutually exclusive with portalRef; exactly one of the two must be set. |  | Optional: \{\} <br /> |
+
+
+#### Viewer
+
+_Underlying type:_ _string_
+
+
+
+_Validation:_
+- Enum: [SWAGGER REDOC]
+
+_Appears in:_
+- [OpenAPIConfiguration](#openapiconfiguration)
+
+| Field | Description |
+| --- | --- |
+| `SWAGGER` |  |
+| `REDOC` |  |
 
 
 

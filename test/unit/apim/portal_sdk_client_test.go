@@ -460,6 +460,78 @@ var _ = Describe("Portal navigation SDK packages", func() {
 			Expect(errs.Warning).To(ConsistOf(MatchError("warning one")))
 		})
 
+		Describe("dry-run findings of a page with a tryItURL", func() {
+			const badURLFinding = "configuration.openapi.tryItURL must be empty, or an http or https URL with a host"
+
+			// withTryItURL is the page as an OPENAPI page whose openapi block declares the given tryItURL.
+			withTryItURL := func(tryItURL string) apimdocs.DTO {
+				doc := newDoc(&refs.NamespacedName{Name: "dev"}, nil)
+				doc.Spec.PageType = documentation.OpenAPI
+				doc.Spec.Content = "openapi: 3.0.3"
+				doc.Spec.Configuration = &documentation.Configuration{OpenAPI: &documentation.OpenAPIConfiguration{
+					Viewer: documentation.RedocViewer, TryItURL: &tryItURL,
+				}}
+				return toDTO(doc)
+			}
+			answering := func(severe, warning string) {
+				fake.response = `{"id": "7a1c", "organizationId": "DEFAULT", "environmentId": "DEV",
+					"hrid": "default-start", "name": "Start", "type": "OPENAPI", "content": "openapi: 3.0.3",
+					"errors": {"severe": [` + severe + `], "warning": [` + warning + `]}}`
+			}
+
+			It("hides the tryItURL in a dry-run finding", func() {
+				answering(`"`+badURLFinding+` (was: s3cr3t-url)"`, `"configuration.openapi.tryItURL (was: s3cr3t-url)"`)
+
+				errs, err := apimdocs.DryRun(ctx, client, withTryItURL("s3cr3t-url"))
+
+				Expect(err).ToNot(HaveOccurred())
+				Expect(errs.Severe).To(ConsistOf(MatchError(badURLFinding + " (was: not shown)")))
+				Expect(errs.Warning).To(ConsistOf(MatchError("configuration.openapi.tryItURL (was: not shown)")))
+			})
+
+			It("leaves other findings as APIM wrote them", func() {
+				answering(`"severe one"`, `"warning one"`)
+
+				errs, err := apimdocs.DryRun(ctx, client, withTryItURL("s3cr3t-url"))
+
+				Expect(err).ToNot(HaveOccurred())
+				Expect(errs.Severe).To(ConsistOf(MatchError("severe one")))
+				Expect(errs.Warning).To(ConsistOf(MatchError("warning one")))
+			})
+
+			It("leaves the message alone when no tryItURL is sent", func() {
+				answering(`"`+badURLFinding+` (was: )"`, ``)
+
+				errs, err := apimdocs.DryRun(ctx, client, withTryItURL(""))
+
+				Expect(err).ToNot(HaveOccurred())
+				Expect(errs.Severe).To(ConsistOf(MatchError(badURLFinding + " (was: )")))
+			})
+
+			It("accepts an answer with no findings", func() {
+				fake.response = `{"id": "7a1c", "organizationId": "DEFAULT", "environmentId": "DEV",
+					"hrid": "default-start", "name": "Start", "type": "OPENAPI", "content": "openapi: 3.0.3"}`
+
+				errs, err := apimdocs.DryRun(ctx, client, withTryItURL("s3cr3t-url"))
+
+				Expect(err).ToNot(HaveOccurred())
+				Expect(errs.Severe).To(BeEmpty())
+				Expect(errs.Warning).To(BeEmpty())
+			})
+
+			It("leaves the findings of a configuration without an openapi block as APIM wrote them", func() {
+				answering(`"`+badURLFinding+` (was: s3cr3t-url)"`, ``)
+				doc := newDoc(&refs.NamespacedName{Name: "dev"}, nil)
+				doc.Spec.PageType = documentation.OpenAPI
+				doc.Spec.Configuration = &documentation.Configuration{}
+
+				errs, err := apimdocs.DryRun(ctx, client, toDTO(doc))
+
+				Expect(err).ToNot(HaveOccurred())
+				Expect(errs.Severe).To(ConsistOf(MatchError(badURLFinding + " (was: s3cr3t-url)")))
+			})
+		})
+
 		It("gets the remote under its parent as the payload a PUT sends", func() {
 			dto := toDTO(newDoc(nil, &refs.NamespacedName{Name: "pets"}))
 			remote, err := apimdocs.GetRemote(ctx, client, dto)
