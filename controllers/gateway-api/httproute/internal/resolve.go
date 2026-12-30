@@ -108,19 +108,17 @@ func resolveParent(
 	}
 
 	if ref.SectionName != nil {
-		lIdx := k8s.FindListenerIndexBySectionName(gw, *ref.SectionName)
+		lIdx := k8s.FindListenerIndexBySectionNameInSpec(gw, *ref.SectionName)
 		if lIdx == -1 {
-			specIdx := k8s.FindListenerIndexBySectionNameInSpec(gw, *ref.SectionName)
-			if specIdx != -1 && !k8s.IsGatewayStatusReady(gw) {
-				return nil, ErrGatewayNotReady
-			}
 			conditionBuilder.RejectNoMatchingParent("unable to resolve parent section name")
 			return conditionBuilder.Build(), nil
 		}
-		listener := gw.Spec.Listeners[lIdx]
-		if ref.Port != nil && listener.Port != *ref.Port {
+		if ref.Port != nil && gw.Spec.Listeners[lIdx].Port != *ref.Port {
 			conditionBuilder.RejectNoMatchingParent("parent section port does not match ref")
 			return conditionBuilder.Build(), nil
+		}
+		if k8s.FindListenerIndexBySectionName(gw, *ref.SectionName) == -1 {
+			return nil, ErrGatewayNotReady
 		}
 	}
 

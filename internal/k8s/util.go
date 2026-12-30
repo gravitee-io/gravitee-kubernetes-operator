@@ -413,6 +413,9 @@ func HasGraviteeLicense(params *v1alpha1.GatewayClassParameters) bool {
 	return params.Spec.Gravitee != nil && params.Spec.Gravitee.LicenseRef != nil
 }
 
+// FindListenerIndexBySectionName returns the index of a listener in the Gateway status. Until the Gateway
+// controller updates the status, the spec can have another listener at that index, or none: read the spec
+// at the index given by FindListenerIndexBySectionNameInSpec.
 func FindListenerIndexBySectionName(gw *gwAPIv1.Gateway, sectionName gwAPIv1.SectionName) int {
 	for i := range gw.Status.Listeners {
 		lst := gw.Status.Listeners[i]
@@ -449,21 +452,24 @@ func HasHTTPListenerAtIndex(gw *gwAPIv1.Gateway, index int) bool {
 	return false
 }
 
+func statusSupportsHTTPRoutes(gw *gwAPIv1.Gateway, sectionName gwAPIv1.SectionName) bool {
+	return HasHTTPListenerAtIndex(gw, FindListenerIndexBySectionName(gw, sectionName))
+}
+
 func GetHTTPHosts(route *gwAPIv1.HTTPRoute, gw *gwAPIv1.Gateway, ref gwAPIv1.ParentReference) []string {
 	if ref.SectionName != nil {
-		listenerIndex := FindListenerIndexBySectionName(gw, *ref.SectionName)
-		if !HasHTTPListenerAtIndex(gw, listenerIndex) {
+		listenerIndex := FindListenerIndexBySectionNameInSpec(gw, *ref.SectionName)
+		if listenerIndex == -1 || !statusSupportsHTTPRoutes(gw, *ref.SectionName) {
 			return nil
 		}
 		listener := gw.Spec.Listeners[listenerIndex]
 		return GetHTTPHostsForListenerAndRoute(route, listener)
 	}
 	hostnames := []string{}
-	for i := range gw.Spec.Listeners {
-		if !HasHTTPListenerAtIndex(gw, i) {
+	for _, listener := range gw.Spec.Listeners {
+		if !statusSupportsHTTPRoutes(gw, listener.Name) {
 			continue
 		}
-		listener := gw.Spec.Listeners[i]
 		if ref.Port != nil && listener.Port != *ref.Port {
 			continue
 		}
