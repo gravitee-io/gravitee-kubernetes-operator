@@ -1,0 +1,145 @@
+{
+  "hrid": "gko-3504-fixture",
+  "name": "gko-3504-fixture",
+  "version": "1.0",
+  "type": "PROXY",
+  "description": "Orders v1",
+  "tags": [],
+  "listeners": [
+    {
+      "type": "HTTP",
+      "paths": [
+        {
+          "path": "/qa-x/",
+          "overrideAccess": false
+        }
+      ],
+      "pathMappings": [],
+      "cors": {
+        "enabled": true,
+        "allowCredentials": false,
+        "allowHeaders": [
+          "content-type"
+        ],
+        "allowMethods": [
+          "GET",
+          "POST"
+        ],
+        "allowOrigin": [
+          "https://a.example.com"
+        ],
+        "exposeHeaders": [],
+        "maxAge": -1,
+        "runPolicies": false,
+        "allowPrivateNetwork": false
+      },
+      "entrypoints": [
+        {
+          "type": "http-proxy",
+          "qos": "AUTO"
+        }
+      ],
+      "servers": []
+    }
+  ],
+  "endpointGroups": [
+    {
+      "name": "default-group",
+      "type": "http-proxy",
+      "loadBalancer": {
+        "type": "ROUND_ROBIN"
+      },
+      "endpoints": [
+        {
+          "name": "default",
+          "type": "http-proxy",
+          "weight": 1,
+          "inheritConfiguration": false,
+          "configuration": {
+            "target": "https://api.gravitee.io/echo"
+          },
+          "services": {},
+          "secondary": false,
+          "tenants": []
+        }
+      ],
+      "services": {}
+    }
+  ],
+  "analytics": {
+    "enabled": true,
+    "connectionEvents": []
+  },
+  "properties": [],
+  "resources": [],
+  "plans": [
+    {
+      "id": "6c5fcdb2-aae4-3136-a195-4f64cc7d8ba7",
+      "hrid": "keyless",
+      "name": "Keyless",
+      "description": "No authentication",
+      "security": {
+        "type": "KEY_LESS"
+      },
+      "characteristics": [],
+      "excludedGroups": [],
+      "status": "PUBLISHED",
+      "tags": [],
+      "type": "API",
+      "validation": "AUTO",
+      "flows": [],
+      "mode": "STANDARD"
+    },
+    {
+      "id": "082ad4c8-cda9-3ca7-be63-3b7289f34c91",
+      "hrid": "api-key",
+      "name": "API key",
+      "description": "API key plan",
+      "security": {
+        "type": "API_KEY"
+      },
+      "characteristics": [],
+      "excludedGroups": [],
+      "status": "PUBLISHED",
+      "tags": [],
+      "type": "API",
+      "validation": "AUTO",
+      "flows": [],
+      "mode": "STANDARD"
+    }
+  ],
+  "flowExecution": {
+    "mode": "DEFAULT",
+    "matchRequired": false
+  },
+  "flows": [],
+  "responseTemplates": {},
+  "groups": [],
+  "visibility": "PRIVATE",
+  "state": "STOPPED",
+  "labels": [],
+  "metadata": [
+    {
+      "key": "email-support",
+      "name": "email-support",
+      "format": "MAIL",
+      "value": "${(api.primaryOwner.email)!''}",
+      "defaultValue": "support@change.me"
+    }
+  ],
+  "lifecycleState": "CREATED",
+  "categories": [],
+  "members": [],
+  "notifyMembers": true,
+  "pages": [],
+  "allowedInApiProducts": false,
+  "allowMultiJwtOauth2Subscriptions": false,
+  "id": "da35cba0-1d19-3a00-8f66-535e8370eb09",
+  "environmentId": "DEFAULT",
+  "organizationId": "DEFAULT",
+  "errors": {
+    "severe": [],
+    "warning": []
+  },
+  "crossId": "08cf33c5-1848-344b-bf1a-74897a237717"
+}

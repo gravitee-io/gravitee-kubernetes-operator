@@ -45,7 +45,7 @@ func (a *APIM) CreateAPIV4BeforeTheAutomationAPI(ctx context.Context, api *v1alp
 	legacy.PopulateIDs(a.Context, false)
 	dto, err := apiv4.ToDTO(legacy)
 	Expect(err).ToNot(HaveOccurred())
-	_, err = a.APIs.UpsertV4Legacy(dto.ApiV4, false, false)
+	_, _, err = a.APIs.UpsertV4Legacy(dto.ApiV4, false, false)
 	Expect(err).ToNot(HaveOccurred())
 
 	Expect(cli.Create(ctx, api)).To(Succeed())

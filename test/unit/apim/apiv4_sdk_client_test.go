@@ -36,6 +36,7 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/apiv4"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/env"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
 )
 
@@ -75,6 +76,17 @@ var _ = Describe("ApiV4Definition through the APIM SDK", func() {
 		client *apiv4.Client
 	)
 
+	// newClient reads the operator's HTTP settings as they are when it is called.
+	newClient := func() *apiv4.Client {
+		GinkgoHelper()
+		mctx := managementContext(fake.URL, bearer("token"))
+		sdkClient, err := apim.NewSDKClient(ctx, mctx)
+		Expect(err).ToNot(HaveOccurred())
+		facade, err := apim.FromContext(ctx, mctx, "default")
+		Expect(err).ToNot(HaveOccurred())
+		return &apiv4.Client{SDKClient: sdkClient, APIM: facade}
+	}
+
 	BeforeEach(func() {
 		ctx = context.Background()
 		fake = newFakeAutomationAPI()
@@ -82,12 +94,7 @@ var _ = Describe("ApiV4Definition through the APIM SDK", func() {
 		DeferCleanup(fake.Close)
 		registerFakeK8s()
 
-		mctx := managementContext(fake.URL, bearer("token"))
-		sdkClient, err := apim.NewSDKClient(ctx, mctx)
-		Expect(err).ToNot(HaveOccurred())
-		facade, err := apim.FromContext(ctx, mctx, "default")
-		Expect(err).ToNot(HaveOccurred())
-		client = &apiv4.Client{SDKClient: sdkClient, APIM: facade}
+		client = newClient()
 	})
 
 	legacy := func() *v1alpha1.ApiV4Definition {
@@ -250,6 +257,47 @@ var _ = Describe("ApiV4Definition through the APIM SDK", func() {
 		_, err := apiv4.Upsert(ctx, client, toAPIV4DTO(apiV4ForSDK()))
 		Expect(err).To(HaveOccurred())
 		_, ok := apiv4.AcceptedResponse(err)
+		Expect(ok).To(BeFalse())
+	})
+
+	DescribeTable("has no answer to store when APIM's is cut at the response size limit: the write fails",
+		func(api func() *v1alpha1.ApiV4Definition) {
+			limit := env.Config.HTTPClientMaxResponseBytes
+			env.Config.HTTPClientMaxResponseBytes = int64(len(apiV4State)) - 1
+			DeferCleanup(func() { env.Config.HTTPClientMaxResponseBytes = limit })
+			limited := newClient()
+
+			resp, err := apiv4.Upsert(ctx, limited, toAPIV4DTO(api()))
+
+			Expect(err).To(MatchError(ContainSubstring("response body exceeds the HTTP client limit")))
+			_, ok := apiv4.StoredAnswer(resp)
+			Expect(ok).To(BeFalse())
+		},
+		Entry("through the SDK", apiV4ForSDK),
+		Entry("through GKO's HTTP client, for an API created before the Automation API", legacy),
+	)
+
+	DescribeTable("keeps APIM's answer as received, for drift detection",
+		func(api func() *v1alpha1.ApiV4Definition) {
+			resp, err := apiv4.Upsert(ctx, client, toAPIV4DTO(api()))
+			Expect(err).ToNot(HaveOccurred())
+
+			answer, ok := apiv4.StoredAnswer(resp)
+
+			Expect(ok).To(BeTrue())
+			Expect(answer).To(MatchJSON(apiV4State))
+			Expect(fake.lastRequest().Method).To(Equal(http.MethodPut), "no call to APIM after the PUT")
+		},
+		Entry("through the SDK", apiV4ForSDK),
+		Entry("through UpsertV4Legacy", legacy),
+	)
+
+	It("has no answer to keep without a management context", func() {
+		resp, err := apiv4.Upsert(ctx, nil, toAPIV4DTO(apiV4ForSDK()))
+		Expect(err).ToNot(HaveOccurred())
+
+		_, ok := apiv4.StoredAnswer(resp)
+
 		Expect(ok).To(BeFalse())
 	})
 

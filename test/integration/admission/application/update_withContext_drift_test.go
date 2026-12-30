@@ -156,7 +156,7 @@ var _ = Describe("Validate drift", labels.WithContext, func() {
 		Expect(err).ToNot(HaveOccurred())
 	})
 
-	It("should detect drift when globally disabled if the annotation forces detection", func() {
+	It("should not detect drift when globally disabled, even with the annotation set to true", func() {
 		original := env.Config.DriftDetection.Enabled
 		env.Config.DriftDetection.Enabled = false
 		DeferCleanup(func() {
@@ -170,10 +170,19 @@ var _ = Describe("Validate drift", labels.WithContext, func() {
 			Build()
 		fixtures.Apply()
 
-		By("forcing drift detection with the annotation")
+		By("changing the remote application description")
 		newApp := fixtures.Application.DeepCopy()
+		newApp.PopulateIDs(fixtures.Context, true)
+		setDescription(newApp, remoteDescription)
+		_, err := apim.NewClient(ctx).Applications.CreateOrUpdate(newApp)
+		Expect(err).ToNot(HaveOccurred())
+
+		By("asking for drift detection with the annotation")
+		setDescription(newApp, localCRDDescription)
 		setDriftAnnotation(newApp, env.TrueString)
-		validateDescriptionDrift(ctx, admissionCtrl, fixtures.Application, newApp, fixtures.Context)
+		warnings, err := admissionCtrl.ValidateUpdate(ctx, fixtures.Application, newApp)
+		Expect(err).ToNot(HaveOccurred())
+		Expect(warnings).To(ContainElement(ContainSubstring(`"true" has no effect`)))
 	})
 
 	It("should not drift when CRD realigns with remote", func() {

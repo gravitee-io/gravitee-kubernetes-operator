@@ -34,6 +34,8 @@ func InitEnableCheck() {
 	unsupported = append(unsupported, isSubscriptionOnV2API)
 }
 
+// IsDriftEnabled follows the global setting. The gravitee.io/drift-detection annotation can only turn drift detection
+// off, with "false": any other value leaves it as the global setting says.
 func IsDriftEnabled(crd runtime.Object) bool {
 	// check if the CRD is supported
 	for _, isUnsupported := range unsupported {
@@ -42,10 +44,7 @@ func IsDriftEnabled(crd runtime.Object) bool {
 		}
 	}
 	if coreObj, ok := crd.(core.Object); ok {
-		driftAnnot, hasAnnot := coreObj.GetAnnotations()[core.DriftDetectionAnnotation]
-		if hasAnnot && driftAnnot == env.TrueString {
-			return true
-		} else if hasAnnot && driftAnnot == env.FalseString {
+		if coreObj.GetAnnotations()[core.DriftDetectionAnnotation] == env.FalseString {
 			return false
 		}
 	} else {

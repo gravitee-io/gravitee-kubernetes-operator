@@ -35,7 +35,6 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	admission "github.com/gravitee-io/gravitee-kubernetes-operator/internal/admission/authzentity"
 	apimauthzentity "github.com/gravitee-io/gravitee-kubernetes-operator/internal/apim/authzentity"
-	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/env"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/search"
@@ -169,7 +168,9 @@ var _ = Describe("Validating an AuthzEntity", func() {
 		cluster()
 		oldObj := newEntity("agents-group", "agents", byRef("orders-eu"))
 		oldObj.Status.ID = "3b9d0c2b"
-		oldObj.Annotations = map[string]string{core.DriftDetectionAnnotation: "true"}
+		saved := env.Config.DriftDetection.Enabled
+		env.Config.DriftDetection.Enabled = true
+		DeferCleanup(func() { env.Config.DriftDetection.Enabled = saved })
 		newObj := oldObj.DeepCopy()
 		newObj.Spec.EntityType = "Team"
 

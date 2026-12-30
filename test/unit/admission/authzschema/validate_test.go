@@ -30,7 +30,7 @@ import (
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/model/refs"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/api/v1alpha1"
 	admission "github.com/gravitee-io/gravitee-kubernetes-operator/internal/admission/authzschema"
-	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/core"
+	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/env"
 	"github.com/gravitee-io/gravitee-kubernetes-operator/internal/k8s"
 )
 
@@ -114,7 +114,9 @@ var _ = Describe("Validating an AuthzSchema target", func() {
 		cluster()
 		oldObj := schema(byRef(refs.NamespacedName{Name: "orders-eu"}))
 		oldObj.Status.ID = "7a1e0c2b"
-		oldObj.Annotations = map[string]string{core.DriftDetectionAnnotation: "true"}
+		saved := env.Config.DriftDetection.Enabled
+		env.Config.DriftDetection.Enabled = true
+		DeferCleanup(func() { env.Config.DriftDetection.Enabled = saved })
 		newObj := oldObj.DeepCopy()
 		newObj.Spec.Name = "Travel schema v2"
 
@@ -165,7 +167,9 @@ var _ = Describe("Validating an AuthzSchema target", func() {
 		platformAnswer.Store(new(`{"hrid":"travel-travel-schema"}`))
 		oldObj := schema(byRef(refs.NamespacedName{Name: "orders-eu"}))
 		oldObj.Status.ID = "7a1e0c2b"
-		oldObj.Annotations = map[string]string{core.DriftDetectionAnnotation: "true"}
+		saved := env.Config.DriftDetection.Enabled
+		env.Config.DriftDetection.Enabled = true
+		DeferCleanup(func() { env.Config.DriftDetection.Enabled = saved })
 		newObj := oldObj.DeepCopy()
 		newObj.Spec.Target = &authzpdp.Target{Scope: "default"}
 

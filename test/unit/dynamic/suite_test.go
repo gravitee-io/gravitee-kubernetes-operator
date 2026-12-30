@@ -40,14 +40,28 @@ const secretJSON = `{
   "data": {"token": "czNjcmV0"}
 }`
 
+// apiWithSecretJSON is an API whose description is a secret template.
+const apiWithSecretJSON = `{
+  "apiVersion": "gravitee.io/v1alpha1",
+  "kind": "ApiV4Definition",
+  "metadata": {"name": "orders", "namespace": "default"},
+  "spec": {"name": "orders", "description": "[[ secret ` + "`creds/token`" + ` ]]"}
+}`
+
+var objects = map[string]string{
+	"/api/v1/namespaces/default/secrets/creds":                              secretJSON,
+	"/apis/gravitee.io/v1alpha1/namespaces/default/apiv4definitions/orders": apiWithSecretJSON,
+}
+
 var _ = BeforeSuite(func() {
 	apiServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/api/v1/namespaces/default/secrets/creds" {
+		object, ok := objects[r.URL.Path]
+		if !ok {
 			http.NotFound(w, r)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(secretJSON))
+		_, _ = w.Write([]byte(object))
 	}))
 	DeferCleanup(apiServer.Close)
 	dynamic.UseConfig(&rest.Config{Host: apiServer.URL})

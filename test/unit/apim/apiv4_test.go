@@ -165,7 +165,7 @@ var _ = Describe("ApiV4Definition APIM mapping", func() {
 			return hrids
 		}
 
-		It("sends plans by order, then by hrid, and ranks them for drift when all are published and ordered", func() {
+		It("sends plans by order, then by hrid", func() {
 			dto := toAPIV4DTO(apiV4(`{
 				"name": "orders", "version": "1", "type": "PROXY",
 				"contextRef": {"name": "dev", "namespace": "default"},
@@ -177,10 +177,9 @@ var _ = Describe("ApiV4Definition APIM mapping", func() {
 			}`))
 
 			Expect(plans(dto)).To(Equal([]string{"b", "c", "a"}))
-			Expect(dto.PlanOrder).To(Equal(map[string]apiv4.PlanRank{"b": {Order: 1}, "c": {Order: 2}, "a": {Order: 3}}))
 		})
 
-		It("leaves the plan order out of drift when a plan has no order", func() {
+		It("sends a plan without an order after the ordered ones", func() {
 			dto := toAPIV4DTO(apiV4(`{
 				"name": "orders", "version": "1", "type": "PROXY",
 				"contextRef": {"name": "dev", "namespace": "default"},
@@ -191,10 +190,35 @@ var _ = Describe("ApiV4Definition APIM mapping", func() {
 			}`))
 
 			Expect(plans(dto)).To(Equal([]string{"a", "b"}))
+		})
+
+		It("keeps the plan order for drift when every plan has an order and is published", func() {
+			dto := toAPIV4DTO(apiV4(`{
+				"name": "orders", "version": "1", "type": "PROXY",
+				"contextRef": {"name": "dev", "namespace": "default"},
+				"plans": {
+					"a": {"name": "a", "order": 2, "status": "PUBLISHED", "security": {"type": "KEY_LESS"}},
+					"b": {"name": "b", "order": 1, "status": "PUBLISHED", "security": {"type": "API_KEY"}}
+				}
+			}`))
+
+			Expect(dto.PlanOrder).To(Equal([]string{"b", "a"}))
+		})
+
+		It("keeps no plan order for drift when a plan has no order", func() {
+			dto := toAPIV4DTO(apiV4(`{
+				"name": "orders", "version": "1", "type": "PROXY",
+				"contextRef": {"name": "dev", "namespace": "default"},
+				"plans": {
+					"a": {"name": "a", "order": 1, "status": "PUBLISHED", "security": {"type": "KEY_LESS"}},
+					"b": {"name": "b", "status": "PUBLISHED", "security": {"type": "API_KEY"}}
+				}
+			}`))
+
 			Expect(dto.PlanOrder).To(BeNil())
 		})
 
-		It("leaves the plan order out of drift when a plan is not published", func() {
+		It("keeps no plan order for drift when a plan is not published: APIM renumbers published plans only", func() {
 			dto := toAPIV4DTO(apiV4(`{
 				"name": "orders", "version": "1", "type": "PROXY",
 				"contextRef": {"name": "dev", "namespace": "default"},

@@ -36,6 +36,9 @@ const (
 	ConditionResolvedRefs    = "ResolvedRefs"
 	ConditionAutoscalingSync = "AutoscalingSync"
 	ConditionPDBSync         = "PodDisruptionBudgetSync"
+	// ConditionDriftDetection is False when drift detection cannot run for a resource that compares with APIM's
+	// answer at the last write.
+	ConditionDriftDetection = "DriftDetection"
 
 	ListenerReasonTooManyCertRefs = "TooManyCertificateRefs"
 	ListenerReasonKafkaConflict   = "TooManyKafkaListeners"
@@ -46,6 +49,8 @@ const (
 	ReasonPDBConflict           = "PDBConflict"
 	ReasonSynced                = "Synced"
 	ReasonDisabled              = "Disabled"
+	// ReasonAnswerTooLarge says APIM's answer at the last write was too large to keep in the status.
+	ReasonAnswerTooLarge = "AnswerTooLarge"
 
 	ReasonGroupNotFound = "GroupNotFound"
 
