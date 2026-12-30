@@ -74,6 +74,18 @@ var _ = Describe("MCP proxy Drift detection", func() {
 			withEnableFGA(mcpProxyDTO(studioMcpProxyCRD()), new(false)),
 			withEnableFGA(mcpProxyRemote(mcpProxyDTO(studioMcpProxyCRD())), nil),
 		),
+		Entry("sharding tags in another order",
+			mcpProxyDTO(proxyMcpProxyCRD()),
+			withTags(mcpProxyRemote(mcpProxyDTO(proxyMcpProxyCRD())), "asia", "europe"),
+		),
+		Entry("OAUTH2 plan not requiring a subscription, reported false by the platform",
+			mcpProxyDTO(proxyMcpProxyCRD()),
+			withRequireSubscription(mcpProxyRemote(mcpProxyDTO(proxyMcpProxyCRD())), "Tokens", new(false)),
+		),
+		Entry("STUDIO: tools list filter off, reported false by the platform",
+			mcpProxyDTO(withCRDFilterToolsList(studioMcpProxyCRD(), false)),
+			withFilterToolsList(mcpProxyRemote(mcpProxyDTO(withCRDFilterToolsList(studioMcpProxyCRD(), false))), new(false)),
+		),
 		Entry("a flow execution that does not require a match is omitted by the platform",
 			mcpProxyDTO(withFlowExecution(proxyMcpProxyCRD(), &v4.FlowExecution{Mode: v4.FlowModeBestMatch})),
 			withFlowExecutionDTO(mcpProxyRemote(mcpProxyDTO(proxyMcpProxyCRD())), &sdk.AimMcpProxyFlowExecution{
@@ -107,6 +119,37 @@ var _ = Describe("MCP proxy Drift detection", func() {
 			mcpProxyDTO(proxyMcpProxyCRD()),
 			withState(mcpProxyRemote(mcpProxyDTO(proxyMcpProxyCRD())), sdk.AimMcpProxyLifecycleStateSTOPPED),
 		),
+		Entry("sharding tag removed on the platform",
+			mcpProxyDTO(proxyMcpProxyCRD()),
+			withTags(mcpProxyRemote(mcpProxyDTO(proxyMcpProxyCRD())), "europe"),
+		),
+		Entry("subscription required on the platform by an OAUTH2 plan",
+			mcpProxyDTO(proxyMcpProxyCRD()),
+			withRequireSubscription(mcpProxyRemote(mcpProxyDTO(proxyMcpProxyCRD())), "Tokens", new(true)),
+		),
+		Entry("subscription no longer required on the platform by an OAUTH2 plan",
+			withRequireSubscription(mcpProxyDTO(proxyMcpProxyCRD()), "Tokens", new(true)),
+			withRequireSubscription(mcpProxyRemote(mcpProxyDTO(proxyMcpProxyCRD())), "Tokens", new(false)),
+		),
+		Entry("subscription requirement of an OAUTH2 plan omitted by the platform",
+			withRequireSubscription(mcpProxyDTO(proxyMcpProxyCRD()), "Tokens", new(true)),
+			withRequireSubscription(mcpProxyRemote(mcpProxyDTO(proxyMcpProxyCRD())), "Tokens", nil),
+		),
+		Entry("STUDIO: PASSTHROUGH entry switched to NONE on the platform",
+			mcpProxyDTO(studioMcpProxyCRD()),
+			withStudioAuth(mcpProxyRemote(mcpProxyDTO(studioMcpProxyCRD())), "default-confluence",
+				sdk.AimMcpProxyUpstreamAuth{None: &sdk.AimMcpProxyNoUpstreamAuth{
+					Type: sdk.AimMcpProxyNoUpstreamAuthTypeNONE,
+				}}),
+		),
+		Entry("STUDIO: tools list filter switched on on the platform",
+			mcpProxyDTO(withCRDFilterToolsList(studioMcpProxyCRD(), false)),
+			withFilterToolsList(mcpProxyRemote(mcpProxyDTO(withCRDFilterToolsList(studioMcpProxyCRD(), false))), new(true)),
+		),
+		Entry("STUDIO: tools list filter switched off on the platform",
+			mcpProxyDTO(studioMcpProxyCRD()),
+			withFilterToolsList(mcpProxyRemote(mcpProxyDTO(studioMcpProxyCRD())), new(false)),
+		),
 		Entry("upstream auth type changed on the platform",
 			mcpProxyDTO(proxyMcpProxyCRD()),
 			withUpstreamAuth(mcpProxyRemote(mcpProxyDTO(proxyMcpProxyCRD())), &sdk.AimMcpProxyUpstreamAuth{
@@ -128,6 +171,18 @@ var _ = Describe("MCP proxy Drift detection", func() {
   upstreamAuth:
     type: "BASIC" != "BEARER"
     username: "gravitee" != <nil>`))
+	})
+
+	It("refuses a sharding tag added on the platform to a proxy that declares none", func() {
+		untagged := proxyMcpProxyCRD()
+		untagged.Spec.Tags = nil
+		crd := mcpProxyDTO(untagged)
+		remote := withTags(mcpProxyRemote(crd), "europe")
+
+		merged := admissionDrift(crd, remote)
+
+		Expect(merged.DriftDetected()).To(BeTrue())
+		Expect(merged.String()).To(ContainSubstring("europe"))
 	})
 
 	It("admits the defaults APIM saves in a flow step configuration", func() {
@@ -211,9 +266,10 @@ func completeMcpProxyDTO() sdk.AimMcpProxy {
 		Type: sdk.AimMcpProxyKeyLessPlanSecurityTypeKEYLESS,
 	}
 	dto.Plans[0].Security.OAuth2 = &sdk.AimMcpProxyOAuth2PlanSecurity{
-		Type:     sdk.AimMcpProxyOAuth2PlanSecurityTypeOAUTH2,
-		Provider: "keycloak",
-		Scopes:   []string{"repo:read"},
+		Type:                sdk.AimMcpProxyOAuth2PlanSecurityTypeOAUTH2,
+		Provider:            "keycloak",
+		Scopes:              []string{"repo:read"},
+		RequireSubscription: new(true),
 	}
 	return dto
 }
@@ -375,6 +431,49 @@ func withExtraPlan(dto sdk.AimMcpProxy, name string) sdk.AimMcpProxy {
 func withEnableFGA(dto sdk.AimMcpProxy, enabled *bool) sdk.AimMcpProxy {
 	studio := *dto.Studio
 	studio.EnableFGA = enabled
+	dto.Studio = &studio
+	return dto
+}
+
+func withTags(dto sdk.AimMcpProxy, tags ...string) sdk.AimMcpProxy {
+	dto.Tags = tags
+	return dto
+}
+
+// withRequireSubscription sets requireSubscription on the OAUTH2 security of the named plan.
+func withRequireSubscription(dto sdk.AimMcpProxy, plan string, required *bool) sdk.AimMcpProxy {
+	dto.Plans = slices.Clone(dto.Plans)
+	for i := range dto.Plans {
+		if oauth2 := dto.Plans[i].Security.OAuth2; oauth2 != nil && dto.Plans[i].Name == plan {
+			changed := *oauth2
+			changed.RequireSubscription = required
+			dto.Plans[i].Security.OAuth2 = &changed
+		}
+	}
+	return dto
+}
+
+func withCRDFilterToolsList(crd *v1alpha1.McpProxy, enabled bool) *v1alpha1.McpProxy {
+	crd.Spec.Studio.FilterToolsList = enabled
+	return crd
+}
+
+func withFilterToolsList(dto sdk.AimMcpProxy, enabled *bool) sdk.AimMcpProxy {
+	studio := *dto.Studio
+	studio.FilterToolsList = enabled
+	dto.Studio = &studio
+	return dto
+}
+
+// withStudioAuth sets the auth of the studio entry of the named server.
+func withStudioAuth(dto sdk.AimMcpProxy, server string, auth sdk.AimMcpProxyUpstreamAuth) sdk.AimMcpProxy {
+	studio := *dto.Studio
+	studio.UpstreamAuth = slices.Clone(studio.UpstreamAuth)
+	for i := range studio.UpstreamAuth {
+		if studio.UpstreamAuth[i].Server == server {
+			studio.UpstreamAuth[i].Auth = auth
+		}
+	}
 	dto.Studio = &studio
 	return dto
 }

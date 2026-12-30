@@ -38,6 +38,7 @@ const (
 )
 
 // Proxy is the PROXY mode: a single upstream fronted whole.
+// +kubebuilder:validation:XValidation:rule="!has(self.upstreamAuth) || self.upstreamAuth.type != 'PASSTHROUGH'",message="upstreamAuth PASSTHROUGH is for studio servers only; NONE already passes the caller's request through"
 type Proxy struct {
 	// Raw URL of the upstream MCP server. The platform does not contact it on write; the gateway
 	// reaches it at runtime.
@@ -74,6 +75,7 @@ type StudioUpstreamAuth struct {
 }
 
 // Studio is the STUDIO mode: a curated tool surface composed from catalog servers.
+// +kubebuilder:validation:XValidation:rule="!has(self.filterToolsList) || !self.filterToolsList || (has(self.enableFGA) && self.enableFGA)",message="filterToolsList needs enableFGA"
 type Studio struct {
 	// +kubebuilder:validation:Required
 	// +kubebuilder:validation:MinItems=1
@@ -85,6 +87,11 @@ type Studio struct {
 	// declared flows must not carry the authz-pep policy.
 	// +kubebuilder:validation:Optional
 	EnableFGA bool `json:"enableFGA,omitempty"`
+	// Insert the tools list filter on tools/list, so each caller sees only the tools the
+	// authorization policy lets them call. Needs enableFGA. The platform owns that flow: declared
+	// flows must not carry the authz-list-filter policy.
+	// +kubebuilder:validation:Optional
+	FilterToolsList bool `json:"filterToolsList,omitempty"`
 }
 
 // Type defines the specification of an McpProxy resource.
@@ -103,6 +110,11 @@ type Type struct {
 	// +kubebuilder:validation:Required
 	// +kubebuilder:validation:Pattern=`^/`
 	ContextPath string `json:"contextPath"`
+	// Sharding tags: only gateways carrying one of them deploy the proxy. Omitted, every gateway of
+	// the environment does. The manifest owns them: omitting tags removes them.
+	// +kubebuilder:validation:Optional
+	// +listType=set
+	Tags []string `json:"tags,omitempty"`
 	// PROXY requires the proxy block, STUDIO the studio block. Immutable.
 	// +kubebuilder:validation:Required
 	Mode Mode `json:"mode"`

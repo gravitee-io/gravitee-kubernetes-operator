@@ -454,6 +454,10 @@ spec:
                               provider:
                                 description: Name of the identityProviders entry that validates tokens.
                                 type: string
+                              requireSubscription:
+                                description: Accept only tokens of clients holding an accepted subscription to
+                                  this plan.
+                                type: boolean
                               scopes:
                                 description: Scopes required on the token. Only a GRAVITEE_AM provider accepts
                                   them.
@@ -572,6 +576,7 @@ spec:
                             against an upstream MCP server.
                           enum:
                             - NONE
+                            - PASSTHROUGH
                             - API_KEY
                             - BEARER
                             - BASIC
@@ -600,6 +605,10 @@ spec:
                   required:
                     - serverUrl
                   type: object
+                  x-kubernetes-validations:
+                    - message: upstreamAuth PASSTHROUGH is for studio servers only; NONE already
+                        passes the caller's request through
+                      rule: "!has(self.upstreamAuth) || self.upstreamAuth.type != 'PASSTHROUGH'"
                 state:
                   default: STARTED
                   description: >-
@@ -616,6 +625,13 @@ spec:
                   properties:
                     enableFGA:
                       description: Insert the tool-level authorization policy on tools/call.
+                      type: boolean
+                    filterToolsList:
+                      description: >-
+                        Insert the tools list filter on tools/list, so each
+                        caller sees only the tools the
+
+                        authorization...
                       type: boolean
                     tools:
                       items:
@@ -728,6 +744,7 @@ spec:
                                   against an upstream MCP server.
                                 enum:
                                   - NONE
+                                  - PASSTHROUGH
                                   - API_KEY
                                   - BEARER
                                   - BASIC
@@ -772,6 +789,17 @@ spec:
                   required:
                     - tools
                   type: object
+                  x-kubernetes-validations:
+                    - message: filterToolsList needs enableFGA
+                      rule: "!has(self.filterToolsList) || !self.filterToolsList ||
+                        (has(self.enableFGA) && self.enableFGA)"
+                tags:
+                  description: "Sharding tags: only gateways carrying one of them deploy the
+                    proxy."
+                  items:
+                    type: string
+                  type: array
+                  x-kubernetes-list-type: set
               required:
                 - contextPath
                 - entityId

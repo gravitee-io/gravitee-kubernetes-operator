@@ -11,13 +11,16 @@
       "tools": [
         {"serverRef": {"name": "jira"}, "tool": "create_ticket"},
         {"serverRef": {"name": "github"}, "tool": "list_pull_requests", "alias": "list_prs"},
-        {"serverRef": {"name": "github"}, "tool": "create_issue"}
+        {"serverRef": {"name": "github"}, "tool": "create_issue"},
+        {"serverRef": {"name": "confluence"}, "tool": "search_pages"}
       ],
       "upstreamAuth": [
         {"serverRef": {"name": "jira"}, "auth": {"type": "NONE"}},
-        {"serverRef": {"name": "github"}, "auth": {"type": "BEARER", "bearer": {"token": "ghp"}}}
+        {"serverRef": {"name": "github"}, "auth": {"type": "BEARER", "bearer": {"token": "ghp"}}},
+        {"serverRef": {"name": "confluence"}, "auth": {"type": "PASSTHROUGH"}}
       ],
-      "enableFGA": true
+      "enableFGA": true,
+      "filterToolsList": true
     },
     "plans": [{"name": "Default", "security": {"type": "API_KEY", "apiKey": {"source": "HEADER"}}}]
   }
